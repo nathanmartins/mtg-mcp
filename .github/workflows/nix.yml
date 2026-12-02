@@ -34,13 +34,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.head_ref || github.ref }}
+          # Full history, to tell whether this PR itself changes go.mod or go.sum.
+          fetch-depth: 0
 
       - uses: DeterminateSystems/determinate-nix-action@4b040423529d49b1a19ba918742e0aa9aa95031a # v3.24.3
 
       # A go.sum change makes vendorHash stale, and the nix-darwin install of this tool then stops
-      # building. Build once; on a hash mismatch, write the hash Nix reports, build again to prove
-      # it, and push the fix. Any other failure (the code no longer compiles) fails the run.
+      # building. Build once; on a hash mismatch, write the hash Nix reports and build again to prove
+      # it. Push the fix only when this PR changes go.mod or go.sum: a hash commit on any other PR
+      # (a GitHub Actions bump) edits the same line as the Go modules PR, so whichever merges second
+      # conflicts, and Dependabot refuses to rebase a PR that has someone else's commit on it.
+      # Any other failure (the code no longer compiles) fails the run.
       - name: Build, refreshing vendorHash if go.sum changed
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           if out="$(nix build -L .#packages.x86_64-linux.default 2>&1)"; then
             exit 0
@@ -52,6 +59,10 @@ jobs:
           fi
           sed -i "s|vendorHash = \"[^\"]*\";|vendorHash = \"$hash\";|" flake.nix
           nix build -L .#packages.x86_64-linux.default
+          if [[ -n $BASE_SHA ]] && git diff --quiet "$(git merge-base "$BASE_SHA" HEAD)" HEAD -- go.mod go.sum; then
+            echo "::warning file=flake.nix::vendorHash on the base branch is stale; it should be $hash. Not pushing, because this PR does not change go.mod or go.sum."
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -am "build(nix): update vendorHash for go.sum change"
