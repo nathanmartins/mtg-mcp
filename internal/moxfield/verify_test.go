@@ -2,7 +2,6 @@ package moxfield
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -66,7 +65,7 @@ func TestVerifyCommanderDecksKeepsOnlyRealCommanderDecks(t *testing.T) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(deck)
+		encodeJSON(t, w, deck)
 	}))
 	defer server.Close()
 
@@ -97,7 +96,7 @@ func TestVerifyCommanderDecksStopsAtLimit(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests++
 		id := strings.TrimPrefix(r.URL.Path, "/decks/all/")
-		_ = json.NewEncoder(w).Encode(commanderDeck(id, testAtraxa))
+		encodeJSON(t, w, commanderDeck(id, testAtraxa))
 	}))
 	defer server.Close()
 
@@ -132,7 +131,7 @@ func TestVerifyCommanderDecksRespectsCheckBudget(t *testing.T) {
 	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := strings.TrimPrefix(r.URL.Path, "/decks/all/")
-		_ = json.NewEncoder(w).Encode(commanderDeck(id, "Winota, Joiner of Forces"))
+		encodeJSON(t, w, commanderDeck(id, "Winota, Joiner of Forces"))
 	}))
 	defer server.Close()
 
@@ -163,7 +162,7 @@ func TestVerifyCommanderDecksReportsUnreadableDecks(t *testing.T) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(commanderDeck(id, testAtraxa))
+		encodeJSON(t, w, commanderDeck(id, testAtraxa))
 	}))
 	defer server.Close()
 
@@ -194,7 +193,7 @@ func TestVerifyCommanderDecksStopsOnCancelledContext(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests++
 		id := strings.TrimPrefix(r.URL.Path, "/decks/all/")
-		_ = json.NewEncoder(w).Encode(commanderDeck(id, testAtraxa))
+		encodeJSON(t, w, commanderDeck(id, testAtraxa))
 	}))
 	defer server.Close()
 
@@ -231,7 +230,7 @@ func TestVerifyCommanderDecksStopsOnRateLimit(t *testing.T) {
 			return
 		}
 		id := strings.TrimPrefix(r.URL.Path, "/decks/all/")
-		_ = json.NewEncoder(w).Encode(commanderDeck(id, testAtraxa))
+		encodeJSON(t, w, commanderDeck(id, testAtraxa))
 	}))
 	defer server.Close()
 

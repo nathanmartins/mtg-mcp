@@ -1,7 +1,6 @@
 package archidekt
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -70,7 +69,7 @@ func TestSearchDecksHandlesShortUpstreamPages(t *testing.T) {
 				}
 				apiPage = parsed
 			}
-			_ = json.NewEncoder(w).Encode(archidektPageSlice(total, apiPage))
+			encodeJSON(t, w, archidektPageSlice(total, apiPage))
 		}))
 	}
 	// search runs one logical-page search against its own fixture holding total decks and
@@ -179,7 +178,7 @@ func TestSearchDecksHonoursLimitAndPage(t *testing.T) {
 			if q.Get("page") == "2" {
 				apiPage = 2
 			}
-			_ = json.NewEncoder(w).Encode(syntheticArchidektPage(apiPage, 500))
+			encodeJSON(t, w, syntheticArchidektPage(apiPage, 500))
 		}))
 		t.Cleanup(server.Close)
 		return &Client{BaseURL: server.URL}, log
@@ -286,7 +285,7 @@ func TestSearchDecksSendsOrderByAndBracket(t *testing.T) {
 		if accept := r.Header.Get("Accept"); accept != "application/json" {
 			t.Errorf("Accept = %q, want application/json", accept)
 		}
-		_ = json.NewEncoder(w).Encode(syntheticArchidektPage(1, 60))
+		encodeJSON(t, w, syntheticArchidektPage(1, 60))
 	}))
 	defer server.Close()
 
@@ -527,7 +526,7 @@ func TestSearchDecksSendsFilters(t *testing.T) {
 	var gotQuery url.Values
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotQuery = r.URL.Query()
-		_ = json.NewEncoder(w).Encode(syntheticArchidektPage(1, 12))
+		encodeJSON(t, w, syntheticArchidektPage(1, 12))
 	}))
 	defer server.Close()
 
@@ -561,7 +560,7 @@ func TestSearchDecksOmitsUnsetFilters(t *testing.T) {
 	var gotQuery url.Values
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotQuery = r.URL.Query()
-		_ = json.NewEncoder(w).Encode(syntheticArchidektPage(1, 12))
+		encodeJSON(t, w, syntheticArchidektPage(1, 12))
 	}))
 	defer server.Close()
 

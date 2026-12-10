@@ -1,7 +1,6 @@
 package moxfield
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -120,7 +119,7 @@ func TestGetDeck(t *testing.T) {
 
 				w.WriteHeader(tt.mockStatus)
 				if tt.mockStatus == http.StatusOK {
-					_ = json.NewEncoder(w).Encode(tt.mockDeck)
+					encodeJSON(t, w, tt.mockDeck)
 				}
 			}))
 			defer server.Close()
@@ -217,7 +216,7 @@ func TestGetUserDecks(t *testing.T) {
 				}
 				w.WriteHeader(tt.mockStatus)
 				if tt.mockStatus == http.StatusOK {
-					_ = json.NewEncoder(w).Encode(tt.mockResponse)
+					encodeJSON(t, w, tt.mockResponse)
 				}
 			}))
 			defer server.Close()
@@ -328,7 +327,7 @@ func TestSearchDecks(t *testing.T) {
 
 				w.WriteHeader(tt.mockStatus)
 				if tt.mockStatus == http.StatusOK {
-					_ = json.NewEncoder(w).Encode(tt.mockResponse)
+					encodeJSON(t, w, tt.mockResponse)
 				}
 			}))
 			defer server.Close()
@@ -393,7 +392,7 @@ func TestSearchDecks_PageSizeValidation(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				gotPageSize = r.URL.Query().Get("pageSize")
 				w.WriteHeader(http.StatusOK)
-				_ = json.NewEncoder(w).Encode(SearchResponse{
+				encodeJSON(t, w, SearchResponse{
 					Data: []DeckSummary{},
 				})
 			}))
@@ -424,8 +423,8 @@ func TestSearchDecksSendsVerifiedParams(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
 		gotQuery = r.URL.Query()
-		_ = json.NewEncoder(w).
-			Encode(SearchResponse{PageNumber: 2, PageSize: 50, TotalResults: 120, TotalPages: 3})
+		encodeJSON(t, w,
+			SearchResponse{PageNumber: 2, PageSize: 50, TotalResults: 120, TotalPages: 3})
 	}))
 	defer server.Close()
 

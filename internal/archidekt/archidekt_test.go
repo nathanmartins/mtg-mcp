@@ -1,7 +1,6 @@
 package archidekt
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -171,7 +170,7 @@ func TestGetDeck(t *testing.T) {
 
 				w.WriteHeader(tt.mockStatus)
 				if tt.mockStatus == http.StatusOK && tt.mockDeck != nil {
-					_ = json.NewEncoder(w).Encode(tt.mockDeck)
+					encodeJSON(t, w, tt.mockDeck)
 				}
 			}))
 			defer server.Close()
@@ -264,7 +263,7 @@ func TestGetUserDecks(t *testing.T) {
 
 				w.WriteHeader(tt.mockStatus)
 				if tt.mockStatus == http.StatusOK {
-					_ = json.NewEncoder(w).Encode(mockResponse)
+					encodeJSON(t, w, mockResponse)
 				}
 			}))
 			defer server.Close()
