@@ -578,7 +578,6 @@ func TestGetExchangeRate(t *testing.T) {
 			t.Error("expected decode error")
 		}
 	})
-
 }
 
 func TestGetFirstExchangeRate(t *testing.T) {

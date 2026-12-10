@@ -21,6 +21,7 @@ import (
 var (
 	errCollectorNeedsSet = errors.New("collector_number requires set")
 	errNoBackFace        = errors.New("no back face image available for this card")
+	errNoBRLRate         = errors.New("exchange rate response has no BRL rate")
 )
 
 func (s *Server) handleSearchCards(
@@ -811,7 +812,7 @@ func getFirstExchangeRate(ctx context.Context, urls []string, get httpGetter) (f
 			return rate, nil
 		}
 		if err == nil {
-			err = errors.New("exchange rate response has no BRL rate")
+			err = errNoBRLRate
 		}
 		errs = append(errs, err)
 	}
