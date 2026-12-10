@@ -786,6 +786,9 @@ func parseCardLine(line string) (string, int) {
 
 const (
 	exchangeRateURL = "https://api.frankfurter.app/latest?from=USD&to=BRL"
+	// exchangeRateBackupURL serves the same ECB table in Frankfurter's response shape; it is
+	// only asked when exchangeRateURL fails.
+	exchangeRateBackupURL = "https://allratestoday.com/api/compat/frankfurter/latest?from=USD&to=BRL"
 	// fallbackUSDToBRL is used when the live rate cannot be fetched; the output says so.
 	fallbackUSDToBRL = 5.40
 )
@@ -795,7 +798,24 @@ type httpGetter func(ctx context.Context, rawURL string) (*http.Response, error)
 
 // getUSDToBRLRate fetches the current USD to BRL exchange rate.
 func getUSDToBRLRate(ctx context.Context) (float64, error) {
-	return getExchangeRate(ctx, exchangeRateURL, httpx.Get)
+	return getFirstExchangeRate(ctx, []string{exchangeRateURL, exchangeRateBackupURL}, httpx.Get)
+}
+
+// getFirstExchangeRate returns the first usable rate from urls, tried in order, so one feed
+// being down does not send the caller to the hardcoded fallback rate.
+func getFirstExchangeRate(ctx context.Context, urls []string, get httpGetter) (float64, error) {
+	var errs []error
+	for _, rawURL := range urls {
+		rate, err := getExchangeRate(ctx, rawURL, get)
+		if err == nil && rate > 0 {
+			return rate, nil
+		}
+		if err == nil {
+			err = errors.New("exchange rate response has no BRL rate")
+		}
+		errs = append(errs, err)
+	}
+	return 0, errors.Join(errs...)
 }
 
 // getExchangeRate fetches and decodes the USD to BRL rate from the given URL using the provided getter.

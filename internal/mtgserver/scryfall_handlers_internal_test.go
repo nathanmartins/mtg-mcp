@@ -578,4 +578,39 @@ func TestGetExchangeRate(t *testing.T) {
 			t.Error("expected decode error")
 		}
 	})
+
+}
+
+func TestGetFirstExchangeRate(t *testing.T) {
+	t.Parallel()
+	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(down.Close)
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		jsonResponse(w, `{"amount":1,"base":"USD","rates":{"BRL":5.25}}`)
+	}))
+	t.Cleanup(up.Close)
+	get := func(ctx context.Context, rawURL string) (*http.Response, error) {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+		return http.DefaultClient.Do(req)
+	}
+
+	t.Run("second url used when first fails", func(t *testing.T) {
+		t.Parallel()
+		rate, err := getFirstExchangeRate(t.Context(), []string{down.URL, up.URL}, get)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if rate != 5.25 {
+			t.Errorf("rate = %v, want 5.25", rate)
+		}
+	})
+
+	t.Run("error when every url fails", func(t *testing.T) {
+		t.Parallel()
+		if _, err := getFirstExchangeRate(t.Context(), []string{down.URL, down.URL}, get); err == nil {
+			t.Error("expected error when no url answers")
+		}
+	})
 }
