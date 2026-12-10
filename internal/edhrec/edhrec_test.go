@@ -1,7 +1,6 @@
 package edhrec
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -176,7 +175,7 @@ func TestGetCommanderPage(t *testing.T) {
 
 				w.WriteHeader(tt.mockStatus)
 				if tt.mockStatus == http.StatusOK {
-					_ = json.NewEncoder(w).Encode(tt.mockResponse)
+					encodeJSON(t, w, tt.mockResponse)
 				}
 			}))
 			defer server.Close()
@@ -244,7 +243,7 @@ func TestGetSetCards(t *testing.T) {
 
 				w.WriteHeader(tt.mockStatus)
 				if tt.mockStatus == http.StatusOK {
-					_ = json.NewEncoder(w).Encode(Response{Header: testRNAName})
+					encodeJSON(t, w, Response{Header: testRNAName})
 				}
 			}))
 			defer server.Close()
@@ -305,7 +304,7 @@ func TestGetCombosForColors(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(tt.mockStatus)
 				if tt.mockStatus == http.StatusOK {
-					_ = json.NewEncoder(w).Encode(tt.mockResponse)
+					encodeJSON(t, w, tt.mockResponse)
 				}
 			}))
 			defer server.Close()
@@ -785,7 +784,7 @@ func TestGetCombosForColorsRequestsNamedPage(t *testing.T) {
 	var gotPath string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
-		_ = json.NewEncoder(w).Encode(ComboResponse{})
+		encodeJSON(t, w, ComboResponse{})
 	}))
 	defer server.Close()
 

@@ -1,7 +1,6 @@
 package mtgserver
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -21,7 +20,7 @@ func jsonServer(t *testing.T, status int, body any) string {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(status)
 		if status == http.StatusOK {
-			_ = json.NewEncoder(w).Encode(body)
+			encodeJSON(t, w, body)
 		}
 	}))
 	t.Cleanup(ts.Close)
@@ -130,14 +129,14 @@ func TestHandleSearchMoxfieldDecks(t *testing.T) {
 		var gotQuery url.Values
 		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			gotQuery = r.URL.Query()
-			_ = json.NewEncoder(w).Encode(resp)
+			encodeJSON(t, w, resp)
 		}))
 		t.Cleanup(ts.Close)
 
 		// Verification fetches every candidate, so the deck read has to confirm the commander.
 		deckServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			id := strings.TrimPrefix(r.URL.Path, "/decks/all/")
-			_ = json.NewEncoder(w).Encode(moxfieldCommanderDeck(id, testAtraxaShort))
+			encodeJSON(t, w, moxfieldCommanderDeck(id, testAtraxaShort))
 		}))
 		t.Cleanup(deckServer.Close)
 
@@ -188,7 +187,7 @@ func TestHandleSearchMoxfieldDecks(t *testing.T) {
 		var gotQuery url.Values
 		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			gotQuery = r.URL.Query()
-			_ = json.NewEncoder(w).Encode(moxfield.SearchResponse{PageNumber: 1, TotalPages: 0})
+			encodeJSON(t, w, moxfield.SearchResponse{PageNumber: 1, TotalPages: 0})
 		}))
 		t.Cleanup(ts.Close)
 
@@ -271,7 +270,7 @@ func TestHandleSearchMoxfieldDecks(t *testing.T) {
 		var gotQuery url.Values
 		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			gotQuery = r.URL.Query()
-			_ = json.NewEncoder(w).Encode(moxfield.SearchResponse{PageNumber: 1, TotalPages: 1})
+			encodeJSON(t, w, moxfield.SearchResponse{PageNumber: 1, TotalPages: 1})
 		}))
 		t.Cleanup(ts.Close)
 
@@ -313,7 +312,7 @@ func TestHandleSearchMoxfieldDecksDisclosesUnexaminedCandidates(t *testing.T) {
 	)
 
 	searchServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(moxfield.SearchResponse{
+		encodeJSON(t, w, moxfield.SearchResponse{
 			PageNumber: 1, TotalResults: 3, TotalPages: 1,
 			Data: []moxfield.DeckSummary{
 				{PublicID: "a", Name: "First Atraxa", Format: defaultFormat},
@@ -326,7 +325,7 @@ func TestHandleSearchMoxfieldDecksDisclosesUnexaminedCandidates(t *testing.T) {
 
 	deckServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := strings.TrimPrefix(r.URL.Path, "/decks/all/")
-		_ = json.NewEncoder(w).Encode(moxfieldCommanderDeck(id, testAtraxa))
+		encodeJSON(t, w, moxfieldCommanderDeck(id, testAtraxa))
 	}))
 	defer deckServer.Close()
 
@@ -356,7 +355,7 @@ func TestHandleSearchMoxfieldDecksVerifiesCommander(t *testing.T) {
 	other := moxfield.DeckSummary{PublicID: "no1", Name: "Winota Blink", Format: defaultFormat}
 
 	searchServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(moxfield.SearchResponse{
+		encodeJSON(t, w, moxfield.SearchResponse{
 			PageNumber: 1, PageSize: 50, TotalResults: 2, TotalPages: 1,
 			Data: []moxfield.DeckSummary{matching, other},
 		})
@@ -369,7 +368,7 @@ func TestHandleSearchMoxfieldDecksVerifiesCommander(t *testing.T) {
 		if id == "yes1" {
 			commander = testAtraxa
 		}
-		_ = json.NewEncoder(w).Encode(moxfieldCommanderDeck(id, commander))
+		encodeJSON(t, w, moxfieldCommanderDeck(id, commander))
 	}))
 	defer deckServer.Close()
 
@@ -602,7 +601,7 @@ func TestHandleSearchArchidektDecks(t *testing.T) {
 		var gotQuery url.Values
 		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			gotQuery = r.URL.Query()
-			_ = json.NewEncoder(w).Encode(archidekt.UserDecksResponse{Count: 1, Results: []archidekt.DeckSummary{
+			encodeJSON(t, w, archidekt.UserDecksResponse{Count: 1, Results: []archidekt.DeckSummary{
 				{ID: 7, Name: "Budget Atraxa", Owner: archidekt.Owner{Username: "player"}},
 			}})
 		}))
@@ -863,7 +862,7 @@ func TestHandleGetEDHRECRecommendationsThemeHint(t *testing.T) {
 				w.WriteHeader(http.StatusForbidden)
 			case strings.HasSuffix(r.URL.Path, "/commanders/atraxa-praetors-voice.json"):
 				w.WriteHeader(http.StatusOK)
-				_ = json.NewEncoder(w).Encode(edhrec.Response{
+				encodeJSON(t, w, edhrec.Response{
 					TagCounts: []edhrec.TagCount{{Slug: testThemeInfect, Value: "Infect", Count: 4066}},
 				})
 			default:
