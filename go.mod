@@ -1,6 +1,6 @@
 module github.com/nathanmartins/mtg-mcp
 
-go 1.27.3
+go 1.27.5
 
 require (
 	github.com/BlueMonday/go-scryfall v0.11.0
