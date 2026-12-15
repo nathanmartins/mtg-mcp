@@ -89,6 +89,7 @@ func (s *Server) handleSearchCards(
 		if card.OracleText != "" {
 			_, _ = fmt.Fprintf(&output, "   Text: %s\n", card.OracleText)
 		}
+		writeFacesCompact(&output, card)
 		_, _ = fmt.Fprintf(&output, "   Set: %s (%s)\n", card.SetName, strings.ToUpper(card.Set))
 		_, _ = fmt.Fprintf(&output, "   Commander Legal: %s\n\n", card.Legalities.Commander)
 	}
@@ -128,6 +129,8 @@ func (s *Server) handleGetCardDetails(
 		_, _ = fmt.Fprintf(&output, "**Loyalty:** %s\n", *card.Loyalty)
 	}
 
+	writeFacesDetailed(&output, card)
+
 	if len(card.ColorIdentity) > 0 {
 		colors := make([]string, len(card.ColorIdentity))
 		for i, c := range card.ColorIdentity {
@@ -150,6 +153,52 @@ func (s *Server) handleGetCardDetails(
 	_, _ = fmt.Fprintf(&output, "\n**Scryfall Link:** %s\n", card.ScryfallURI)
 
 	return mcp.NewToolResultText(output.String()), nil
+}
+
+// multiFaceCard reports whether the card's rules text lives on its faces
+// (modal double-faced, transform, adventure, split cards and the like).
+// Scryfall leaves the top-level oracle_text empty for those cards.
+func multiFaceCard(card scryfall.Card) bool {
+	return card.OracleText == "" && len(card.CardFaces) > 0
+}
+
+// writeFacesCompact appends each face's name, cost, type and text in the
+// indented one-line-per-field style used by search results.
+func writeFacesCompact(output *strings.Builder, card scryfall.Card) {
+	if !multiFaceCard(card) {
+		return
+	}
+
+	for _, f := range card.CardFaces {
+		_, _ = fmt.Fprintf(output, "   Face: %s %s (%s)\n", f.Name, f.ManaCost, f.TypeLine)
+		if f.OracleText != nil && *f.OracleText != "" {
+			_, _ = fmt.Fprintf(output, "     Text: %s\n", *f.OracleText)
+		}
+	}
+}
+
+// writeFacesDetailed appends a section per face with cost, type, rules text
+// and stats, for the card details view.
+func writeFacesDetailed(output *strings.Builder, card scryfall.Card) {
+	if !multiFaceCard(card) {
+		return
+	}
+
+	output.WriteString("\n**Faces:**\n")
+	for _, f := range card.CardFaces {
+		_, _ = fmt.Fprintf(output, "\n### %s %s\n", f.Name, f.ManaCost)
+		_, _ = fmt.Fprintf(output, "**Type:** %s\n", f.TypeLine)
+		if f.OracleText != nil && *f.OracleText != "" {
+			_, _ = fmt.Fprintf(output, "**Oracle Text:**\n%s\n", *f.OracleText)
+		}
+		if f.Power != nil && f.Toughness != nil {
+			_, _ = fmt.Fprintf(output, "**Power/Toughness:** %s/%s\n", *f.Power, *f.Toughness)
+		}
+		if f.Loyalty != nil {
+			_, _ = fmt.Fprintf(output, "**Loyalty:** %s\n", *f.Loyalty)
+		}
+	}
+	output.WriteString("\n")
 }
 
 // imageQuery holds the resolved get_card_image arguments.
