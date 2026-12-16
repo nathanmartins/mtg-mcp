@@ -52,8 +52,10 @@ information, rulings, pricing, deck validation tools, and multi-platform deck im
 7. **validate_deck** – Validate a Commander deck
     - 100-card deck size check
     - Commander eligibility (rule 903.3) and ban check
+    - Two commanders via the optional `partner` parameter (98 cards plus both, in either order): Partner,
+      Partner with, Partner variants such as Friends forever, Choose a Background and Doctor's companion (rule 702.124)
     - Singleton rule, exempting basic lands (including Snow-Covered) and cards like Relentless Rats
-    - Every card checked against the commander's color identity and the Commander banned list
+    - Every card checked against the color identity (combined for two commanders) and the Commander banned list
     - Flags names Scryfall does not recognize
     - Looks cards up in batches of 75, so a full deck costs two Scryfall requests
     - Supports JSON array or text format decklists
@@ -389,6 +391,7 @@ Once connected to Claude Desktop, you can ask questions like:
 - "Show me the current Commander banned list"
 - "Which Game Changers can I play in an Azorius deck?"
 - "Validate my Commander deck with Atraxa as commander"
+- "Validate my deck with Tymna the Weaver and Kraum, Ludevic's Opus as commanders"
 
 **Moxfield:**
 
