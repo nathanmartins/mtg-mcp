@@ -221,6 +221,18 @@ Unlike `get_edhrec_combos`, which lists the popular combos of a color combinatio
    - Linked from the `get_card_image` tool, so supporting hosts render the card inline
    - The tool also returns the image itself and its URL for hosts without MCP Apps support
 
+### Prompts (Guided Workflows)
+
+1. **build_commander_deck** – Step-by-step workflow for building a legal 100-card Commander deck
+    - Arguments: `commander` (required), `partner` for a second commander, `bracket` (1–5),
+      `budget` for the whole deck (e.g. `150` or `150 EUR`; USD, EUR or BRL) and `theme`
+    - Uses this server's own tools: card details, EDHREC recommendations, card search, `validate_deck`
+      until the deck passes, then `find_deck_combos` and `estimate_bracket`
+    - Covers color identity, the singleton rule, card count, rough land/ramp/draw/removal targets and the
+      official Commander bracket guidance
+    - Asks for one `N Card Name` per line as the result, the format Moxfield and Archidekt import
+    - Clients list it in their prompt menu or as a slash command
+
 ## Installation
 
 ### Prerequisites
@@ -480,7 +492,8 @@ Once connected to Claude Desktop, you can ask questions like:
 ## Project Structure
 
 - `cmd/mtg-mcp` holds the binary's entrypoint.
-- `internal/` holds one package per upstream API, plus `mtgserver`, which exposes them as MCP tools and resources.
+- `internal/` holds one package per upstream API, plus `mtgserver`.
+  It exposes them as MCP tools, resources and prompts.
 - Each package keeps its tests next to the code: unit tests use `httptest` mocks.
 - E2E tests (`e2e_test.go`, `*_e2e_test.go`) call the real APIs and only build with the `e2e` tag.
 
@@ -494,6 +507,7 @@ mtg-mcp/
 │   │   ├── server.go        # Server type, tool and resource registration
 │   │   ├── toolargs.go      # Typed accessors for MCP tool arguments
 │   │   ├── resources.go     # Resource handlers (Commander rules, banned list)
+│   │   ├── prompts.go       # Prompts (guided deck building)
 │   │   ├── scryfall_handlers.go  # Scryfall tools (search, details, price, image, …)
 │   │   ├── moxfield_handlers.go  # Moxfield tools
 │   │   ├── archidekt_handlers.go # Archidekt tools

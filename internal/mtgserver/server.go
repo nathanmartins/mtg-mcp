@@ -1,4 +1,4 @@
-// Package mtgserver implements the MTG Commander MCP tools and resources on top of the
+// Package mtgserver implements the MTG Commander MCP tools, resources and prompts on top of the
 // upstream API clients.
 package mtgserver
 
@@ -77,10 +77,11 @@ func New() (*Server, error) {
 	}, nil
 }
 
-// Register adds every MTG tool and resource to mcpServer.
+// Register adds every MTG tool, resource and prompt to mcpServer.
 func (s *Server) Register(mcpServer *server.MCPServer) {
 	s.registerTools(mcpServer)
 	s.registerResources(mcpServer)
+	s.registerPrompts(mcpServer)
 }
 
 // registerTools registers all MCP tools.
