@@ -10,7 +10,7 @@ import (
 )
 
 // newE2EImageServer builds the production server, so the test exercises the same wiring
-// (Scryfall client and image fetcher) the binary uses.
+// (such as the Scryfall client) the binary uses.
 func newE2EImageServer(t *testing.T) *Server {
 	t.Helper()
 
@@ -41,8 +41,8 @@ func TestGetCardImageEnglishE2E(t *testing.T) {
 	}
 
 	data := structuredCardData(t, res)
-	if len(data.Images) != 1 || !strings.HasPrefix(data.Images[0].Src, "data:image/jpeg;base64,") {
-		t.Fatalf("expected one base64 jpeg data URI in structuredContent, got %+v", data.Images)
+	if len(data.Images) != 1 || !strings.HasPrefix(data.Images[0].Src, scryfallImageOrigin+"/") {
+		t.Fatalf("expected one image address on %s, got %+v", scryfallImageOrigin, data.Images)
 	}
 
 	// The widget resource is fixed and served as an MCP Apps document.
@@ -54,7 +54,7 @@ func TestGetCardImageEnglishE2E(t *testing.T) {
 	if trc.MIMEType != mimeMCPAppHTML {
 		t.Errorf("resource mime = %q, want %q", trc.MIMEType, mimeMCPAppHTML)
 	}
-	t.Logf("✓ Sol Ring: %d-byte data URI, %d-byte widget HTML", len(data.Images[0].Src), len(trc.Text))
+	t.Logf("✓ Sol Ring: %s, %d-byte widget HTML", data.Images[0].Src, len(trc.Text))
 }
 
 // TestGetCardImageItalianE2E fetches an Italian printing (Sol Ring -> Anello Solare).
@@ -79,8 +79,8 @@ func TestGetCardImageItalianE2E(t *testing.T) {
 	if data.Language != "it" {
 		t.Errorf("structured language = %q, want it", data.Language)
 	}
-	if len(data.Images) == 0 || !strings.HasPrefix(data.Images[0].Src, "data:image/") {
-		t.Errorf("expected a data URI image in structuredContent, got %+v", data.Images)
+	if len(data.Images) == 0 || !strings.HasPrefix(data.Images[0].Src, scryfallImageOrigin+"/") {
+		t.Errorf("expected an image address on %s, got %+v", scryfallImageOrigin, data.Images)
 	}
 }
 

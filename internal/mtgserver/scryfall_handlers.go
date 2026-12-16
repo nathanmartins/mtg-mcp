@@ -3,11 +3,9 @@ package mtgserver
 import (
 	"cmp"
 	"context"
-	"encoding/base64"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"slices"
 	"strconv"
@@ -287,7 +285,7 @@ func (s *Server) handleGetCardImage(
 		return mcp.NewToolResultError(fmt.Sprintf("No %s image available for %s", q.size, card.Name)), nil
 	}
 
-	return s.buildCardImageResult(ctx, card, usedLang, q.language, q.size, images)
+	return buildCardImageResult(card, usedLang, q.language, q.size, images), nil
 }
 
 const (
@@ -306,9 +304,12 @@ const (
 	// templates, so the referenced URI must be a concrete, readable resource.
 	cardImageWidgetURI = "ui://mtg-card"
 
+	// scryfallImageOrigin is the only host the card views may load anything from.
+	scryfallImageOrigin = "https://cards.scryfall.io"
+
 	// cardImageAppScript runs the MCP Apps handshake (defensively) AND renders
 	// the card image(s) the host delivers via ui/notifications/tool-result: it reads
-	// result.structuredContent.images[].src (base64 data: URIs) and injects <img>. The
+	// result.structuredContent.images[].src (image addresses) and injects <img>. The
 	// widget resource is fixed, so the per-card data must arrive over this channel.
 	cardImageAppScript = `<script>(function(){var n=1,done=false;` +
 		`function note(m,p){parent.postMessage({jsonrpc:"2.0",method:m,params:p||{}},"*");}` +
@@ -316,15 +317,17 @@ const (
 		`function size(){note("ui/notifications/size-changed",` +
 		`{width:document.body.scrollWidth,height:document.body.scrollHeight});}` +
 		`function ready(){if(done)return;done=true;note("ui/notifications/initialized",{});size();}` +
+		`function failed(){var p=document.createElement("p");` +
+		`p.textContent="The image of "+(this.alt||"this card")+" could not be loaded.";this.replaceWith(p);size();}` +
 		`function render(res){var sc=res&&res.structuredContent;if(!sc||!sc.images)return;` +
 		`var root=document.getElementById("cards"),st=document.getElementById("status");if(!root)return;` +
 		`root.innerHTML="";for(var i=0;i<sc.images.length;i++){var im=document.createElement("img");` +
-		`im.src=sc.images[i].src;im.alt=sc.images[i].face||"";root.appendChild(im);}` +
+		`im.src=sc.images[i].src;im.alt=sc.images[i].face||"";im.onerror=failed;root.appendChild(im);}` +
 		`if(st)st.style.display=sc.images.length?"none":"block";size();}` +
 		`addEventListener("message",function(e){var d=e.data||{};` +
 		`if(d.method==="ui/notifications/tool-result"){render(d.params||{});}` +
 		`if((d.id===1&&d.result)||(typeof d.method==="string"&&d.method.lastIndexOf("ui/",0)===0))ready();});` +
-		`req("ui/initialize",{appCapabilities:{},clientInfo:{name:"mtg-mcp",version:"1.0.0"},` +
+		`req("ui/initialize",{appCapabilities:{},appInfo:{name:"mtg-mcp",version:"1.0.0"},` +
 		`protocolVersion:"2026-01-26"});` +
 		`setTimeout(ready,400);setTimeout(size,900);addEventListener("load",size);` +
 		`if(window.ResizeObserver){new ResizeObserver(size).observe(document.body);}` +
@@ -342,35 +345,38 @@ const (
 		cardImageAppScript + `</body></html>`
 )
 
-// cardImageData is the structuredContent payload for get_card_image. The host
-// forwards it to the ui://mtg-card widget via ui/notifications/tool-result; the
-// widget renders images[].src (base64 data: URIs). It is not added to model context.
+// cardImageData is the structuredContent payload for get_card_image. The ui://mtg-card
+// widget renders images[].src from it. Some clients pass it to the model instead of the
+// text content, so it repeats the facts of the text and holds image addresses, never
+// image data.
 type cardImageData struct {
-	Name     string           `json:"name"`
-	Language string           `json:"language"`
-	Size     string           `json:"size"`
-	Fallback bool             `json:"fallback"`
-	Images   []cardImageDatum `json:"images"`
+	Name            string           `json:"name"`
+	Language        string           `json:"language"`
+	Size            string           `json:"size"`
+	Fallback        bool             `json:"fallback"`
+	Set             string           `json:"set,omitempty"`
+	SetName         string           `json:"set_name,omitempty"`
+	CollectorNumber string           `json:"collector_number,omitempty"`
+	ScryfallURL     string           `json:"scryfall_url,omitempty"`
+	Images          []cardImageDatum `json:"images"`
 }
 
-// cardImageDatum is one rendered face: an alt label and a base64 data: image URI.
+// cardImageDatum is one rendered face: an alt label and the image address.
 type cardImageDatum struct {
 	Face string `json:"face"`
 	Src  string `json:"src"`
 }
 
-// buildCardImageResult downloads each face, inlines it as a base64 data: URI, and
-// returns an MCP Apps result: a text summary with a per-face Scryfall link (the
-// fallback for non-UI clients), the images in structuredContent (rendered by the
-// ui://mtg-card widget), and _meta.ui.resourceUri pointing at that fixed widget.
-func (s *Server) buildCardImageResult(
-	ctx context.Context,
+// buildCardImageResult returns an MCP Apps result: a text summary with a link per face
+// (the fallback for non-UI clients), the same facts and image addresses in
+// structuredContent (rendered by the ui://mtg-card widget), and _meta.ui.resourceUri
+// pointing at that fixed widget.
+func buildCardImageResult(
 	card scryfall.Card,
 	usedLang scryfall.Lang,
 	requestedLang, size string,
 	images []cardImage,
-) (*mcp.CallToolResult, error) {
-	mimeType := imageMIMEType(size)
+) *mcp.CallToolResult {
 	fallback := usedLang == scryfall.LangEnglish && requestedLang != string(scryfall.LangEnglish)
 
 	var text strings.Builder
@@ -390,17 +396,19 @@ func (s *Server) buildCardImageResult(
 	}
 	text.WriteString("\n")
 
-	data := cardImageData{Name: card.Name, Language: string(usedLang), Size: size, Fallback: fallback}
+	data := cardImageData{
+		Name:            card.Name,
+		Language:        string(usedLang),
+		Size:            size,
+		Fallback:        fallback,
+		Set:             card.Set,
+		SetName:         card.SetName,
+		CollectorNumber: card.CollectorNumber,
+		ScryfallURL:     card.ScryfallURI,
+		Images:          make([]cardImageDatum, 0, len(images)),
+	}
 	for _, img := range images {
-		raw, dlErr := s.fetchImage(ctx, img.url)
-		if dlErr != nil {
-			logging.Get().Error().Err(dlErr).Str("tool", "get_card_image").
-				Str("url", img.url).Msg("Failed to download card image")
-			return mcp.NewToolResultError(fmt.Sprintf("Failed to download image: %v", dlErr)), nil
-		}
-
-		src := fmt.Sprintf("data:%s;base64,%s", mimeType, base64.StdEncoding.EncodeToString(raw))
-		data.Images = append(data.Images, cardImageDatum{Face: img.faceName, Src: src})
+		data.Images = append(data.Images, cardImageDatum{Face: img.faceName, Src: img.url})
 		_, _ = fmt.Fprintf(&text, "[%s — view on Scryfall](%s)\n\n", img.faceName, img.url)
 	}
 
@@ -410,12 +418,14 @@ func (s *Server) buildCardImageResult(
 		metaKeyUI: map[string]any{metaKeyResourceURI: cardImageWidgetURI},
 	})
 
-	return result, nil
+	return result
 }
 
 // handleCardImageUIResource serves the fixed MCP Apps widget for cardImageWidgetURI.
 // The document renders no card by itself; the host delivers the per-card images to it
 // as structuredContent via ui/notifications/tool-result (see cardImageAppScript).
+// Hosts block remote images by default; the metadata allows Scryfall's image host and
+// nothing else.
 func (s *Server) handleCardImageUIResource(
 	_ context.Context,
 	request mcp.ReadResourceRequest,
@@ -425,6 +435,11 @@ func (s *Server) handleCardImageUIResource(
 			URI:      request.Params.URI,
 			MIMEType: mimeMCPAppHTML,
 			Text:     cardImageWidgetHTML,
+			Meta: map[string]any{
+				metaKeyUI: map[string]any{
+					"csp": map[string]any{"resourceDomains": []string{scryfallImageOrigin}},
+				},
+			},
 		},
 	}, nil
 }
@@ -1099,13 +1114,9 @@ const (
 	imageSizePNG        = "png"
 	imageSizeArtCrop    = "art_crop"
 	imageSizeBorderCrop = "border_crop"
-
-	mimeJPEG = "image/jpeg"
-	mimePNG  = "image/png"
-	mimeWebP = "image/webp"
 )
 
-// cardImage is a single downloadable card face image.
+// cardImage is the image address of a single card face.
 type cardImage struct {
 	faceName string
 	url      string
@@ -1116,19 +1127,6 @@ func isValidImageSize(size string) bool {
 	_, ok := imageURLForSize(scryfall.ImageURIs{}, size)
 
 	return ok
-}
-
-// imageMIMEType returns the MIME type for a Scryfall image size: "png" is a PNG,
-// "normal" is the one JPEG Scryfall keeps, and every other size is WebP.
-func imageMIMEType(size string) string {
-	switch size {
-	case imageSizePNG:
-		return mimePNG
-	case imageSizeNormal:
-		return mimeJPEG
-	default:
-		return mimeWebP
-	}
 }
 
 // imageURLForSize returns the URL for the requested size and whether size is a
@@ -1154,7 +1152,7 @@ func imageURLForSize(iu scryfall.ImageURIs, size string) (string, bool) {
 	}
 }
 
-// cardImages returns the downloadable images for a card at the requested size.
+// cardImages returns the images for a card at the requested size.
 // Single-faced cards yield one image; multi-faced cards (nil top-level ImageURIs)
 // yield one per face. Faces without a URL at that size are skipped.
 func cardImages(card scryfall.Card, size string) []cardImage {
@@ -1163,7 +1161,7 @@ func cardImages(card scryfall.Card, size string) []cardImage {
 	return images
 }
 
-// cardImagesForFace returns a card's downloadable images at the requested size,
+// cardImagesForFace returns a card's images at the requested size,
 // narrowed to the requested face ("" = all, "front"/"back" = that face). Face
 // selection keys on the card's face order (front, then back) BEFORE filtering by
 // image availability, so a face that lacks an image at this size never shifts the
@@ -1324,30 +1322,4 @@ func (s *Server) findLocalizedCard(
 	}
 
 	return scryfall.Card{}, false
-}
-
-// fetchCardImageBytes downloads the image at the given HTTPS URL.
-func fetchCardImageBytes(ctx context.Context, rawURL string) ([]byte, error) {
-	return getImageBytes(ctx, rawURL, httpx.Get)
-}
-
-// getImageBytes downloads and reads an image body using the provided getter.
-func getImageBytes(ctx context.Context, rawURL string, get httpGetter) ([]byte, error) {
-	resp, err := get(ctx, rawURL)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		_ = resp.Body.Close()
-	}()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, &httpx.StatusError{Source: "card image download", StatusCode: resp.StatusCode}
-	}
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("read card image: %w", err)
-	}
-	return body, nil
 }

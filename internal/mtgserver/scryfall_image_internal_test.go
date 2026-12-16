@@ -1,21 +1,15 @@
 package mtgserver
 
 import (
-	"context"
-	"encoding/base64"
+	"encoding/json/v2"
 	"net/http"
-	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
 	scryfall "github.com/BlueMonday/go-scryfall"
 	"github.com/mark3labs/mcp-go/mcp"
 )
-
-// stubbedSrc is the data URI the stub image fetcher (see newTestScryfallServer) produces for a given size/url pair.
-func stubbedSrc(mime, rawURL string) string {
-	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString([]byte("IMG:"+rawURL))
-}
 
 // structuredCardData returns the cardImageData carried in a tool result's
 // structuredContent (the per-call data the host forwards to the ui:// widget).
@@ -74,6 +68,9 @@ func assertContainsAll(t *testing.T, text string, want ...string) {
 }
 
 const (
+	// solRingImageURL is the "normal" image in solRingImageJSON.
+	solRingImageURL = "https://img.test/en-normal.jpg"
+
 	solRingImageJSON = `{
 		"id":"sol","name":"Sol Ring","lang":"en",
 		"image_uris":{"thumb":"https://img.test/small.jpg","jpeg":"https://img.test/en-normal.jpg",
@@ -111,7 +108,7 @@ const (
 
 	solRingC21JSON = `{
 		"id":"sol-c21","name":"Sol Ring","lang":"en","set":"c21","set_name":"Commander 2021",
-		"collector_number":"263",
+		"collector_number":"263","scryfall_uri":"https://scryfall.com/card/c21/263",
 		"image_uris":{"thumb":"https://img.test/c21-small.jpg","jpeg":"https://img.test/c21-normal.jpg",
 			"display":"https://img.test/c21-large.jpg","png":"https://img.test/c21.png",
 			"art":"https://img.test/c21-art.jpg","crop":"https://img.test/c21-border.jpg"},
@@ -159,20 +156,6 @@ func TestHandleGetCardImageValidation(t *testing.T) {
 			t.Error("expected error result for missing card")
 		}
 	})
-
-	t.Run("download failure returns error", func(t *testing.T) {
-		t.Parallel()
-		s := newTestScryfallServer(t, func(w http.ResponseWriter, _ *http.Request) {
-			jsonResponse(w, solRingImageJSON)
-		})
-		s.fetchImage = func(context.Context, string) ([]byte, error) {
-			return nil, http.ErrHandlerTimeout
-		}
-		res, _ := s.handleGetCardImage(t.Context(), toolRequest(map[string]any{paramName: testSolRing}))
-		if !res.IsError {
-			t.Error("expected error result when the image download fails")
-		}
-	})
 }
 
 func TestHandleGetCardImageRendering(t *testing.T) {
@@ -214,15 +197,12 @@ func TestHandleGetCardImageRendering(t *testing.T) {
 		if len(data.Images) != 1 {
 			t.Fatalf("expected 1 image, got %d", len(data.Images))
 		}
-		enSrc := "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(
-			[]byte("IMG:https://img.test/en-normal.jpg"),
-		)
-		if data.Images[0].Face != testSolRing || data.Images[0].Src != enSrc {
-			t.Errorf("image = %+v, want face 'Sol Ring' with the en-normal data URI", data.Images[0])
+		if data.Images[0].Face != testSolRing || data.Images[0].Src != solRingImageURL {
+			t.Errorf("image = %+v, want face 'Sol Ring' with the en-normal address", data.Images[0])
 		}
 	})
 
-	t.Run("size parameter selects png data URI", func(t *testing.T) {
+	t.Run("size parameter selects the png address", func(t *testing.T) {
 		t.Parallel()
 		s := newTestScryfallServer(t, func(w http.ResponseWriter, _ *http.Request) {
 			jsonResponse(w, solRingImageJSON)
@@ -236,9 +216,9 @@ func TestHandleGetCardImageRendering(t *testing.T) {
 		if data.Size != imageSizePNG {
 			t.Errorf("data size = %q, want png", data.Size)
 		}
-		pngSrc := stubbedSrc(mimePNG, "https://img.test/en.png")
+		const pngSrc = "https://img.test/en.png"
 		if len(data.Images) != 1 || data.Images[0].Src != pngSrc {
-			t.Errorf("images = %+v, want the png data URI", data.Images)
+			t.Errorf("images = %+v, want the png address", data.Images)
 		}
 		assertContainsAll(t, resultText(t, res),
 			"**Size:** png", "view on Scryfall](https://img.test/en.png)")
@@ -258,10 +238,9 @@ func TestHandleGetCardImageRendering(t *testing.T) {
 		if len(data.Images) != 2 {
 			t.Fatalf("expected 2 images, got %d", len(data.Images))
 		}
-		front := "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString([]byte("IMG:https://img.test/front.jpg"))
-		back := "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString([]byte("IMG:https://img.test/back.jpg"))
+		const front, back = "https://img.test/front.jpg", "https://img.test/back.jpg"
 		if data.Images[0].Src != front || data.Images[1].Src != back {
-			t.Errorf("images = %+v, want front then back data URIs", data.Images)
+			t.Errorf("images = %+v, want front then back", data.Images)
 		}
 	})
 }
@@ -343,11 +322,24 @@ func TestHandleGetCardImageEdition(t *testing.T) {
 			t.Fatalf("unexpected failure: err=%v result=%v", err, res)
 		}
 		data := structuredCardData(t, res)
-		if len(data.Images) != 1 || data.Images[0].Src != stubbedSrc(mimeJPEG, "https://img.test/c21-normal.jpg") {
+		if len(data.Images) != 1 || data.Images[0].Src != "https://img.test/c21-normal.jpg" {
 			t.Errorf("images = %+v, want the c21 printing", data.Images)
 		}
 		if data.Fallback {
 			t.Error("did not expect a fallback for a valid set")
+		}
+
+		// Some clients give the model only the structured content, so it must carry the
+		// printing on its own and stay free of image data.
+		raw, err := json.Marshal(res.StructuredContent)
+		if err != nil {
+			t.Fatalf("marshal structuredContent: %v", err)
+		}
+		assertContainsAll(t, string(raw),
+			`"set":"c21"`, `"set_name":"Commander 2021"`, `"collector_number":"263"`,
+			`"scryfall_url":"https://scryfall.com/card/c21/263"`)
+		if strings.Contains(string(raw), "base64") {
+			t.Errorf("structuredContent must not hold image data: %s", raw)
 		}
 	})
 
@@ -368,13 +360,7 @@ func TestHandleGetCardImageEdition(t *testing.T) {
 		if err != nil || res.IsError {
 			t.Fatalf("unexpected failure: err=%v result=%v", err, res)
 		}
-		if data := structuredCardData(
-			t,
-			res,
-		); data.Images[0].Src != stubbedSrc(
-			mimeJPEG,
-			"https://img.test/c21-normal.jpg",
-		) {
+		if data := structuredCardData(t, res); data.Images[0].Src != "https://img.test/c21-normal.jpg" {
 			t.Errorf("images = %+v, want the exact c21 #263 printing", data.Images)
 		}
 	})
@@ -399,7 +385,7 @@ func TestHandleGetCardImageEdition(t *testing.T) {
 			toolRequest(map[string]any{paramName: testSolRing, paramSet: "xyz", paramCollectorNumber: "999"}),
 		)
 		data := structuredCardData(t, res)
-		if data.Name != testSolRing || data.Images[0].Src != stubbedSrc(mimeJPEG, "https://img.test/en-normal.jpg") {
+		if data.Name != testSolRing || data.Images[0].Src != solRingImageURL {
 			t.Errorf("expected fallback to the Sol Ring default printing, got %+v", data)
 		}
 	})
@@ -435,13 +421,7 @@ func TestHandleGetCardImageEdition(t *testing.T) {
 		if err != nil || res.IsError {
 			t.Fatalf("unexpected failure: err=%v result=%v", err, res)
 		}
-		if data := structuredCardData(
-			t,
-			res,
-		); data.Images[0].Src != stubbedSrc(
-			mimeJPEG,
-			"https://img.test/en-normal.jpg",
-		) {
+		if data := structuredCardData(t, res); data.Images[0].Src != solRingImageURL {
 			t.Errorf("images = %+v, want the default printing after fallback", data.Images)
 		}
 	})
@@ -463,7 +443,7 @@ func TestHandleGetCardImageFace(t *testing.T) {
 		).handleGetCardImage(t.Context(), toolRequest(map[string]any{paramName: testDelver, paramFace: faceBack}))
 		data := structuredCardData(t, res)
 		if len(data.Images) != 1 || data.Images[0].Face != testInsectileAberration ||
-			data.Images[0].Src != stubbedSrc(mimeJPEG, "https://img.test/back.jpg") {
+			data.Images[0].Src != "https://img.test/back.jpg" {
 			t.Errorf("images = %+v, want only the back face", data.Images)
 		}
 	})
@@ -562,26 +542,16 @@ func TestHandleCardImageUIResource(t *testing.T) {
 	}
 	assertContainsAll(t, trc.Text,
 		`id="cards"`, "structuredContent", "ui/notifications/tool-result",
-		"ui/initialize", "ui/notifications/initialized", "ui/notifications/size-changed")
+		"ui/initialize", "appInfo:", "ui/notifications/initialized", "ui/notifications/size-changed")
 	if strings.Contains(trc.Text, "data:image/") {
 		t.Error("fixed widget resource must not embed a card image; images arrive via tool-result")
 	}
-}
 
-func TestImageMIMEType(t *testing.T) {
-	t.Parallel()
-	cases := map[string]string{
-		imageSizeSmall:      mimeWebP,
-		imageSizeNormal:     mimeJPEG,
-		imageSizeLarge:      mimeWebP,
-		imageSizePNG:        mimePNG,
-		imageSizeArtCrop:    mimeWebP,
-		imageSizeBorderCrop: mimeWebP,
-	}
-	for size, want := range cases {
-		if got := imageMIMEType(size); got != want {
-			t.Errorf("imageMIMEType(%q) = %q, want %q", size, got, want)
-		}
+	ui, _ := trc.Meta[metaKeyUI].(map[string]any)
+	csp, _ := ui["csp"].(map[string]any)
+	domains, _ := csp["resourceDomains"].([]string)
+	if !slices.Equal(domains, []string{scryfallImageOrigin}) {
+		t.Errorf("_meta.ui.csp.resourceDomains = %v, want only %s", domains, scryfallImageOrigin)
 	}
 }
 
@@ -614,51 +584,4 @@ func TestImageURLForSize(t *testing.T) {
 			t.Errorf("imageURLForSize(%q) = (%q, %t), want (%q, %t)", c.size, got, ok, c.want, c.ok)
 		}
 	}
-}
-
-func TestGetImageBytes(t *testing.T) {
-	t.Parallel()
-	get := func(ctx context.Context, rawURL string) (*http.Response, error) {
-		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
-		return http.DefaultClient.Do(req)
-	}
-
-	t.Run("downloads body", func(t *testing.T) {
-		t.Parallel()
-		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte("BYTES"))
-		}))
-		defer ts.Close()
-
-		data, err := getImageBytes(t.Context(), ts.URL, get)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if string(data) != "BYTES" {
-			t.Errorf("data = %q, want BYTES", data)
-		}
-	})
-
-	t.Run("non-200 status is an error", func(t *testing.T) {
-		t.Parallel()
-		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			w.WriteHeader(http.StatusInternalServerError)
-		}))
-		defer ts.Close()
-
-		if _, err := getImageBytes(t.Context(), ts.URL, get); err == nil {
-			t.Error("expected error for non-200 status")
-		}
-	})
-
-	t.Run("getter error propagates", func(t *testing.T) {
-		t.Parallel()
-		getErr := func(context.Context, string) (*http.Response, error) {
-			return nil, http.ErrHandlerTimeout
-		}
-		if _, err := getImageBytes(t.Context(), "x", getErr); err == nil {
-			t.Error("expected getter error to propagate")
-		}
-	})
 }

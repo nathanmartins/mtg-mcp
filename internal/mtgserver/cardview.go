@@ -17,8 +17,6 @@ const (
 
 	// cardViewURI is the MCP Apps view linked from show_cards.
 	cardViewURI = "ui://mtg-cards"
-	// cardImageOrigin is the only host the view may load anything from.
-	cardImageOrigin = "https://cards.scryfall.io"
 	// maxCardViewCards keeps the list of names short enough to sit beside one picture.
 	maxCardViewCards = 20
 	// faceSeparator joins the face names of a multi-faced card.
@@ -191,7 +189,7 @@ func handleCardViewResource(
 			Text:     cardViewHTML,
 			Meta: map[string]any{
 				metaKeyUI: map[string]any{
-					"csp":           map[string]any{"resourceDomains": []string{cardImageOrigin}},
+					"csp":           map[string]any{"resourceDomains": []string{scryfallImageOrigin}},
 					"prefersBorder": false,
 				},
 			},

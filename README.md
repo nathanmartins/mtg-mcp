@@ -82,7 +82,7 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
     - Language-specific printing with English fallback
     - Selectable size (small, normal, large, png, art_crop, border_crop)
     - Renders inline in MCP Apps hosts via a `ui://mtg-card` widget
-    - Text summary with a Scryfall link as a fallback
+    - Returns the printing and the image links as text and as structured data, never the image data itself
 
 9. **get_game_changers** – Get the current Commander Game Changers list
     - Real-time data from Scryfall, with the total count
@@ -290,7 +290,8 @@ Bare deck IDs are not accepted, because they do not say which site is meant.
 
 4. **ui://mtg-card** - Card image widget for MCP Apps hosts
    - Linked from the `get_card_image` tool, so supporting hosts render the card inline
-   - The tool also returns the image itself and its URL for hosts without MCP Apps support
+   - Loads the image from `cards.scryfall.io`, the only host the widget may contact
+   - Hosts without MCP Apps support get the image link as text
 
 5. **ui://mtg-cards** - Card list view for MCP Apps hosts
    - Linked from the `show_cards` tool

@@ -45,8 +45,8 @@ func TestNewWiresProductionClients(t *testing.T) {
 	if s.cardTags == nil {
 		t.Error("New() must wire the tag cache")
 	}
-	if s.fetchExchangeRate == nil || s.fetchImage == nil {
-		t.Error("New() must wire the exchange-rate and image fetchers")
+	if s.fetchExchangeRate == nil {
+		t.Error("New() must wire the exchange-rate fetcher")
 	}
 }
 
