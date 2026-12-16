@@ -748,6 +748,9 @@ Potential improvements:
 
 This is a personal project for Commander format assistance. Contributions, suggestions, and bug reports are welcome!
 
+AI tools are welcome, but every contribution is credited to its human author, with no AI attribution or references.
+See the [AI Usage Policy](AI_USAGE.md).
+
 ## License
 
 This project is provided as-is for personal use.
