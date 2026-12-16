@@ -2,12 +2,15 @@ package mtgserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/nathanmartins/mtg-mcp/internal/edhrec"
+	"github.com/nathanmartins/mtg-mcp/internal/httpx"
 	"github.com/nathanmartins/mtg-mcp/internal/logging"
 )
 
@@ -94,7 +97,7 @@ func (s *Server) handleGetEDHRECRecommendations(
 		Int("limit", limit).
 		Msg("Fetching EDHREC recommendations")
 
-	page, err := s.edhrec.GetCommanderPage(ctx, commander, filter)
+	page, err := s.commanderPage(ctx, commander, filter)
 	if err != nil {
 		logging.Get().Error().
 			Err(err).
@@ -110,7 +113,7 @@ func (s *Server) handleGetEDHRECRecommendations(
 			}
 		}
 
-		return mcp.NewToolResultError(fmt.Sprintf("Failed to fetch EDHREC recommendations: %v", err)), nil
+		return mcp.NewToolResultError(nameErrorText("Failed to fetch EDHREC recommendations", err)), nil
 	}
 
 	logging.Get().Info().
@@ -124,6 +127,29 @@ func (s *Server) handleGetEDHRECRecommendations(
 
 	output := edhrec.FormatCommanderRecs(page, filter, limit)
 	return mcp.NewToolResultText(output), nil
+}
+
+// commanderPage fetches a commander's EDHREC page. EDHREC only knows full names, so if it refuses the
+// name, Scryfall completes a partial one, or the error lists the cards it could mean. With a theme or
+// a price tier, the filter is the likelier cause, so the error stays as it is.
+func (s *Server) commanderPage(
+	ctx context.Context,
+	commander string,
+	filter edhrec.RecFilter,
+) (*edhrec.Response, error) {
+	page, err := s.edhrec.GetCommanderPage(ctx, commander, filter)
+	unknownPage := httpx.HasStatus(err, http.StatusForbidden) || httpx.HasStatus(err, http.StatusNotFound)
+	if !unknownPage || filter != (edhrec.RecFilter{}) {
+		return page, err
+	}
+	card, nameErr := s.findCard(ctx, commander)
+	if ambiguous, ok := errors.AsType[*ambiguousNameError](nameErr); ok {
+		return nil, ambiguous
+	}
+	if nameErr != nil || sameCard(card.Name, commander) {
+		return nil, err
+	}
+	return s.edhrec.GetCommanderPage(ctx, frontName(card.Name), filter)
 }
 
 func (s *Server) handleGetEDHRECCombos(

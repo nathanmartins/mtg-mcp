@@ -42,6 +42,7 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
     - Game Changer status
     - Format legalities across all formats
     - Artist and set information
+    - Takes partial names (see [Partial card names](#partial-card-names))
 
 3. **check_commander_legality** – Check if a card is legal in Commander or any other format
     - Optional `format` (default `commander`; see [Formats](#formats))
@@ -266,6 +267,17 @@ Volunteers maintain the tags, so they may be incomplete; the output says so.
     - Only cards legal in Commander, most played first by EDHREC rank over all decks
     - Optional `limit` (default 10, max 50)
     - Links to the same search on Scryfall
+
+#### Partial card names
+
+`get_card_details`, `check_commander_legality`, `get_card_rulings`, `get_card_price`, `get_card_image`,
+`get_edhrec_recommendations` and the commanders of `validate_deck` accept a part of a card name, such as `Atraxa`.
+
+- If one card fits, it is used, and the output names it
+- If several fit, the answer lists up to ten of them, most played first, and asks the client to let the user choose
+- The list marks possible commanders and also names those beyond the first ten
+- If the name is that of a token or another extra, such as `Jace`, `get_card_details` adds the cards it may stand for
+- Full names cost no additional request
 
 #### Deck links
 

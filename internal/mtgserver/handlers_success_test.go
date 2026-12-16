@@ -864,7 +864,8 @@ func TestHandleGetEDHRECRecommendations(t *testing.T) {
 
 	t.Run("failure", func(t *testing.T) {
 		t.Parallel()
-		s := &Server{edhrec: &edhrec.Client{BaseURL: jsonServer(t, http.StatusNotFound, nil)}}
+		s, _ := cardNameServer(t, unknownJSON)
+		s.edhrec = &edhrec.Client{BaseURL: jsonServer(t, http.StatusNotFound, nil)}
 		res, _ := s.handleGetEDHRECRecommendations(
 			t.Context(),
 			toolRequest(map[string]any{paramCommander: "Nobody"}),
