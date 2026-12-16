@@ -434,7 +434,11 @@ func TestValidateDeckCountsLinkedCommanderOnce(t *testing.T) {
 			if err != nil {
 				t.Fatalf("handleValidateDeck() error = %v", err)
 			}
-			assertContainsAll(t, resultText(t, res), tt.want...)
+			text := resultText(t, res)
+			assertContainsAll(t, text, tt.want...)
+			if strings.Contains(text, showDeckHint()) {
+				t.Errorf("the hint for a newly built deck is shown for a linked one:\n%s", text)
+			}
 		})
 	}
 }

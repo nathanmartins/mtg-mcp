@@ -173,7 +173,7 @@ func TestHandleValidateDeckBatchesLookupsAndPassesALegalDeck(t *testing.T) {
 		t.Errorf("collection requests = %d, want 2", got)
 	}
 	for _, want := range []string{"**Deck Size:** 99 cards ✅", "No duplicates", "within the commander's color identity",
-		"No banned or illegal cards", "Every card was found", "The deck passes every check"} {
+		"No banned or illegal cards", "Every card was found", "The deck passes every check", showDeckHint()} {
 		if !strings.Contains(text, want) {
 			t.Errorf("output missing %q\n%s", want, text)
 		}
@@ -219,7 +219,7 @@ func TestHandleValidateDeckReportsEveryProblem(t *testing.T) {
 			t.Errorf("output missing %q\n%s", want, text)
 		}
 	}
-	for _, unwanted := range []string{"Snow-Covered Forest (x", "Relentless Rats (x"} {
+	for _, unwanted := range []string{"Snow-Covered Forest (x", "Relentless Rats (x", showDeckHint()} {
 		if strings.Contains(text, unwanted) {
 			t.Errorf("output wrongly flags %q\n%s", unwanted, text)
 		}

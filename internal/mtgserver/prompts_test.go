@@ -222,7 +222,9 @@ func TestRenderDeckPrompt(t *testing.T) {
 				"Exactly 100 cards: 99 in the main deck plus one commander",
 				"`validate_deck` with `commander` and a `decklist` of the 99 main-deck cards",
 				"Singleton", "`N Card Name`", "`get_game_changers`", "`search_combos`",
-				"No target was given", "Bracket 1 (", "Bracket 5 (",
+				"No target was given", "ask the user to choose", "Bracket 1 (", "Bracket 5 (",
+				"may also name a budget or a theme", "If it lists several cards",
+				"call `show_cards` once with the commander as `commander`",
 			},
 			notWant: []string{"`partner`", "Second commander", "Budget for", "To stay in budget", "Theme:", "%!"},
 		},
@@ -235,13 +237,13 @@ func TestRenderDeckPrompt(t *testing.T) {
 				"`get_edhrec_recommendations` with `commander` and `partner`, in either order",
 				"`validate_deck` with `commander`, `partner` and a `decklist` of the 98 main-deck cards",
 				"`estimate_bracket` with `commander`, `partner` and the same `decklist`",
-				"both commanders first",
+				"both commanders first", "with both commanders, one per line, as `commander`",
 			},
 			notWant: []string{"99 in the main deck", "%!"},
 		},
 		"BRL budget": {
 			args:    deckPromptArgs{commander: testAtraxa, budget: "500 BRL"},
-			want:    []string{"there is no BRL filter"},
+			want:    []string{"there is no BRL filter", "may also name a theme."},
 			notWant: []string{"%!"},
 		},
 		"all options": {
@@ -251,7 +253,14 @@ func TestRenderDeckPrompt(t *testing.T) {
 				"- Budget for the whole deck: 150 EUR", "`get_card_price`", "`price_tier`",
 				"- Theme: " + testThemeInfect,
 			},
-			notWant: []string{"`search_combos`", "No target was given", "Bracket 2 (", "Bracket 4 (", "%!"},
+			notWant: []string{
+				"`search_combos`",
+				"No target was given",
+				"may also name",
+				"Bracket 2 (",
+				"Bracket 4 (",
+				"%!",
+			},
 		},
 	}
 	for name, tt := range tests {
@@ -286,7 +295,7 @@ func TestDeckPromptNamesRegisteredTools(t *testing.T) {
 	mcpServer := server.NewMCPServer("test", "0.0.0")
 	s.Register(mcpServer)
 	const wantTools = "get_card_details get_edhrec_recommendations search_cards get_game_changers " +
-		"validate_deck find_deck_combos estimate_bracket"
+		"validate_deck find_deck_combos estimate_bracket show_cards"
 	identifier := regexp.MustCompile("`([a-z_]+)`")
 
 	for name, args := range map[string]deckPromptArgs{

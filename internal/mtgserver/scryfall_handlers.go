@@ -838,6 +838,9 @@ func (s *Server) handleValidateDeck(
 	}
 
 	report.verdict()
+	if report.problems == 0 && deck.linked == nil {
+		report.printf("\n%s\n", showDeckHint())
+	}
 	return mcp.NewToolResultText(deck.describe(report.String())), nil
 }
 

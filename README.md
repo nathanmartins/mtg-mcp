@@ -330,11 +330,23 @@ Bare deck IDs are not accepted, because they do not say which site is meant.
     - Arguments: `commander` (required), `partner` for a second commander, `bracket` (1–5),
       `budget` for the whole deck (e.g. `150` or `150 EUR`; USD, EUR or BRL) and `theme`
     - Uses this server's own tools: card details, EDHREC recommendations, card search, `validate_deck`
-      until the deck passes, then `find_deck_combos` and `estimate_bracket`
+      until the deck passes, then `find_deck_combos` and `estimate_bracket`, and `show_cards` for the finished deck
+    - Without `bracket`, the client is told to ask for it; `budget` and `theme` are only mentioned as optional
     - Covers color identity, the singleton rule, card count, rough land/ramp/draw/removal targets and the
       official Commander bracket guidance
     - Asks for one `N Card Name` per line as the result, the format Moxfield and Archidekt import
     - Clients list it in their prompt menu or as a slash command
+
+### Building a Deck in a Conversation
+
+The prompt is optional: "Build me a Commander deck with Atraxa" works too.
+The server's instructions, tool descriptions and results tell the client to:
+
+- ask which card is meant if a name fits several
+- ask for the target bracket if none was named, with a short explanation of the five official ones
+- show the finished deck once with `show_cards`, after it passed `validate_deck`
+
+Whether and how the question is asked is up to the client and its model.
 
 ## Installation
 

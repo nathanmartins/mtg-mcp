@@ -443,7 +443,8 @@ func (s *Server) registerEDHRECTools(mcpServer *server.MCPServer) {
 	edhrecRecommendationsTool := mcp.NewTool(
 		"get_edhrec_recommendations",
 		mcp.WithDescription(
-			"Get EDHREC card recommendations for a specific commander, including high synergy cards, top cards, and statistics",
+			"Get EDHREC card recommendations for a specific commander, including high synergy cards, top cards, and statistics. "+
+				bracketQuestion(),
 		),
 		mcp.WithString(paramCommander,
 			mcp.Required(),
