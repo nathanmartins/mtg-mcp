@@ -1,0 +1,200 @@
+package mtgserver
+
+import (
+	"context"
+	_ "embed"
+	"fmt"
+	"strings"
+
+	"github.com/BlueMonday/go-scryfall"
+	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/mark3labs/mcp-go/server"
+	"github.com/nathanmartins/mtg-mcp/internal/logging"
+)
+
+const (
+	paramCards = "cards"
+
+	// cardViewURI is the MCP Apps view linked from show_cards.
+	cardViewURI = "ui://mtg-cards"
+	// cardImageOrigin is the only host the view may load anything from.
+	cardImageOrigin = "https://cards.scryfall.io"
+	// maxCardViewCards keeps the list of names short enough to sit beside one picture.
+	maxCardViewCards = 20
+	// faceSeparator joins the face names of a multi-faced card.
+	faceSeparator = " // "
+)
+
+// cardViewHTML draws the cards of a show_cards result. It is static: the cards reach it as data
+// from the host, and it writes them as text only.
+//
+//go:embed cardview.html
+var cardViewHTML string
+
+// cardViewData is the structured result of show_cards. It holds image addresses, not image data,
+// because some clients pass the structured result to the model as text.
+type cardViewData struct {
+	Cards    []cardViewCard `json:"cards"`
+	NotFound []string       `json:"not_found,omitempty"`
+}
+
+// cardViewCard is one card with the pictures of its printed sides.
+type cardViewCard struct {
+	Name   string          `json:"name"`
+	URL    string          `json:"scryfall_url"`
+	Images []cardViewImage `json:"images"`
+}
+
+// cardViewImage is the picture of a whole card, or of one side of a double-faced card.
+type cardViewImage struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+}
+
+// registerCardView registers show_cards and the view it links to.
+func (s *Server) registerCardView(mcpServer *server.MCPServer) {
+	tool := mcp.NewTool(
+		"show_cards",
+		mcp.WithDescription(
+			"Show the user pictures of one or more cards, such as the cards of a combo or a list of suggestions. "+
+				"Apps with interactive views draw one view where hovering or tapping a name shows the card; "+
+				"other clients get links to the pictures. "+
+				"Do not repeat the links in the reply unless the user asks for them or cannot see the view. "+
+				"For a certain language, edition or size, use get_card_image.",
+		),
+		mcp.WithString(paramCards,
+			mcp.Required(),
+			mcp.Description(fmt.Sprintf(
+				"Exact card names as a JSON array or one per line (max: %d)", maxCardViewCards,
+			)),
+		),
+	)
+	tool.Meta = mcp.NewMetaFromMap(map[string]any{
+		metaKeyUI: map[string]any{metaKeyResourceURI: cardViewURI},
+	})
+	mcpServer.AddTool(tool, s.handleShowCards)
+
+	mcpServer.AddResource(
+		mcp.NewResource(
+			cardViewURI,
+			"MTG Cards",
+			mcp.WithResourceDescription("View with card names and pictures, used by show_cards"),
+			mcp.WithMIMEType(mimeMCPAppHTML),
+		),
+		handleCardViewResource,
+	)
+}
+
+func (s *Server) handleShowCards(
+	ctx context.Context,
+	request mcp.CallToolRequest,
+) (*mcp.CallToolResult, error) {
+	raw, err := request.RequireString(paramCards)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	names := frontNames(parseDecklistString(raw))
+	if len(names) == 0 || len(names) > maxCardViewCards {
+		return mcp.NewToolResultError(fmt.Sprintf("invalid %s: expected 1 to %d card names, got %d",
+			paramCards, maxCardViewCards, len(names))), nil
+	}
+
+	found, notFound, err := s.lookupCards(ctx, names)
+	if err != nil {
+		logging.Get().Error().Err(err).Str("tool", "show_cards").Strs(paramCards, names).Msg("Card lookup failed")
+		return mcp.NewToolResultError(fmt.Sprintf("Failed to look up the cards: %v", err)), nil
+	}
+	if len(found) == 0 {
+		return mcp.NewToolResultError("Cards not found: " + strings.Join(notFound, ", ")), nil
+	}
+
+	data := newCardViewData(names, found, notFound)
+	return mcp.NewToolResultStructured(data, data.text()), nil
+}
+
+// frontNames reduces names to distinct front face names, in order. Scryfall's collection lookup
+// does not know the full "Front // Back" name of a double-faced card.
+func frontNames(names []string) []string {
+	fronts := make([]string, len(names))
+	for i, name := range names {
+		fronts[i], _, _ = strings.Cut(name, faceSeparator)
+	}
+	return distinctNames(fronts)
+}
+
+// newCardViewData lists the found cards in the order of names, each card once.
+func newCardViewData(names []string, found map[string]scryfall.Card, notFound []string) cardViewData {
+	data := cardViewData{Cards: make([]cardViewCard, 0, len(names)), NotFound: notFound}
+	listed := make(map[string]bool, len(names))
+	for _, name := range names {
+		card, ok := found[cardKey(name)]
+		if !ok || listed[card.Name] {
+			continue
+		}
+		listed[card.Name] = true
+		data.Cards = append(data.Cards, cardViewCard{
+			Name:   card.Name,
+			URL:    card.ScryfallURI,
+			Images: cardViewImages(card),
+		})
+	}
+	return data
+}
+
+// cardViewImages returns the complete card picture, or one per side for double-faced cards.
+func cardViewImages(card scryfall.Card) []cardViewImage {
+	images := []cardViewImage{}
+	if card.ImageURIs != nil {
+		if card.ImageURIs.Grid != "" {
+			images = append(images, cardViewImage{Name: card.Name, URL: card.ImageURIs.Grid})
+		}
+		return images
+	}
+	for _, side := range card.CardFaces {
+		if side.ImageURIs.Grid != "" {
+			images = append(images, cardViewImage{Name: side.Name, URL: side.ImageURIs.Grid})
+		}
+	}
+	return images
+}
+
+// text renders the cards as Markdown links, for clients that do not draw the view.
+func (d cardViewData) text() string {
+	var out strings.Builder
+	out.WriteString("# Cards\n\n")
+	for _, card := range d.Cards {
+		_, _ = fmt.Fprintf(&out, "- [%s](%s)", card.Name, card.URL)
+		if len(card.Images) == 0 {
+			out.WriteString(" (no picture available)")
+		}
+		for _, image := range card.Images {
+			_, _ = fmt.Fprintf(&out, " | [picture of %s](%s)", image.Name, image.URL)
+		}
+		out.WriteString("\n")
+	}
+	if len(d.NotFound) > 0 {
+		_, _ = fmt.Fprintf(&out, "\nNot found: %s\n", strings.Join(d.NotFound, ", "))
+	}
+	return out.String()
+}
+
+// handleCardViewResource serves the view. Its metadata lets the host load pictures from
+// Scryfall's image host and nothing from anywhere else.
+func handleCardViewResource(
+	_ context.Context,
+	request mcp.ReadResourceRequest,
+) ([]mcp.ResourceContents, error) {
+	return []mcp.ResourceContents{
+		&mcp.TextResourceContents{
+			URI:      request.Params.URI,
+			MIMEType: mimeMCPAppHTML,
+			Text:     cardViewHTML,
+			Meta: map[string]any{
+				metaKeyUI: map[string]any{
+					"csp":           map[string]any{"resourceDomains": []string{cardImageOrigin}},
+					"prefersBorder": false,
+				},
+			},
+		},
+	}, nil
+}

@@ -1,0 +1,195 @@
+package mtgserver
+
+import (
+	"encoding/json/v2"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/mark3labs/mcp-go/server"
+)
+
+// cardViewCollectionJSON answers a collection lookup out of request order, with a double-faced
+// card, a card without pictures and a name containing markup.
+const cardViewCollectionJSON = `{"object":"list","not_found":[],"data":[
+	{"id":"delver","name":"Delver of Secrets // Insectile Aberration","scryfall_uri":"https://scryfall.com/card/delver",
+		"card_faces":[
+			{"name":"Delver of Secrets","image_uris":{"grid":"https://img.test/front.webp"}},
+			{"name":"Insectile Aberration","image_uris":{"grid":"https://img.test/back.webp"}}
+		]},
+	{"id":"sol","name":"Sol Ring","scryfall_uri":"https://scryfall.com/card/sol",
+		"image_uris":{"grid":"https://img.test/sol.webp","art":"https://img.test/art.webp"}},
+	{"id":"blank","name":"<b>Blank</b>","scryfall_uri":"https://scryfall.com/card/blank"}
+]}`
+
+func showCards(t *testing.T, s *Server, cards string) *mcp.CallToolResult {
+	t.Helper()
+	res, err := s.handleShowCards(t.Context(), toolRequest(map[string]any{paramCards: cards}))
+	if err != nil {
+		t.Fatalf("handleShowCards() error = %v", err)
+	}
+	return res
+}
+
+func TestHandleShowCards(t *testing.T) {
+	t.Parallel()
+	var requested []string
+	s := newTestScryfallServer(t, func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Identifiers []struct {
+				Name string `json:"name"`
+			} `json:"identifiers"`
+		}
+		if err := json.UnmarshalRead(r.Body, &body); err != nil {
+			t.Errorf("read request: %v", err)
+		}
+		for _, identifier := range body.Identifiers {
+			requested = append(requested, identifier.Name)
+		}
+		jsonResponse(w, cardViewCollectionJSON)
+	})
+
+	// The back face, the repeated name and the full double-faced name must not add cards.
+	res := showCards(t, s, `["sol ring", "Delver of Secrets // Insectile Aberration", "Sol Ring",
+		"Insectile Aberration", "<b>Blank</b>", "nope"]`)
+	if res.IsError {
+		t.Fatalf("unexpected error result: %s", resultText(t, res))
+	}
+
+	wantRequested := []string{testSolRingQuery, testDelver, testInsectileAberration, "<b>Blank</b>", testUnknownCard}
+	if !slices.Equal(requested, wantRequested) {
+		t.Errorf("requested names = %q, want %q", requested, wantRequested)
+	}
+
+	got, err := json.Marshal(res.StructuredContent)
+	if err != nil {
+		t.Fatalf("marshal structured content: %v", err)
+	}
+	var data cardViewData
+	if err = json.Unmarshal(got, &data); err != nil {
+		t.Fatalf("unmarshal structured content: %v", err)
+	}
+	wantNames := []string{testSolRing, "Delver of Secrets // Insectile Aberration", "<b>Blank</b>"}
+	wantImages := [][]cardViewImage{
+		{{Name: testSolRing, URL: "https://img.test/sol.webp"}},
+		{
+			{Name: testDelver, URL: "https://img.test/front.webp"},
+			{Name: testInsectileAberration, URL: "https://img.test/back.webp"},
+		},
+		{},
+	}
+	if len(data.Cards) != len(wantNames) {
+		t.Fatalf("cards = %+v, want %q", data.Cards, wantNames)
+	}
+	for i, card := range data.Cards {
+		if card.Name != wantNames[i] || !slices.Equal(card.Images, wantImages[i]) {
+			t.Errorf("card %d = %+v, want %q with %+v", i, card, wantNames[i], wantImages[i])
+		}
+	}
+	if !slices.Equal(data.NotFound, []string{testUnknownCard}) {
+		t.Errorf("not found = %q, want %q", data.NotFound, testUnknownCard)
+	}
+	if strings.Contains(string(got), "base64") {
+		t.Error("structured content must not carry image data")
+	}
+
+	assertContainsAll(t, resultText(t, res),
+		"[Sol Ring](https://scryfall.com/card/sol) | [picture of Sol Ring](https://img.test/sol.webp)",
+		"[picture of Insectile Aberration](https://img.test/back.webp)",
+		"(no picture available)",
+		"Not found: nope")
+}
+
+func TestHandleShowCardsErrors(t *testing.T) {
+	t.Parallel()
+	tooMany := strings.Repeat("x", maxCardViewCards+1)
+	cases := map[string]struct {
+		args map[string]any
+		body string
+		want string
+	}{
+		"missing argument": {want: paramCards},
+		"no names":         {args: map[string]any{paramCards: " \n"}, want: "got 0"},
+		"too many names": {
+			args: map[string]any{paramCards: strings.Join(distinctSuffixes(tooMany), "\n")},
+			want: "got 21",
+		},
+		"nothing found": {
+			args: map[string]any{paramCards: testUnknownCard},
+			body: `{"object":"list","data":[]}`,
+			want: "Cards not found: nope",
+		},
+		"lookup failure": {
+			args: map[string]any{paramCards: testSolRing},
+			body: "not json",
+			want: "Failed to look up the cards",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newTestScryfallServer(t, func(w http.ResponseWriter, _ *http.Request) {
+				if tc.body == "" {
+					t.Error("Scryfall must not be called for invalid arguments")
+				}
+				jsonResponse(w, tc.body)
+			})
+			res, err := s.handleShowCards(t.Context(), toolRequest(tc.args))
+			if err != nil {
+				t.Fatalf("handleShowCards() error = %v", err)
+			}
+			if !res.IsError {
+				t.Fatal("expected an error result")
+			}
+			assertContainsAll(t, resultText(t, res), tc.want)
+		})
+	}
+}
+
+// distinctSuffixes returns every suffix of s, so its length many different names.
+func distinctSuffixes(s string) []string {
+	suffixes := make([]string, 0, len(s))
+	for i := range s {
+		suffixes = append(suffixes, s[i:])
+	}
+	return suffixes
+}
+
+// TestCardViewWire checks the linked metadata as a client receives it.
+func TestCardViewWire(t *testing.T) {
+	t.Parallel()
+	s := newTestScryfallServer(t, func(http.ResponseWriter, *http.Request) {
+		t.Error("listing and reading the view must not call Scryfall")
+	})
+	mcpServer := server.NewMCPServer("test", "0.0.0")
+	s.registerCardView(mcpServer)
+
+	call := func(message string) string {
+		reply, err := json.Marshal(mcpServer.HandleMessage(t.Context(), []byte(message)))
+		if err != nil {
+			t.Fatalf("marshal reply: %v", err)
+		}
+		return string(reply)
+	}
+	assertContainsAll(t, call(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`),
+		`"_meta":{"ui":{"resourceUri":"ui://mtg-cards"}}`)
+	assertContainsAll(t, call(`{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{"uri":"ui://mtg-cards"}}`),
+		`"resourceDomains":["https://cards.scryfall.io"]`,
+		`"mimeType":"text/html;profile=mcp-app"`)
+}
+
+// TestCardViewHTMLIsSelfContained guards the rules the view has to keep: no addresses that load
+// anything from elsewhere, and card data never parsed as HTML.
+func TestCardViewHTMLIsSelfContained(t *testing.T) {
+	t.Parallel()
+	forbidden := regexp.MustCompile(
+		`(?i)https?://|<link|<iframe|\ssrc=|@import|innerHTML|outerHTML|insertAdjacentHTML|eval\(`,
+	)
+	if match := forbidden.FindString(cardViewHTML); match != "" {
+		t.Errorf("view contains %q", match)
+	}
+	assertContainsAll(t, cardViewHTML, "<!doctype html>", "ui/initialize", "textContent")
+}

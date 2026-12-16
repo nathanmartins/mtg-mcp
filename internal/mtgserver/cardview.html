@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Magic cards</title>
+<style>
+  html, body { margin: 0; background: transparent; }
+  body {
+    font: 14px/1.4 var(--font-sans, system-ui, sans-serif);
+    color: var(--color-text-primary, light-dark(#141413, #faf9f5));
+  }
+  #view { display: flex; align-items: flex-start; gap: 16px; padding: 8px; }
+  #names { flex: 0 1 220px; min-width: 120px; margin: 0; padding: 0; list-style: none; }
+  #names button {
+    display: block; width: 100%; padding: 4px 8px; border: 0; border-radius: 6px;
+    background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  }
+  #names button[aria-pressed="true"] {
+    background: var(--color-background-secondary, light-dark(#eceae2, #3a3935));
+  }
+  button:focus-visible { outline: 2px solid var(--color-ring-primary, currentColor); outline-offset: -2px; }
+  #stage { flex: 1 1 244px; min-width: 0; }
+  #pictures { display: flex; align-items: flex-start; gap: 8px; }
+  /* Pictures keep their proportions and are never covered. The radius follows the printed corners
+     and hides only the white filler outside them. */
+  #pictures img {
+    flex: 0 1 244px; min-width: 0; max-width: 244px; height: auto;
+    aspect-ratio: 488 / 680; border-radius: 4.75% / 3.4%;
+  }
+  #open { margin-top: 6px; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit;
+    text-decoration: underline; cursor: pointer; }
+  #note { margin: 0; padding: 0 16px 8px; color: var(--color-text-secondary, inherit); }
+  #note:empty { display: none; }
+  [hidden] { display: none !important; }
+  @media (pointer: coarse) { #names button, #open { min-height: 44px; } }
+  @media (max-width: 419px) {
+    #view { flex-direction: column; }
+    #names { display: flex; flex: none; flex-wrap: wrap; gap: 4px; }
+    #stage { flex: none; width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div id="view" hidden>
+  <ul id="names" aria-label="Cards"></ul>
+  <div id="stage">
+    <div id="pictures"></div>
+    <button id="open" type="button" hidden>Open on Scryfall</button>
+  </div>
+</div>
+<p id="note" role="status">Loading cards…</p>
+<script>
+(() => {
+  "use strict";
+  const byId = (id) => document.getElementById(id);
+  const view = byId("view"), names = byId("names"), stage = byId("stage");
+  const pictures = byId("pictures"), open = byId("open"), note = byId("note");
+  const initializeId = 1;
+  let nextId = initializeId;
+  let canOpenLinks = false;
+  let current = null;
+
+  const send = (message) => parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
+  const request = (method, params) => send({ id: nextId++, method, params });
+
+  function applyContext(context) {
+    const root = document.documentElement;
+    if (context.theme) root.style.colorScheme = context.theme;
+    for (const [key, value] of Object.entries(context.styles?.variables ?? {})) {
+      if (key.startsWith("--") && value) root.style.setProperty(key, value);
+    }
+  }
+
+  function say(text) {
+    const line = document.createElement("span");
+    line.textContent = text;
+    return line;
+  }
+
+  function picture(image) {
+    const img = document.createElement("img");
+    img.alt = image.name;
+    img.addEventListener("error", () => img.replaceWith(say(`The picture of ${image.name} could not be loaded.`)));
+    img.src = image.url;
+    return img;
+  }
+
+  // place keeps the picture beside the chosen name when the list is taller than the picture.
+  function place() {
+    if (!current) return;
+    const beside = getComputedStyle(view).flexDirection === "row";
+    const room = names.offsetHeight - stage.offsetHeight;
+    const top = current.button.offsetTop - names.offsetTop;
+    stage.style.marginTop = beside && room > 0 ? `${Math.min(top, room)}px` : "";
+  }
+
+  function choose(card, button) {
+    if (current?.button === button) return;
+    current?.button.setAttribute("aria-pressed", "false");
+    button.setAttribute("aria-pressed", "true");
+    current = { card, button };
+    pictures.replaceChildren(...(card.images.length
+      ? card.images.map(picture)
+      : [say(`Scryfall has no picture of ${card.name}.`)]));
+    open.hidden = !canOpenLinks;
+    place();
+  }
+
+  function render(result) {
+    const data = result.structuredContent;
+    current = null;
+    if (result.isError || !data?.cards?.length) {
+      view.hidden = true;
+      note.textContent = result.content?.find((part) => part.type === "text")?.text ?? "No cards to show.";
+      return;
+    }
+    names.replaceChildren(...data.cards.map((card) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = card.name;
+      button.setAttribute("aria-pressed", "false");
+      button.addEventListener("pointerenter", () => choose(card, button));
+      button.addEventListener("focus", () => choose(card, button));
+      button.addEventListener("click", () => choose(card, button));
+      const item = document.createElement("li");
+      item.append(button);
+      return item;
+    }));
+    note.textContent = data.not_found?.length ? `Not found: ${data.not_found.join(", ")}` : "";
+    view.hidden = false;
+    choose(data.cards[0], names.querySelector("button"));
+  }
+
+  open.addEventListener("click", () => {
+    if (current) request("ui/open-link", { url: current.card.scryfall_url });
+  });
+
+  addEventListener("message", (event) => {
+    const message = event.data;
+    if (event.source !== parent || message?.jsonrpc !== "2.0") return;
+    if (message.id === initializeId && message.result) {
+      canOpenLinks = Boolean(message.result.hostCapabilities?.openLinks);
+      applyContext(message.result.hostContext ?? {});
+      send({ method: "ui/notifications/initialized", params: {} });
+      new ResizeObserver(() => {
+        place();
+        send({
+          method: "ui/notifications/size-changed",
+          params: { width: document.body.scrollWidth, height: document.body.scrollHeight },
+        });
+      }).observe(document.body);
+      return;
+    }
+    switch (message.method) {
+      case "ui/notifications/tool-result":
+        render(message.params ?? {});
+        break;
+      case "ui/notifications/tool-cancelled":
+        note.textContent = "The request was cancelled.";
+        break;
+      case "ui/notifications/host-context-changed":
+        applyContext(message.params ?? {});
+        break;
+      case "ui/resource-teardown":
+      case "ping":
+        send({ id: message.id, result: {} });
+        break;
+    }
+  });
+
+  request("ui/initialize", {
+    protocolVersion: "2026-01-26",
+    appInfo: { name: "mtg-cards", version: "1.0.0" },
+    appCapabilities: { availableDisplayModes: ["inline"] },
+  });
+})();
+</script>
+</body>
+</html>

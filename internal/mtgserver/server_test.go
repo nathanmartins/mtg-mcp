@@ -69,7 +69,7 @@ func TestRegisterToolsAndResources(t *testing.T) {
 		"get_edhrec_recommendations", "get_edhrec_set_cards", "get_game_changers",
 		"get_glossary_term", "get_moxfield_deck",
 		"get_moxfield_user_decks", "get_rule", "search_archidekt_decks", "search_cards", "search_combos",
-		"search_moxfield_decks", "search_rules", "suggest_cards_by_tag", "validate_deck",
+		"search_moxfield_decks", "search_rules", "show_cards", "suggest_cards_by_tag", "validate_deck",
 	}
 	if got := slices.Sorted(maps.Keys(mcpServer.ListTools())); !slices.Equal(got, wantTools) {
 		t.Errorf("registered tools = %v\nwant %v", got, wantTools)
@@ -79,6 +79,7 @@ func TestRegisterToolsAndResources(t *testing.T) {
 		"commander://banned-list",
 		testRulesURI,
 		cardImageWidgetURI,
+		cardViewURI,
 		"rules://comprehensive",
 	}
 	slices.Sort(wantResources)

@@ -28,7 +28,7 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
 `predh`, `oathbreaker`, `tlr` (Tiny Leaders), `brawl`, `standardbrawl`, `historic`, `timeless`, `alchemy`, `gladiator`,
 `premodern`, `oldschool`, `penny` and `future`.
 
-#### Scryfall Card Data (9 tools)
+#### Scryfall Card Data (10 tools)
 
 1. **search_cards** – Search for MTG cards using Scryfall search syntax
     - Supports advanced queries (colors, types, abilities, community tags such as `otag:counter-doubler`, etc.)
@@ -87,6 +87,12 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
 9. **get_game_changers** – Get the current Commander Game Changers list
     - Real-time data from Scryfall, with the total count
     - Optional color identity filter (e.g. `WU`, or `C` for colorless)
+
+10. **show_cards** – Show pictures of one or more cards, such as a combo or a list of suggestions
+    - Takes up to 20 exact card names, looked up with one Scryfall request
+    - MCP Apps hosts draw one view: hovering, focusing or tapping a name shows the complete card
+    - Double-faced cards show both faces
+    - Other clients get links to the card pages and pictures
 
 #### Moxfield Integration (3 tools)
 
@@ -286,6 +292,10 @@ Bare deck IDs are not accepted, because they do not say which site is meant.
    - Linked from the `get_card_image` tool, so supporting hosts render the card inline
    - The tool also returns the image itself and its URL for hosts without MCP Apps support
 
+5. **ui://mtg-cards** - Card list view for MCP Apps hosts
+   - Linked from the `show_cards` tool
+   - Contains no external scripts and loads only images, from `cards.scryfall.io`
+
 ### Prompts (Guided Workflows)
 
 1. **build_commander_deck** – Step-by-step workflow for building a legal 100-card Commander deck
@@ -469,6 +479,7 @@ Once connected to Claude Desktop, you can ask questions like:
 - "Is Sol Ring legal in Vintage?"
 - "What is banned in Pauper?"
 - "Which Game Changers can I play in an Azorius deck?"
+- "Show me pictures of Thassa's Oracle, Demonic Consultation and Delver of Secrets"
 - "Validate my Commander deck with Atraxa as commander"
 - "Validate my deck with Tymna the Weaver and Kraum, Ludevic's Opus as commanders"
 - "Is this deck legal, and which bracket is it? <https://moxfield.com/decks/abc123>"

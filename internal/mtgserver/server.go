@@ -254,6 +254,7 @@ func (s *Server) registerTools(mcpServer *server.MCPServer) {
 	mcpServer.AddTool(searchMoxfieldDecksTool, s.handleSearchMoxfieldDecks)
 
 	s.registerCardImageTool(mcpServer)
+	s.registerCardView(mcpServer)
 	s.registerArchidektTools(mcpServer)
 	s.registerRulesTools(mcpServer)
 	s.registerEDHRECTools(mcpServer)
