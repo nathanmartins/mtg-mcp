@@ -12,7 +12,7 @@
     color: var(--color-text-primary, light-dark(#141413, #faf9f5));
   }
   #view { display: flex; align-items: flex-start; gap: 16px; padding: 8px; }
-  #names { flex: 0 1 220px; min-width: 120px; margin: 0; padding: 0; list-style: none; }
+  #names { flex: 0 0 clamp(110px, 24%, 180px); margin: 0; padding: 0; list-style: none; }
   #names button {
     display: block; width: 100%; padding: 4px 8px; border: 0; border-radius: 6px;
     background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
@@ -21,7 +21,8 @@
     background: var(--color-background-secondary, light-dark(#eceae2, #3a3935));
   }
   button:focus-visible { outline: 2px solid var(--color-ring-primary, currentColor); outline-offset: -2px; }
-  #stage { flex: 1 1 244px; min-width: 0; }
+  /* The width depends on the number of sides only, so a preview never moves the printings. */
+  #stage { flex: 0 1 calc(var(--sides, 1) * 252px - 8px); min-width: 0; }
   #pictures { display: flex; align-items: flex-start; gap: 8px; }
   /* Pictures keep their proportions and are never covered. The radius follows the printed corners
      and hides only the white filler outside them. */
@@ -29,16 +30,37 @@
     flex: 0 1 244px; min-width: 0; max-width: 244px; height: auto;
     aspect-ratio: 488 / 680; border-radius: 4.75% / 3.4%;
   }
-  #open { margin-top: 6px; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit;
-    text-decoration: underline; cursor: pointer; }
+  #caption { margin: 6px 0 0; font-size: 12px; color: var(--color-text-secondary, inherit); }
+  /* Filled buttons, so the whole area is visibly clickable, not only the letters. */
+  #actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  #actions button {
+    min-height: 32px; padding: 4px 12px; border: 0; border-radius: 6px;
+    background: var(--color-background-secondary, light-dark(#eceae2, #3a3935));
+    color: inherit; font: inherit; cursor: pointer; user-select: none;
+  }
+  #actions button:hover { text-decoration: underline; }
+  #printings { flex: 1 100 180px; min-width: 84px; overflow-y: auto; }
+  #printings p { margin: 0; font-size: 12px; color: var(--color-text-secondary, inherit); }
+  #choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); align-items: start; gap: 8px; }
+  #choices button {
+    display: block; padding: 3px; border: 0; border-radius: 8px; background: none; color: inherit;
+    font: inherit; font-size: 11px; line-height: 1.3; text-align: left; overflow-wrap: anywhere; cursor: pointer;
+  }
+  #choices button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--color-ring-primary, currentColor) inset; }
+  #choices img {
+    display: block; width: 100%; height: auto; margin-bottom: 2px;
+    aspect-ratio: 146 / 204; border-radius: 4.75% / 3.4%;
+  }
   #note { margin: 0; padding: 0 16px 8px; color: var(--color-text-secondary, inherit); }
   #note:empty { display: none; }
   [hidden] { display: none !important; }
-  @media (pointer: coarse) { #names button, #open { min-height: 44px; } }
+  @media (pointer: coarse) { #names button, #actions button { min-height: 44px; } }
   @media (max-width: 419px) {
     #view { flex-direction: column; }
     #names { display: flex; flex: none; flex-wrap: wrap; gap: 4px; }
-    #stage { flex: none; width: 100%; }
+    #stage, #printings { flex: none; width: 100%; }
+    #printings { overflow: auto hidden; }
+    #choices { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 84px; }
   }
 </style>
 </head>
@@ -47,7 +69,15 @@
   <ul id="names" aria-label="Cards"></ul>
   <div id="stage">
     <div id="pictures"></div>
-    <button id="open" type="button" hidden>Open on Scryfall</button>
+    <p id="caption"></p>
+    <div id="actions">
+      <button id="open" type="button" hidden>Open on Scryfall</button>
+      <button id="copy" type="button">Copy name</button>
+    </div>
+  </div>
+  <div id="printings" role="group" aria-label="Printings" hidden>
+    <p id="status" role="status"></p>
+    <div id="choices"></div>
   </div>
 </div>
 <p id="note" role="status">Loading cards…</p>
@@ -56,14 +86,39 @@
   "use strict";
   const byId = (id) => document.getElementById(id);
   const view = byId("view"), names = byId("names"), stage = byId("stage");
-  const pictures = byId("pictures"), open = byId("open"), note = byId("note");
+  const pictures = byId("pictures"), caption = byId("caption"), open = byId("open"), copy = byId("copy");
+  const note = byId("note");
+  const printings = byId("printings"), status = byId("status"), choices = byId("choices");
+  // A pointer that only crosses a name or a printing on its way must not select it.
+  const hoverDelay = 100;
+  // Scryfall limits searches, so printings load only once a card has stayed selected.
+  const loadDelay = 300;
+  const replyTimeout = 30000;
+  const copiedDuration = 1500;
   const initializeId = 1;
   let nextId = initializeId;
   let canOpenLinks = false;
+  let canCallTools = false;
+  let hoverTimer = 0, loadTimer = 0, copyTimer = 0;
+  let loading = Promise.resolve();
+  const replies = new Map();
   let current = null;
 
   const send = (message) => parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
   const request = (method, params) => send({ id: nextId++, method, params });
+  const callTool = (name, args) => new Promise((resolve, reject) => {
+    replies.set(nextId, { resolve, reject });
+    setTimeout(reject, replyTimeout, new Error("no reply"));
+    request("tools/call", { name, arguments: args });
+  });
+
+  function onHover(element, action) {
+    element.addEventListener("pointerenter", (event) => {
+      clearTimeout(hoverTimer);
+      if (event.pointerType === "mouse") hoverTimer = setTimeout(action, hoverDelay);
+    });
+    element.addEventListener("pointerleave", () => clearTimeout(hoverTimer));
+  }
 
   function applyContext(context) {
     const root = document.documentElement;
@@ -87,13 +142,84 @@
     return img;
   }
 
-  // place keeps the picture beside the chosen name when the list is taller than the picture.
+  // place keeps the picture beside the chosen name when the list is taller than the picture, and
+  // the printings as high as the picture.
   function place() {
     if (!current) return;
     const beside = getComputedStyle(view).flexDirection === "row";
     const room = names.offsetHeight - stage.offsetHeight;
     const top = current.button.offsetTop - names.offsetTop;
-    stage.style.marginTop = beside && room > 0 ? `${Math.min(top, room)}px` : "";
+    stage.style.marginTop = printings.style.marginTop = beside && room > 0 ? `${Math.min(top, room)}px` : "";
+    printings.style.maxHeight = beside ? `${stage.offsetHeight}px` : "";
+  }
+
+  // show draws a printing of the current card: the one show_cards returned, or another one.
+  function show(printing) {
+    if (current.shown === printing) return;
+    current.shown = printing;
+    stage.style.setProperty("--sides", Math.max(1, current.card.images.length));
+    pictures.replaceChildren(...(printing.images.length
+      ? printing.images.map(picture)
+      : [say(`Scryfall has no picture of ${current.card.name}.`)]));
+    caption.textContent = [
+      printing.set_name, `#${printing.collector_number}`, printing.released.slice(0, 4), printing.artist,
+      printing.finishes?.join("/"),
+    ].filter(Boolean).join(" · ");
+    copy.title = deckEntry();
+    place();
+  }
+
+  // The picture of a foil looks like that of its nonfoil twin, so the label has to tell them apart.
+  const foilOnly = (printing) => Boolean(printing.finishes?.length) && !printing.finishes.includes("nonfoil");
+
+  // keep makes a printing the one the card goes back to after a preview.
+  function keep(printing, button) {
+    current.card.kept = printing;
+    for (const other of choices.children) other.setAttribute("aria-pressed", String(other === button));
+    show(printing);
+  }
+
+  function choice(other) {
+    const { card } = current;
+    const printing = other.scryfall_url === card.scryfall_url ? card : other;
+    const label = `${other.set_name} ${other.released.slice(0, 4)}${foilOnly(other) ? " · Foil" : ""}`;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.title = `#${other.collector_number}`;
+    button.setAttribute("aria-pressed", String((card.kept ?? card) === printing));
+    const img = document.createElement("img");
+    img.alt = "";
+    img.loading = "lazy";
+    img.src = other.thumb;
+    button.append(img, say(label));
+    button.setAttribute("aria-label", `${label}, #${other.collector_number}`);
+    onHover(button, () => show(printing));
+    button.addEventListener("click", () => keep(printing, button));
+    return button;
+  }
+
+  function listPrintings(card) {
+    const count = card.printings.length;
+    if (count < 2) status.textContent = "No other printings.";
+    else status.textContent = count < card.total ? `${count} of ${card.total} printings` : "";
+    choices.replaceChildren(...(count < 2 ? [] : card.printings.map(choice)));
+    printings.scrollTop = printings.scrollLeft = 0;
+  }
+
+  // loadPrintings asks for one card at a time and skips cards that are no longer selected.
+  function loadPrintings(card) {
+    loading = loading.then(async () => {
+      if (current?.card !== card || card.printings) return;
+      try {
+        const result = await callTool("get_card_printings", { oracle_id: card.oracle_id });
+        if (result.isError || !result.structuredContent?.printings) throw new Error("no printings");
+        card.printings = result.structuredContent.printings;
+        card.total = result.structuredContent.total;
+        if (current?.card === card) listPrintings(card);
+      } catch {
+        if (current?.card === card) status.textContent = "The printings could not be loaded.";
+      }
+    });
   }
 
   function choose(card, button) {
@@ -101,11 +227,18 @@
     current?.button.setAttribute("aria-pressed", "false");
     button.setAttribute("aria-pressed", "true");
     current = { card, button };
-    pictures.replaceChildren(...(card.images.length
-      ? card.images.map(picture)
-      : [say(`Scryfall has no picture of ${card.name}.`)]));
+    clearTimeout(loadTimer);
+    printings.hidden = !canCallTools || !card.oracle_id;
     open.hidden = !canOpenLinks;
-    place();
+    show(card.kept ?? card);
+    if (printings.hidden) return;
+    if (card.printings) {
+      listPrintings(card);
+      return;
+    }
+    status.textContent = "Loading printings…";
+    choices.replaceChildren();
+    loadTimer = setTimeout(() => loadPrintings(card), loadDelay);
   }
 
   function render(result) {
@@ -121,7 +254,7 @@
       button.type = "button";
       button.textContent = card.name;
       button.setAttribute("aria-pressed", "false");
-      button.addEventListener("pointerenter", () => choose(card, button));
+      onHover(button, () => choose(card, button));
       button.addEventListener("focus", () => choose(card, button));
       button.addEventListener("click", () => choose(card, button));
       const item = document.createElement("li");
@@ -134,7 +267,43 @@
   }
 
   open.addEventListener("click", () => {
-    if (current) request("ui/open-link", { url: current.card.scryfall_url });
+    if (current) request("ui/open-link", { url: current.shown.scryfall_url });
+  });
+
+  // deckEntry names the shown printing the way decklists do.
+  function deckEntry() {
+    const { card, shown } = current;
+    return `${card.name} (${shown.set.toUpperCase()}) ${shown.collector_number}`;
+  }
+
+  // copyText falls back to a selection, because a host may not grant the clipboard permission.
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      const field = document.createElement("textarea");
+      field.value = text;
+      field.readOnly = true;
+      field.style.cssText = "position:fixed;top:0;opacity:0";
+      document.body.append(field);
+      field.select();
+      const copied = document.execCommand("copy");
+      field.remove();
+      copy.focus({ preventScroll: true });
+      return copied;
+    }
+  }
+
+  copy.addEventListener("click", async () => {
+    if (!current) return;
+    clearTimeout(copyTimer);
+    copy.textContent = await copyText(deckEntry()) ? "Copied" : "Copying failed";
+    copyTimer = setTimeout(() => { copy.textContent = "Copy name"; }, copiedDuration);
+  });
+
+  printings.addEventListener("pointerleave", () => {
+    if (current) show(current.card.kept ?? current.card);
   });
 
   addEventListener("message", (event) => {
@@ -142,6 +311,7 @@
     if (event.source !== parent || message?.jsonrpc !== "2.0") return;
     if (message.id === initializeId && message.result) {
       canOpenLinks = Boolean(message.result.hostCapabilities?.openLinks);
+      canCallTools = Boolean(message.result.hostCapabilities?.serverTools);
       applyContext(message.result.hostContext ?? {});
       send({ method: "ui/notifications/initialized", params: {} });
       new ResizeObserver(() => {
@@ -151,6 +321,13 @@
           params: { width: document.body.scrollWidth, height: document.body.scrollHeight },
         });
       }).observe(document.body);
+      return;
+    }
+    if (!message.method && replies.has(message.id)) {
+      const { resolve, reject } = replies.get(message.id);
+      replies.delete(message.id);
+      if (message.error) reject(new Error(message.error.message));
+      else resolve(message.result ?? {});
       return;
     }
     switch (message.method) {

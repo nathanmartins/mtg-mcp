@@ -21,6 +21,7 @@ const cardViewCollectionJSON = `{"object":"list","not_found":[],"data":[
 			{"name":"Insectile Aberration","image_uris":{"grid":"https://img.test/back.webp"}}
 		]},
 	{"id":"sol","name":"Sol Ring","scryfall_uri":"https://scryfall.com/card/sol",
+		"oracle_id":"sol-oracle","artist":"Mike Bierek",
 		"image_uris":{"grid":"https://img.test/sol.webp","art":"https://img.test/art.webp"}},
 	{"id":"blank","name":"<b>Blank</b>","scryfall_uri":"https://scryfall.com/card/blank"}
 ]}`
@@ -88,6 +89,9 @@ func TestHandleShowCards(t *testing.T) {
 		if card.Name != wantNames[i] || !slices.Equal(card.Images, wantImages[i]) {
 			t.Errorf("card %d = %+v, want %q with %+v", i, card, wantNames[i], wantImages[i])
 		}
+	}
+	if sol := data.Cards[0]; sol.OracleID != "sol-oracle" || sol.Artist == "" {
+		t.Errorf("Sol Ring misses what the view needs for its printings: %+v", sol)
 	}
 	if !slices.Equal(data.NotFound, []string{testUnknownCard}) {
 		t.Errorf("not found = %q, want %q", data.NotFound, testUnknownCard)
@@ -175,9 +179,11 @@ func TestCardViewWire(t *testing.T) {
 		return string(reply)
 	}
 	assertContainsAll(t, call(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`),
-		`"_meta":{"ui":{"resourceUri":"ui://mtg-cards"}}`)
+		`"_meta":{"ui":{"resourceUri":"ui://mtg-cards"}}`,
+		`"_meta":{"ui":{"visibility":["app"]}}`)
 	assertContainsAll(t, call(`{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{"uri":"ui://mtg-cards"}}`),
 		`"resourceDomains":["https://cards.scryfall.io"]`,
+		`"permissions":{"clipboardWrite":{}}`,
 		`"mimeType":"text/html;profile=mcp-app"`)
 }
 
@@ -191,5 +197,6 @@ func TestCardViewHTMLIsSelfContained(t *testing.T) {
 	if match := forbidden.FindString(cardViewHTML); match != "" {
 		t.Errorf("view contains %q", match)
 	}
-	assertContainsAll(t, cardViewHTML, "<!doctype html>", "ui/initialize", "textContent")
+	assertContainsAll(t, cardViewHTML, "<!doctype html>", "ui/initialize", "textContent",
+		`"`+cardPrintingsTool+`", { `+paramOracleID+`: `)
 }

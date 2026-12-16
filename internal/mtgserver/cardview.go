@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/BlueMonday/go-scryfall"
 	"github.com/mark3labs/mcp-go/mcp"
@@ -36,11 +37,24 @@ type cardViewData struct {
 	NotFound []string       `json:"not_found,omitempty"`
 }
 
-// cardViewCard is one card with the pictures of its printed sides.
+// cardViewCard is one card. The view uses its oracle ID to load the other printings.
 type cardViewCard struct {
-	Name   string          `json:"name"`
-	URL    string          `json:"scryfall_url"`
-	Images []cardViewImage `json:"images"`
+	cardPrinting
+
+	Name     string `json:"name"`
+	OracleID string `json:"oracle_id,omitempty"`
+}
+
+// cardPrinting is one printing of a card with the pictures of its printed sides.
+type cardPrinting struct {
+	Set             string            `json:"set"`
+	SetName         string            `json:"set_name"`
+	CollectorNumber string            `json:"collector_number"`
+	Released        string            `json:"released"`
+	Artist          string            `json:"artist,omitempty"`
+	Finishes        []scryfall.Finish `json:"finishes,omitempty"`
+	URL             string            `json:"scryfall_url"`
+	Images          []cardViewImage   `json:"images"`
 }
 
 // cardViewImage is the picture of a whole card, or of one side of a double-faced card.
@@ -55,7 +69,8 @@ func (s *Server) registerCardView(mcpServer *server.MCPServer) {
 		"show_cards",
 		mcp.WithDescription(
 			"Show the user pictures of one or more cards, such as the cards of a combo or a list of suggestions. "+
-				"Apps with interactive views draw one view where hovering or tapping a name shows the card; "+
+				"Apps with interactive views draw one view where hovering or tapping a name shows the card "+
+				"and its other printings and artworks; "+
 				"other clients get links to the pictures. "+
 				"Do not repeat the links in the reply unless the user asks for them or cannot see the view. "+
 				"For a certain language, edition or size, use get_card_image.",
@@ -71,6 +86,7 @@ func (s *Server) registerCardView(mcpServer *server.MCPServer) {
 		metaKeyUI: map[string]any{metaKeyResourceURI: cardViewURI},
 	})
 	mcpServer.AddTool(tool, s.handleShowCards)
+	s.registerCardPrintings(mcpServer)
 
 	mcpServer.AddResource(
 		mcp.NewResource(
@@ -131,12 +147,28 @@ func newCardViewData(names []string, found map[string]scryfall.Card, notFound []
 		}
 		listed[card.Name] = true
 		data.Cards = append(data.Cards, cardViewCard{
-			Name:   card.Name,
-			URL:    card.ScryfallURI,
-			Images: cardViewImages(card),
+			cardPrinting: newCardPrinting(card),
+			Name:         card.Name,
+			OracleID:     oracleID(card),
 		})
 	}
 	return data
+}
+
+func newCardPrinting(card scryfall.Card) cardPrinting {
+	printing := cardPrinting{
+		Set:             card.Set,
+		SetName:         card.SetName,
+		CollectorNumber: card.CollectorNumber,
+		Released:        card.ReleasedAt.Format(time.DateOnly),
+		Finishes:        card.Finishes,
+		URL:             card.ScryfallURI,
+		Images:          cardViewImages(card),
+	}
+	if card.Artist != nil {
+		printing.Artist = *card.Artist
+	}
+	return printing
 }
 
 // cardViewImages returns the complete card picture, or one per side for double-faced cards.
@@ -177,7 +209,7 @@ func (d cardViewData) text() string {
 }
 
 // handleCardViewResource serves the view. Its metadata lets the host load pictures from
-// Scryfall's image host and nothing from anywhere else.
+// Scryfall's image host and nothing from anywhere else, and write a card name to the clipboard.
 func handleCardViewResource(
 	_ context.Context,
 	request mcp.ReadResourceRequest,
@@ -190,6 +222,7 @@ func handleCardViewResource(
 			Meta: map[string]any{
 				metaKeyUI: map[string]any{
 					"csp":           map[string]any{"resourceDomains": []string{scryfallImageOrigin}},
+					"permissions":   map[string]any{"clipboardWrite": map[string]any{}},
 					"prefersBorder": false,
 				},
 			},

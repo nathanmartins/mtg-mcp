@@ -28,7 +28,7 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
 `predh`, `oathbreaker`, `tlr` (Tiny Leaders), `brawl`, `standardbrawl`, `historic`, `timeless`, `alchemy`, `gladiator`,
 `premodern`, `oldschool`, `penny` and `future`.
 
-#### Scryfall Card Data (10 tools)
+#### Scryfall Card Data (11 tools)
 
 1. **search_cards** – Search for MTG cards using Scryfall search syntax
     - Supports advanced queries (colors, types, abilities, community tags such as `otag:counter-doubler`, etc.)
@@ -92,7 +92,13 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
     - Takes up to 20 exact card names, looked up with one Scryfall request
     - MCP Apps hosts draw one view: hovering, focusing or tapping a name shows the complete card
     - Double-faced cards show both faces
+    - Beside the card, the view lists its other printings and artworks with set, year and foil
+    - A button copies the card as `Name (SET) number`, the notation of decklists
     - Other clients get links to the card pages and pictures
+
+11. **get_card_printings** – List the printings of one card, those with the same artwork side by side
+    - Called by the `show_cards` view when a card is selected; marked as hidden from the model
+    - Takes a Scryfall oracle ID; returns at most the 175 newest printings
 
 #### Moxfield Integration (3 tools)
 
@@ -296,6 +302,7 @@ Bare deck IDs are not accepted, because they do not say which site is meant.
 5. **ui://mtg-cards** - Card list view for MCP Apps hosts
    - Linked from the `show_cards` tool
    - Contains no external scripts and loads only images, from `cards.scryfall.io`
+   - Loads the printings of a card with `get_card_printings`, if the host lets views call tools
 
 ### Prompts (Guided Workflows)
 
