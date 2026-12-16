@@ -31,7 +31,7 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
 #### Scryfall Card Data (9 tools)
 
 1. **search_cards** – Search for MTG cards using Scryfall search syntax
-    - Supports advanced queries (colors, types, abilities, etc.)
+    - Supports advanced queries (colors, types, abilities, community tags such as `otag:counter-doubler`, etc.)
     - Returns up to 50 results with full card details
     - Includes Commander legality status
 
@@ -226,10 +226,32 @@ Unlike `get_edhrec_combos`, which lists the popular combos of a color combinatio
     - Optional `limit` for the combos shown (default 10, max 50); the rest is counted
     - An automatic estimate from cards and combos, not an official rating
 
+#### Card tags (2 tools)
+
+These tools use Scryfall's [community tags](https://scryfall.com/docs/tagger-tags), which group cards by what they do.
+Volunteers maintain the tags, so they may be incomplete; the output says so.
+
+1. **find_card_tags** – Find the name of a tag
+    - `theme` searches tag names, aliases and descriptions (e.g. `counters`, `sacrifice`)
+    - Or `name` lists the tags of one card, the most specific first
+    - Shows how many cards each tag covers, and its description if there is one
+    - Optional `limit` (default 15, max 50); further tags are listed by name
+    - The tag list (about 6 MB) is downloaded on first use and kept in memory for a day
+
+2. **suggest_cards_by_tag** – Suggest cards with a tag for a deck
+    - Required `tag` (e.g. `counter-doubler`); an unknown tag is an error that names similar ones
+    - Color identity from `commander` (and `partner`), from `deck_url` (see [Deck links](#deck-links)),
+      or from `color_identity` (e.g. `WU`, or `C` for colorless)
+    - Cards in `decklist` or the linked deck are not suggested again, but named as already in the deck
+    - Only cards legal in Commander, most played first by EDHREC rank over all decks
+    - Optional `limit` (default 10, max 50)
+    - Links to the same search on Scryfall
+
 #### Deck links
 
 `validate_deck`, `find_deck_combos` and `estimate_bracket` take either `commander` and `decklist`, or `deck_url`:
 a link to a public deck on moxfield.com or archidekt.com.
+`suggest_cards_by_tag` takes the same arguments, but needs no decklist.
 Bare deck IDs are not accepted, because they do not say which site is meant.
 
 - The output names the deck that was checked, with its site and link
@@ -480,6 +502,11 @@ Once connected to Claude Desktop, you can ask questions like:
 - "Which combos are in my deck, and which am I one card short of?"
 - "Which Commander bracket is my deck, and why?"
 
+**Cards for a theme:**
+
+- "Suggest counter doublers that my deck does not have yet: <https://moxfield.com/decks/abc123>"
+- "Which community tags fit a sacrifice theme?"
+
 ## Architecture
 
 ### Technology Stack
@@ -564,12 +591,14 @@ mtg-mcp/
 │   │   ├── archidekt_handlers.go # Archidekt tools
 │   │   ├── edhrec_handlers.go    # EDHREC tools
 │   │   ├── spellbook_handlers.go # Commander Spellbook tools
+│   │   ├── cardtags_handlers.go  # Community tag tools
 │   │   └── rules_handlers.go     # Comprehensive Rules tools
 │   ├── moxfield/            # Moxfield API client, commander verification, deck formatting
 │   ├── archidekt/           # Archidekt API client, deck search, deck formatting
 │   ├── edhrec/              # EDHREC JSON pages client and formatting
 │   ├── spellbook/           # Commander Spellbook client and formatting
 │   ├── formats/             # Known formats and what each data source calls them
+│   ├── cardtags/            # Scryfall community tags: fetcher, search and cache
 │   ├── rules/               # Comprehensive Rules fetcher, parser and cache
 │   ├── decklist/            # Site-neutral decklist that the deck tools check
 │   ├── deckfmt/             # Decklist grouping shared by the Moxfield and Archidekt formatters
