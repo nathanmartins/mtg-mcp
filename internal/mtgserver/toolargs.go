@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 )
 
 // errInvalid prefixes every rejected tool argument ("invalid limit 0 (...)"), so the
@@ -79,6 +80,25 @@ func enumArg(args map[string]any, key, fallback string) (string, error) {
 		return "", fmt.Errorf("%w %s: expected a non-empty value", errInvalid, key)
 	}
 	return value, nil
+}
+
+// colorIdentityArg reads an optional color identity given as WUBRG letters in any order and
+// case, or "c" for colorless, and returns it in lower case. It returns "" when the argument is
+// absent. Only these letters pass, so the value is safe to place in a Scryfall query.
+func colorIdentityArg(args map[string]any, key string) (string, error) {
+	if _, ok := args[key]; !ok {
+		return "", nil
+	}
+	value, err := enumArg(args, key, "")
+	if err != nil {
+		return "", err
+	}
+	colors := strings.ToLower(strings.TrimSpace(value))
+	if colors != "c" && (colors == "" || strings.Trim(colors, "wubrg") != "") {
+		return "", fmt.Errorf("%w %s %q (accepted: letters from WUBRG such as 'WU', or 'C' for colorless)",
+			errInvalid, key, value)
+	}
+	return colors, nil
 }
 
 // cappedIntArg reads an optional integer argument the way intArg does, then rejects values

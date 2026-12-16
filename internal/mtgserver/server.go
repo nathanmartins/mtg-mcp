@@ -32,6 +32,7 @@ const (
 	paramSet                     = "set"
 	paramCollectorNumber         = "collector_number"
 	paramFace                    = "face"
+	paramColorIdentity           = "color_identity"
 	paramTheme                   = "theme"
 	paramPriceTier               = "price_tier"
 	faceFront                    = "front"
@@ -157,6 +158,20 @@ func (s *Server) registerTools(mcpServer *server.MCPServer) {
 		mcp.WithDescription("Get the current list of cards banned in Commander format"),
 	)
 	mcpServer.AddTool(bannedListTool, s.handleGetBannedList)
+
+	// Tool 21: Get Game Changers
+	gameChangersTool := mcp.NewTool("get_game_changers",
+		mcp.WithDescription(
+			"Get the current Commander Game Changers list: the cards that count towards a deck's Commander bracket",
+		),
+		mcp.WithString(paramColorIdentity,
+			mcp.Description(
+				"Only list cards playable within this color identity, as WUBRG letters "+
+					"(e.g., 'WU'; 'C' for colorless). Omit for the full list.",
+			),
+		),
+	)
+	mcpServer.AddTool(gameChangersTool, s.handleGetGameChangers)
 
 	// Tool 7: Validate Deck
 	validateDeckTool := mcp.NewTool(
