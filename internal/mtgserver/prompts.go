@@ -335,8 +335,8 @@ func commanderStep(args deckPromptArgs) string {
 func recommendationsStep(args deckPromptArgs) string {
 	step := "Call `get_edhrec_recommendations` for the commander."
 	if args.partner != "" {
-		step = "Call `get_edhrec_recommendations` with both names in one `commander` value, separated by a space. " +
-			"If that fails or shows 0 decks, swap the order, then fall back to one call per commander."
+		step = "Call `get_edhrec_recommendations` with `commander` and `partner`, in either order. " +
+			"If EDHREC has no page for the pair, call it once per commander instead."
 	}
 	if args.theme == "" {
 		step += " Pick one of the themes it lists that fits the request and call it again with that `theme` slug."

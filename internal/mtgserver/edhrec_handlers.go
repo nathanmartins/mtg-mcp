@@ -66,6 +66,14 @@ func (s *Server) handleGetEDHRECRecommendations(
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 
+	partner, err := optionalStringArg(request.GetArguments(), paramPartner)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	if partner != "" {
+		commander += " " + partner
+	}
+
 	filter, err := recFilterFromArgs(request.GetArguments())
 	if err != nil {
 		logging.Get().Error().Err(err).Str("tool", "get_edhrec_recommendations").Msg("Invalid filter arguments")

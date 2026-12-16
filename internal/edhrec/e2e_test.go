@@ -201,6 +201,26 @@ func TestEDHRECThemeAndBudgetFilterE2E(t *testing.T) {
 	}
 }
 
+// TestEDHRECSwappedPairE2E names a commander pair in the order EDHREC does not file it under,
+// with a theme and a price tier, and expects the same page as for the order it does.
+func TestEDHRECSwappedPairE2E(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+
+	page, err := NewClient().GetCommanderPage(
+		ctx, "Tymna the Weaver Kraum, Ludevic's Opus", RecFilter{Theme: "cedh", PriceTier: PriceTierBudget},
+	)
+	if err != nil {
+		t.Fatalf("GetCommanderPage() failed: %v", err)
+	}
+	if card := page.Container.JSONDict.Card; card.Name != testPair || card.NumDecks == 0 {
+		t.Errorf("got %q with %d decks, want %q with some", card.Name, card.NumDecks, testPair)
+	}
+	if !strings.Contains(page.Header, "Budget cEDH") {
+		t.Errorf("header %q does not show the filters", page.Header)
+	}
+}
+
 // TestEDHRECInvalidThemeE2E confirms an unrouted theme slug surfaces as an error, not a decode
 // panic on EDHREC's XML error body.
 func TestEDHRECInvalidThemeE2E(t *testing.T) {
