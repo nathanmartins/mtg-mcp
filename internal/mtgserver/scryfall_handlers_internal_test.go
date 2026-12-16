@@ -3,6 +3,7 @@ package mtgserver
 import (
 	"context"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/BlueMonday/go-scryfall"
 	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/nathanmartins/mtg-mcp/internal/formats"
 )
 
 // newTestScryfallServer spins up an httptest server with the given handler and
@@ -304,6 +306,106 @@ func TestHandleCheckLegality(t *testing.T) {
 			t.Error("expected error result")
 		}
 	})
+}
+
+// TestHandleCheckLegalityByFormat checks the verdict per format against a card whose status differs
+// between formats, and that leaving format out still gives the Commander verdict.
+func TestHandleCheckLegalityByFormat(t *testing.T) {
+	t.Parallel()
+	s := newTestScryfallServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		jsonResponse(w, `{"id":"id","name":"Card X","legalities":{"commander":"legal","vintage":"restricted",`+
+			`"duel":"restricted","legacy":"banned","pauper":"legal","paupercommander":"not_legal","pioneer":"not_legal"}}`)
+	})
+	const commanderVerdict = "# Legality Check: Card X\n\n**Commander Format:** Legal\n\n" +
+		"✅ This card is **LEGAL** in Commander format.\n\n**All Format Legalities:**\n"
+	for name, tt := range map[string]struct {
+		args map[string]any
+		want []string
+	}{
+		"default":   {nil, []string{commanderVerdict, "- Pauper Commander: not_legal\n", "- Vintage: restricted\n"}},
+		"commander": {map[string]any{paramFormat: defaultFormat}, []string{commanderVerdict}},
+		"pauper": {
+			map[string]any{paramFormat: testPauper},
+			[]string{"**Pauper Format:** Legal\n", "**LEGAL** in Pauper format."},
+		},
+		"banned": {map[string]any{paramFormat: "Legacy"}, []string{"**BANNED** in Legacy format."}},
+		"not legal": {
+			map[string]any{paramFormat: "pioneer"},
+			[]string{"**NOT LEGAL** in Pioneer format.\n\n**All Format"},
+		},
+		"restricted to one copy": {
+			map[string]any{paramFormat: testVintage},
+			[]string{"**Vintage Format:** Restricted", "**RESTRICTED** in Vintage format: at most one copy per deck."},
+		},
+		"restricted as commander": {
+			map[string]any{paramFormat: "duel"},
+			[]string{"**RESTRICTED** in Duel Commander format: allowed in the deck, but not as the commander."},
+		},
+		"uncommon commander": {
+			map[string]any{paramFormat: pauperCommanderFormat},
+			[]string{"**NOT LEGAL** in Pauper Commander format.", "uncommon creature can still be the commander"},
+		},
+		"status missing": {map[string]any{paramFormat: "tlr"}, []string{"**Tiny Leaders Format:** Unknown"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			args := map[string]any{paramName: "Card X"}
+			maps.Copy(args, tt.args)
+			res, err := s.handleCheckLegality(t.Context(), toolRequest(args))
+			if err != nil || res.IsError {
+				t.Fatalf("unexpected failure: %v %s", err, resultText(t, res))
+			}
+			assertContainsAll(t, resultText(t, res), tt.want...)
+		})
+	}
+}
+
+// TestFormatArgIsRejectedBeforeAnyRequest covers bad format values in every tool that takes one.
+func TestFormatArgIsRejectedBeforeAnyRequest(t *testing.T) {
+	t.Parallel()
+	s := &Server{} // no clients: reaching for one would panic
+	for name, tt := range map[string]struct {
+		handler func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error)
+		args    map[string]any
+		want    string
+	}{
+		"legality, unknown": {
+			s.handleCheckLegality, map[string]any{paramName: testSolRing, paramFormat: "pdh"},
+			`unsupported format "pdh" (accepted: standard`,
+		},
+		"legality, empty": {
+			s.handleCheckLegality, map[string]any{paramName: testSolRing, paramFormat: ""}, "non-empty",
+		},
+		"legality, wrong type": {
+			s.handleCheckLegality, map[string]any{paramName: testSolRing, paramFormat: 6.0}, "expected a string",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			res, err := tt.handler(t.Context(), toolRequest(tt.args))
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if !res.IsError {
+				t.Fatalf("expected an error result, got:\n%s", resultText(t, res))
+			}
+			assertContainsAll(t, resultText(t, res), tt.want)
+		})
+	}
+}
+
+// TestLegalitiesByFormatCoversAllFormats fails when a known format has no Scryfall legality.
+func TestLegalitiesByFormatCoversAllFormats(t *testing.T) {
+	t.Parallel()
+	legalities := legalitiesByFormat(scryfall.Legalities{})
+	for _, format := range formats.All() {
+		if _, ok := legalities[format.Name]; !ok {
+			t.Errorf("format %s has no legality", format.Name)
+		}
+	}
+	if len(legalities) != len(formats.All()) {
+		t.Errorf("%d legalities for %d formats", len(legalities), len(formats.All()))
+	}
 }
 
 func TestHandleGetRulings(t *testing.T) {

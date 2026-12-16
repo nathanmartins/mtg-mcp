@@ -13,6 +13,19 @@ information, rulings, pricing, deck validation tools, and multi-platform deck im
 
 ### Tools (AI-Callable Functions)
 
+#### Formats
+
+These tools take an optional `format`. It defaults to `commander`; any other format must be one the data source supports.
+A different value is rejected with the list of accepted ones.
+
+| Tool | Accepted formats |
+| ---- | ---------------- |
+| `check_commander_legality` | All known formats (Scryfall) |
+
+Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `commander`, `paupercommander`, `duel`,
+`predh`, `oathbreaker`, `tlr` (Tiny Leaders), `brawl`, `standardbrawl`, `historic`, `timeless`, `alchemy`, `gladiator`,
+`premodern`, `oldschool`, `penny` and `future`.
+
 #### Scryfall Card Data (9 tools)
 
 1. **search_cards** – Search for MTG cards using Scryfall search syntax
@@ -28,10 +41,10 @@ information, rulings, pricing, deck validation tools, and multi-platform deck im
     - Format legalities across all formats
     - Artist and set information
 
-3. **check_commander_legality** – Check if a card is legal in Commander
+3. **check_commander_legality** – Check if a card is legal in Commander or any other format
+    - Optional `format` (default `commander`; see [Formats](#formats))
     - Shows legality status across all formats
-    - Clear indication of banned/legal/not legal status
-    - Quick format validation
+    - Clear indication of banned/restricted/legal/not legal status
 
 4. **get_card_rulings** – Get official card rulings and clarifications
     - Official WotC rulings
@@ -518,6 +531,7 @@ mtg-mcp/
 │   ├── archidekt/           # Archidekt API client, deck search, deck formatting
 │   ├── edhrec/              # EDHREC JSON pages client and formatting
 │   ├── spellbook/           # Commander Spellbook client and formatting
+│   ├── formats/             # Known formats and what each data source calls them
 │   ├── rules/               # Comprehensive Rules fetcher, parser and cache
 │   ├── deckfmt/             # Decklist grouping shared by the Moxfield and Archidekt formatters
 │   ├── httpx/               # Shared HTTP GET/POST JSON helpers with timeouts and status errors

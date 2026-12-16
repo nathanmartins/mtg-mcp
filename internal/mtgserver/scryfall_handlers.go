@@ -1,6 +1,7 @@
 package mtgserver
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json/v2"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/BlueMonday/go-scryfall"
 	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/nathanmartins/mtg-mcp/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/internal/httpx"
 	"github.com/nathanmartins/mtg-mcp/internal/logging"
 )
@@ -24,6 +26,9 @@ var (
 	errNoBRLRate         = errors.New("exchange rate response has no BRL rate")
 	errIncompleteList    = errors.New("scryfall returned an incomplete list")
 )
+
+// pauperCommanderFormat is the canonical name of the Pauper Commander format.
+const pauperCommanderFormat = "paupercommander"
 
 func (s *Server) handleSearchCards(
 	ctx context.Context,
@@ -432,6 +437,10 @@ func (s *Server) handleCheckLegality(
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
+	format, err := formatArg(request.GetArguments(), formats.OnScryfall)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
 
 	card, err := s.scryfallClient.GetCardByName(ctx, name, false, scryfall.GetCardByNameOptions{})
 	if err != nil {
@@ -440,30 +449,75 @@ func (s *Server) handleCheckLegality(
 
 	var output strings.Builder
 	_, _ = fmt.Fprintf(&output, "# Legality Check: %s\n\n", card.Name)
-
-	legality := string(card.Legalities.Commander)
-	status := strings.ToUpper(legality[:1]) + legality[1:]
-	_, _ = fmt.Fprintf(&output, "**Commander Format:** %s\n\n", status)
-
-	switch card.Legalities.Commander {
-	case scryfall.LegalityBanned:
-		output.WriteString("⚠️ This card is **BANNED** in Commander format.\n\n")
-	case scryfall.LegalityLegal:
-		output.WriteString("✅ This card is **LEGAL** in Commander format.\n\n")
-	case scryfall.LegalityNotLegal, scryfall.LegalityRestricted:
-		output.WriteString("❌ This card is **NOT LEGAL** in Commander format.\n\n")
-	}
+	legalities := legalitiesByFormat(card.Legalities)
+	output.WriteString(legalityVerdict(format, legalities[format.Name]))
 
 	output.WriteString("**All Format Legalities:**\n")
-	_, _ = fmt.Fprintf(&output, "- Standard: %s\n", card.Legalities.Standard)
-	_, _ = fmt.Fprintf(&output, "- Pioneer: %s\n", card.Legalities.Pioneer)
-	_, _ = fmt.Fprintf(&output, "- Modern: %s\n", card.Legalities.Modern)
-	_, _ = fmt.Fprintf(&output, "- Legacy: %s\n", card.Legalities.Legacy)
-	_, _ = fmt.Fprintf(&output, "- Vintage: %s\n", card.Legalities.Vintage)
-	_, _ = fmt.Fprintf(&output, "- Pauper: %s\n", card.Legalities.Pauper)
-	_, _ = fmt.Fprintf(&output, "- Commander: %s\n", card.Legalities.Commander)
+	for _, listed := range formats.All() {
+		_, _ = fmt.Fprintf(&output, "- %s: %s\n", listed.Label, legalities[listed.Name])
+	}
 
 	return mcp.NewToolResultText(output.String()), nil
+}
+
+// legalityVerdict renders a card's legality in one format, with what it means for a deck.
+func legalityVerdict(format formats.Format, legality scryfall.Legality) string {
+	status := cmp.Or(string(legality), "unknown")
+	var output strings.Builder
+	_, _ = fmt.Fprintf(&output, "**%s Format:** %s\n\n", format.Label, strings.ToUpper(status[:1])+status[1:])
+
+	switch legality {
+	case scryfall.LegalityBanned:
+		_, _ = fmt.Fprintf(&output, "⚠️ This card is **BANNED** in %s format.\n\n", format.Label)
+	case scryfall.LegalityLegal:
+		_, _ = fmt.Fprintf(&output, "✅ This card is **LEGAL** in %s format.\n\n", format.Label)
+	case scryfall.LegalityRestricted:
+		_, _ = fmt.Fprintf(&output, "⚠️ This card is **RESTRICTED** in %s format: %s.\n\n",
+			format.Label, restrictionMeaning(format))
+	case scryfall.LegalityNotLegal:
+		_, _ = fmt.Fprintf(&output, "❌ This card is **NOT LEGAL** in %s format.\n\n", format.Label)
+		if format.Name == pauperCommanderFormat {
+			output.WriteString("Scryfall's status covers the 99 cards besides the commander. " +
+				"An uncommon creature can still be the commander.\n\n")
+		}
+	}
+	return output.String()
+}
+
+// restrictionMeaning explains what a restricted card is in format; see formats.Format.HasRestricted.
+func restrictionMeaning(format formats.Format) string {
+	if format.HasCommander {
+		return "allowed in the deck, but not as the commander"
+	}
+	return "at most one copy per deck"
+}
+
+// legalitiesByFormat keys a card's legalities by the canonical format name.
+func legalitiesByFormat(legalities scryfall.Legalities) map[string]scryfall.Legality {
+	return map[string]scryfall.Legality{
+		"standard":            legalities.Standard,
+		"pioneer":             legalities.Pioneer,
+		"modern":              legalities.Modern,
+		"legacy":              legalities.Legacy,
+		"vintage":             legalities.Vintage,
+		"pauper":              legalities.Pauper,
+		defaultFormat:         legalities.Commander,
+		pauperCommanderFormat: legalities.PauperCommander,
+		"duel":                legalities.Duel,
+		"predh":               legalities.PreDH,
+		"oathbreaker":         legalities.Oathbreaker,
+		"tlr":                 legalities.TinyLeadersReborn,
+		"brawl":               legalities.Brawl,
+		"standardbrawl":       legalities.StandardBrawl,
+		"historic":            legalities.Historic,
+		"timeless":            legalities.Timeless,
+		"alchemy":             legalities.Alchemy,
+		"gladiator":           legalities.Gladiator,
+		"premodern":           legalities.PreModern,
+		"oldschool":           legalities.OldSchool,
+		"penny":               legalities.Penny,
+		"future":              legalities.Future,
+	}
 }
 
 func (s *Server) handleGetRulings(

@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"math"
 	"strings"
+
+	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/nathanmartins/mtg-mcp/internal/formats"
 )
 
 // errInvalid prefixes every rejected tool argument ("invalid limit 0 (...)"), so the
@@ -18,7 +21,29 @@ const (
 	// searchSortDefault is the sort key both deck-search tools default to, so the two
 	// tools share names, defaults and semantics across their common parameters.
 	searchSortDefault = "views"
+	// paramFormat is the format argument; formatOption documents it and formatArg reads it.
+	paramFormat = "format"
 )
+
+// formatOption declares the optional format argument of a tool whose data source has the
+// supported formats. note is appended to the description.
+func formatOption(supported func(formats.Format) bool, note string) mcp.ToolOption {
+	description := fmt.Sprintf("Format (default: %s). Accepted: %s.", defaultFormat, formats.Names(supported))
+	if note != "" {
+		description += " " + note
+	}
+	return mcp.WithString(paramFormat, mcp.Description(description))
+}
+
+// formatArg reads the optional format argument, Commander when absent, and rejects formats the
+// tool's data source does not support.
+func formatArg(args map[string]any, supported func(formats.Format) bool) (formats.Format, error) {
+	name, err := enumArg(args, paramFormat, defaultFormat)
+	if err != nil {
+		return formats.Format{}, err
+	}
+	return formats.Find(name, supported)
+}
 
 // sortDirectionLabel renders a sort direction in the vocabulary the caller passed.
 // Upstream wire values (Moxfield's "Descending", Archidekt's "-" prefix) must never

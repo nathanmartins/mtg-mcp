@@ -11,6 +11,7 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 	"github.com/nathanmartins/mtg-mcp/internal/archidekt"
 	"github.com/nathanmartins/mtg-mcp/internal/edhrec"
+	"github.com/nathanmartins/mtg-mcp/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/internal/moxfield"
 	"github.com/nathanmartins/mtg-mcp/internal/rules"
 	"github.com/nathanmartins/mtg-mcp/internal/spellbook"
@@ -119,12 +120,13 @@ func (s *Server) registerTools(mcpServer *server.MCPServer) {
 	legalityTool := mcp.NewTool(
 		"check_commander_legality",
 		mcp.WithDescription(
-			"Check if a card is legal in Commander format and get its legality status across all formats",
+			"Check if a card is legal in Commander or any other format, and get its legality status across all formats",
 		),
 		mcp.WithString(paramName,
 			mcp.Required(),
 			mcp.Description("Card name to check legality"),
 		),
+		formatOption(formats.OnScryfall, ""),
 	)
 	mcpServer.AddTool(legalityTool, s.handleCheckLegality)
 
