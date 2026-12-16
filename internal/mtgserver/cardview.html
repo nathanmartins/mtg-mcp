@@ -12,14 +12,31 @@
     color: var(--color-text-primary, light-dark(#141413, #faf9f5));
   }
   #view { display: flex; align-items: flex-start; gap: 16px; padding: 8px; }
-  #names { flex: 0 0 clamp(110px, 24%, 180px); margin: 0; padding: 0; list-style: none; }
+  #list { flex: 0 0 clamp(130px, 36%, 260px); }
+  #grouping { display: flex; align-items: center; gap: 6px; padding: 0 8px 6px; cursor: pointer; }
+  #names { max-height: 600px; overflow-y: auto; overflow-anchor: none; }
+  #names h2 {
+    margin: 18px 0 4px; padding: 0 8px 4px; font-size: 13px; font-weight: 600;
+    border-bottom: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  }
+  #names section:first-child h2 { margin-top: 0; }
+  #names ul { margin: 0; padding: 0; list-style: none; }
   #names button {
-    display: block; width: 100%; padding: 4px 8px; border: 0; border-radius: 6px;
+    display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 8px; border: 0; border-radius: 6px;
     background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
   }
   #names button[aria-pressed="true"] {
     background: var(--color-background-secondary, light-dark(#eceae2, #3a3935));
   }
+  .name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .quantity { flex: none; min-width: 1.2em; text-align: right; color: var(--color-text-secondary, inherit); }
+  .mana { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 1px; max-width: 60%; }
+  .mana img { width: 16px; height: 16px; }
+  .mana i {
+    min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 2px; border-radius: 8px;
+    background: #cac5c0; color: #111; font: 600 10px/16px system-ui, sans-serif; text-align: center;
+  }
+  .mana i.or { min-width: 0; background: none; color: inherit; }
   button:focus-visible { outline: 2px solid var(--color-ring-primary, currentColor); outline-offset: -2px; }
   /* The width depends on the number of sides only, so a preview never moves the printings. */
   #stage { flex: 0 1 calc(var(--sides, 1) * 252px - 8px); min-width: 0; }
@@ -57,7 +74,8 @@
   @media (pointer: coarse) { #names button, #actions button { min-height: 44px; } }
   @media (max-width: 419px) {
     #view { flex-direction: column; }
-    #names { display: flex; flex: none; flex-wrap: wrap; gap: 4px; }
+    #list { flex: none; width: 100%; }
+    #names { max-height: 240px; }
     #stage, #printings { flex: none; width: 100%; }
     #printings { overflow: auto hidden; }
     #choices { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 84px; }
@@ -66,7 +84,10 @@
 </head>
 <body>
 <div id="view" hidden>
-  <ul id="names" aria-label="Cards"></ul>
+  <div id="list">
+    <label id="grouping"><input id="grouped" type="checkbox">Group by type</label>
+    <div id="names" role="group" aria-label="Cards"></div>
+  </div>
   <div id="stage">
     <div id="pictures"></div>
     <p id="caption"></p>
@@ -85,7 +106,8 @@
 (() => {
   "use strict";
   const byId = (id) => document.getElementById(id);
-  const view = byId("view"), names = byId("names"), stage = byId("stage");
+  const view = byId("view"), list = byId("list"), names = byId("names"), stage = byId("stage");
+  const grouping = byId("grouping"), grouped = byId("grouped");
   const pictures = byId("pictures"), caption = byId("caption"), open = byId("open"), copy = byId("copy");
   const note = byId("note");
   const printings = byId("printings"), status = byId("status"), choices = byId("choices");
@@ -103,6 +125,8 @@
   let loading = Promise.resolve();
   const replies = new Map();
   let current = null;
+  let arrange = () => {};
+  let symbolsUrl = "";
 
   const send = (message) => parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
   const request = (method, params) => send({ id: nextId++, method, params });
@@ -128,8 +152,8 @@
     }
   }
 
-  function say(text) {
-    const line = document.createElement("span");
+  function say(text, element = "span") {
+    const line = document.createElement(element);
     line.textContent = text;
     return line;
   }
@@ -147,8 +171,8 @@
   function place() {
     if (!current) return;
     const beside = getComputedStyle(view).flexDirection === "row";
-    const room = names.offsetHeight - stage.offsetHeight;
-    const top = current.button.offsetTop - names.offsetTop;
+    const room = list.offsetHeight - stage.offsetHeight;
+    const top = Math.max(0, current.button.getBoundingClientRect().top - list.getBoundingClientRect().top);
     stage.style.marginTop = printings.style.marginTop = beside && room > 0 ? `${Math.min(top, room)}px` : "";
     printings.style.maxHeight = beside ? `${stage.offsetHeight}px` : "";
   }
@@ -161,12 +185,20 @@
     pictures.replaceChildren(...(printing.images.length
       ? printing.images.map(picture)
       : [say(`Scryfall has no picture of ${current.card.name}.`)]));
-    caption.textContent = [
-      printing.set_name, `#${printing.collector_number}`, printing.released.slice(0, 4), printing.artist,
-      printing.finishes?.join("/"),
-    ].filter(Boolean).join(" · ");
+    describe();
     copy.title = deckEntry();
     place();
+  }
+
+  // describe names the shown printing. The card itself carries no details, but its twin in the
+  // loaded printings does.
+  function describe() {
+    const { card, shown } = current;
+    const details = card.printings?.find((printing) => printing.scryfall_url === shown.scryfall_url) ?? shown;
+    caption.textContent = [
+      details.set_name ?? details.set.toUpperCase(), `#${details.collector_number}`,
+      details.released?.slice(0, 4), details.artist, details.finishes?.join("/"),
+    ].filter(Boolean).join(" · ");
   }
 
   // The picture of a foil looks like that of its nonfoil twin, so the label has to tell them apart.
@@ -182,7 +214,9 @@
   function choice(other) {
     const { card } = current;
     const printing = other.scryfall_url === card.scryfall_url ? card : other;
-    const label = `${other.set_name} ${other.released.slice(0, 4)}${foilOnly(other) ? " · Foil" : ""}`;
+    const year = other.released.slice(0, 4);
+    const edition = other.set_name.includes(year) ? other.set_name : `${other.set_name} ${year}`;
+    const label = `${edition}${foilOnly(other) ? " · Foil" : ""}`;
     const button = document.createElement("button");
     button.type = "button";
     button.title = `#${other.collector_number}`;
@@ -204,6 +238,8 @@
     else status.textContent = count < card.total ? `${count} of ${card.total} printings` : "";
     choices.replaceChildren(...(count < 2 ? [] : card.printings.map(choice)));
     printings.scrollTop = printings.scrollLeft = 0;
+    describe();
+    place();
   }
 
   // loadPrintings asks for one card at a time and skips cards that are no longer selected.
@@ -241,6 +277,86 @@
     loadTimer = setTimeout(() => loadPrintings(card), loadDelay);
   }
 
+  const inks = { W: "#f8f2c8", U: "#b3d9ee", B: "#b9aea8", R: "#f4a88c", G: "#a3d0a5" };
+  const colorless = "#cac5c0";
+
+  // symbol shows one mana symbol such as W, 3, X, W/U, 2/W or G/P.
+  function symbol(name) {
+    if (!symbolsUrl) return pip(name);
+    const img = document.createElement("img");
+    img.alt = "";
+    img.addEventListener("error", () => img.replaceWith(pip(name)));
+    img.src = `${symbolsUrl}${encodeURIComponent(name.replaceAll("/", ""))}.svg`;
+    return img;
+  }
+
+  // pip draws a plain replacement for a symbol that cannot be loaded.
+  function pip(name) {
+    const parts = name.split("/");
+    const colors = parts.filter((part) => part in inks).map((part) => inks[part]);
+    const mark = document.createElement("i");
+    if (parts.length > 1 && !parts.includes("P")) {
+      const [first, second = colorless] = colors;
+      mark.style.background = `linear-gradient(135deg, ${first} 50%, ${second} 50%)`;
+    } else if (colors.length) {
+      mark.style.background = colors[0];
+    }
+    mark.textContent = parts.join("").replace("P", "φ");
+    return mark;
+  }
+
+  function manaCost(cost) {
+    const mana = document.createElement("span");
+    mana.className = "mana";
+    mana.setAttribute("role", "img");
+    mana.setAttribute("aria-label", `Mana cost ${cost.replace(/[{}]+/g, " ").trim()}`);
+    cost.split(" // ").forEach((half, index) => {
+      if (index) {
+        const or = say("//", "i");
+        or.className = "or";
+        mana.append(or);
+      }
+      mana.append(...Array.from(half.matchAll(/\{([^}]+)\}/g), (match) => symbol(match[1])));
+    });
+    return mana;
+  }
+
+  function row(card, index, cards) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("aria-pressed", "false");
+    if (cards.some((other) => other.quantity > 1)) {
+      const quantity = say(card.quantity);
+      quantity.className = "quantity";
+      button.append(quantity);
+    }
+    const name = say(card.name);
+    name.className = "name";
+    button.append(name);
+    if (card.mana_cost) button.append(manaCost(card.mana_cost));
+    onHover(button, () => choose(card, button));
+    button.addEventListener("focus", () => choose(card, button));
+    button.addEventListener("click", () => choose(card, button));
+    const item = document.createElement("li");
+    item.append(button);
+    return { card, item };
+  }
+
+  function listOf(rows) {
+    const items = document.createElement("ul");
+    items.append(...rows.map(({ item }) => item));
+    return items;
+  }
+
+  function section(title, rows) {
+    const members = rows.filter(({ card }) => card.group === title).sort((a, b) =>
+      a.card.mana_value - b.card.mana_value || a.card.name.localeCompare(b.card.name));
+    const count = members.reduce((sum, { card }) => sum + card.quantity, 0);
+    const part = document.createElement("section");
+    part.append(say(`${title} (${count})`, "h2"), listOf(members));
+    return part;
+  }
+
   function render(result) {
     const data = result.structuredContent;
     current = null;
@@ -249,22 +365,28 @@
       note.textContent = result.content?.find((part) => part.type === "text")?.text ?? "No cards to show.";
       return;
     }
-    names.replaceChildren(...data.cards.map((card) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = card.name;
-      button.setAttribute("aria-pressed", "false");
-      onHover(button, () => choose(card, button));
-      button.addEventListener("focus", () => choose(card, button));
-      button.addEventListener("click", () => choose(card, button));
-      const item = document.createElement("li");
-      item.append(button);
-      return item;
-    }));
+    symbolsUrl = data.symbols_url ?? "";
+    const rows = data.cards.map(row);
+    grouping.hidden = rows.length < 2;
+    grouped.checked = Boolean(data.grouped);
+    arrange = () => {
+      names.replaceChildren(...(grouped.checked
+        ? (data.groups ?? []).map((title) => section(title, rows))
+        : [listOf(rows)]));
+      // Keep the chosen card in sight without scrolling the page around the view.
+      if (current) {
+        names.scrollTop += current.button.getBoundingClientRect().top - names.getBoundingClientRect().top
+          - names.clientHeight / 2;
+      }
+      place();
+    };
+    arrange();
     note.textContent = data.not_found?.length ? `Not found: ${data.not_found.join(", ")}` : "";
     view.hidden = false;
-    choose(data.cards[0], names.querySelector("button"));
+    names.querySelector("button").click();
   }
+
+  grouped.addEventListener("change", () => arrange());
 
   open.addEventListener("click", () => {
     if (current) request("ui/open-link", { url: current.shown.scryfall_url });

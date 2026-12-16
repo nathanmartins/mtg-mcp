@@ -21,7 +21,7 @@ const cardViewCollectionJSON = `{"object":"list","not_found":[],"data":[
 			{"name":"Insectile Aberration","image_uris":{"grid":"https://img.test/back.webp"}}
 		]},
 	{"id":"sol","name":"Sol Ring","scryfall_uri":"https://scryfall.com/card/sol",
-		"oracle_id":"sol-oracle","artist":"Mike Bierek",
+		"oracle_id":"sol-oracle","set":"c21","collector_number":"263",
 		"image_uris":{"grid":"https://img.test/sol.webp","art":"https://img.test/art.webp"}},
 	{"id":"blank","name":"<b>Blank</b>","scryfall_uri":"https://scryfall.com/card/blank"}
 ]}`
@@ -90,8 +90,9 @@ func TestHandleShowCards(t *testing.T) {
 			t.Errorf("card %d = %+v, want %q with %+v", i, card, wantNames[i], wantImages[i])
 		}
 	}
-	if sol := data.Cards[0]; sol.OracleID != "sol-oracle" || sol.Artist == "" {
-		t.Errorf("Sol Ring misses what the view needs for its printings: %+v", sol)
+	if sol := data.Cards[0]; sol.OracleID != "sol-oracle" || sol.Set != "c21" || sol.CollectorNumber != "263" ||
+		sol.Quantity != 2 {
+		t.Errorf("Sol Ring misses what the view needs: %+v", sol)
 	}
 	if !slices.Equal(data.NotFound, []string{testUnknownCard}) {
 		t.Errorf("not found = %q, want %q", data.NotFound, testUnknownCard)
@@ -107,6 +108,51 @@ func TestHandleShowCards(t *testing.T) {
 		"Not found: nope")
 }
 
+// TestHandleShowCardsGroupsDeck checks the groups, their order and the sorting within them.
+func TestHandleShowCardsGroupsDeck(t *testing.T) {
+	t.Parallel()
+	s := newTestScryfallServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		jsonResponse(w, `{"object":"list","data":[
+			{"name":"Boss","type_line":"Legendary Creature — Elf","mana_cost":"{1}{G}","cmc":2},
+			{"name":"Big","type_line":"Creature — Wurm","mana_cost":"{5}{G}","cmc":6},
+			{"name":"Small B","type_line":"Artifact Creature — Golem","mana_cost":"{1}","cmc":1},
+			{"name":"Small A // Back","cmc":1,"card_faces":[
+				{"name":"Small A","type_line":"Creature — Elf","mana_cost":"{G}"},
+				{"name":"Back","type_line":"Land"}]},
+			{"name":"Forest","type_line":"Basic Land — Forest","cmc":0}
+		]}`)
+	})
+
+	res, err := s.handleShowCards(t.Context(), toolRequest(map[string]any{
+		paramCards:       "1 Boss\n9 Forest\n1 Big\n1 Small B\n1 Small A\n1 Forest",
+		paramCommander:   "Boss",
+		paramGroupByType: true,
+	}))
+	if err != nil || res.IsError {
+		t.Fatalf("handleShowCards() = %+v, %v", res, err)
+	}
+	data, ok := res.StructuredContent.(cardViewData)
+	if !ok || !data.Grouped || !slices.Equal(data.Groups, []string{groupCommander, "Creatures", "Lands"}) {
+		t.Fatalf("structured content = %+v", res.StructuredContent)
+	}
+	if boss := data.Cards[0]; boss.Quantity != 1 || boss.Group != groupCommander {
+		t.Errorf("commander = %+v, want one copy in its own group", boss)
+	}
+
+	text := resultText(t, res)
+	at := -1
+	for _, want := range []string{
+		"**Commander (1):**", "[Boss]", "**Creatures (3):**", "[Small A // Back]() {G}", "[Small B]() {1}", "[Big]() {5}{G}",
+		"**Lands (10):**", "- 10x [Forest]",
+	} {
+		next := strings.Index(text, want)
+		if next <= at {
+			t.Errorf("%q is missing or out of order in:\n%s", want, text)
+		}
+		at = next
+	}
+}
+
 func TestHandleShowCardsErrors(t *testing.T) {
 	t.Parallel()
 	tooMany := strings.Repeat("x", maxCardViewCards+1)
@@ -119,7 +165,7 @@ func TestHandleShowCardsErrors(t *testing.T) {
 		"no names":         {args: map[string]any{paramCards: " \n"}, want: "got 0"},
 		"too many names": {
 			args: map[string]any{paramCards: strings.Join(distinctSuffixes(tooMany), "\n")},
-			want: "got 21",
+			want: "got 101",
 		},
 		"nothing found": {
 			args: map[string]any{paramCards: testUnknownCard},
@@ -182,7 +228,7 @@ func TestCardViewWire(t *testing.T) {
 		`"_meta":{"ui":{"resourceUri":"ui://mtg-cards"}}`,
 		`"_meta":{"ui":{"visibility":["app"]}}`)
 	assertContainsAll(t, call(`{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{"uri":"ui://mtg-cards"}}`),
-		`"resourceDomains":["https://cards.scryfall.io"]`,
+		`"resourceDomains":["https://cards.scryfall.io","https://svgs.scryfall.io"]`,
 		`"permissions":{"clipboardWrite":{}}`,
 		`"mimeType":"text/html;profile=mcp-app"`)
 }

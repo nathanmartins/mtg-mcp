@@ -304,7 +304,7 @@ const (
 	// templates, so the referenced URI must be a concrete, readable resource.
 	cardImageWidgetURI = "ui://mtg-card"
 
-	// scryfallImageOrigin is the only host the card views may load anything from.
+	// scryfallImageOrigin serves the pictures of cards.
 	scryfallImageOrigin = "https://cards.scryfall.io"
 
 	// cardImageAppScript runs the MCP Apps handshake (defensively) AND renders

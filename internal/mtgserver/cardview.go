@@ -1,25 +1,33 @@
 package mtgserver
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/BlueMonday/go-scryfall"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
+	"github.com/nathanmartins/mtg-mcp/internal/deckfmt"
 	"github.com/nathanmartins/mtg-mcp/internal/logging"
 )
 
 const (
-	paramCards = "cards"
+	paramCards       = "cards"
+	paramGroupByType = "group_by_type"
 
 	// cardViewURI is the MCP Apps view linked from show_cards.
 	cardViewURI = "ui://mtg-cards"
-	// maxCardViewCards keeps the list of names short enough to sit beside one picture.
-	maxCardViewCards = 20
+	// scryfallSymbolOrigin serves the mana symbols, named after their notation without slashes.
+	scryfallSymbolOrigin = "https://svgs.scryfall.io"
+	// maxCardViewCards is enough for a Commander deck.
+	maxCardViewCards = 100
+	// groupCommander is the title of the group above the type groups.
+	groupCommander = "Commander"
 	// faceSeparator joins the face names of a multi-faced card.
 	faceSeparator = " // "
 )
@@ -30,19 +38,31 @@ const (
 //go:embed cardview.html
 var cardViewHTML string
 
-// cardViewData is the structured result of show_cards. It holds image addresses, not image data,
-// because some clients pass the structured result to the model as text.
+// cardViewData is the structured result of show_cards. Some clients pass it to the model as text,
+// so it holds image addresses instead of image data, and only what the view needs at once.
 type cardViewData struct {
-	Cards    []cardViewCard `json:"cards"`
-	NotFound []string       `json:"not_found,omitempty"`
+	Cards []cardViewCard `json:"cards"`
+	// Groups lists the groups of the cards in display order. The view can group the cards at any
+	// time; Grouped says whether it starts that way.
+	Groups  []string `json:"groups"`
+	Grouped bool     `json:"grouped"`
+	// SymbolsURL is the address the names of mana symbols are appended to.
+	SymbolsURL string   `json:"symbols_url"`
+	NotFound   []string `json:"not_found,omitempty"`
 }
 
 // cardViewCard is one card. The view uses its oracle ID to load the other printings.
 type cardViewCard struct {
-	cardPrinting
-
-	Name     string `json:"name"`
-	OracleID string `json:"oracle_id,omitempty"`
+	Name            string          `json:"name"`
+	Quantity        int             `json:"quantity"`
+	Group           string          `json:"group"`
+	ManaCost        string          `json:"mana_cost,omitempty"`
+	ManaValue       float64         `json:"mana_value"`
+	Set             string          `json:"set"`
+	CollectorNumber string          `json:"collector_number"`
+	URL             string          `json:"scryfall_url"`
+	OracleID        string          `json:"oracle_id,omitempty"`
+	Images          []cardViewImage `json:"images"`
 }
 
 // cardPrinting is one printing of a card with the pictures of its printed sides.
@@ -68,7 +88,8 @@ func (s *Server) registerCardView(mcpServer *server.MCPServer) {
 	tool := mcp.NewTool(
 		"show_cards",
 		mcp.WithDescription(
-			"Show the user pictures of one or more cards, such as the cards of a combo or a list of suggestions. "+
+			"Show the user pictures of one or more cards, such as the cards of a combo, a list of suggestions "+
+				"or a whole deck. "+
 				"Apps with interactive views draw one view where hovering or tapping a name shows the card "+
 				"and its other printings and artworks; "+
 				"other clients get links to the pictures. "+
@@ -78,8 +99,18 @@ func (s *Server) registerCardView(mcpServer *server.MCPServer) {
 		mcp.WithString(paramCards,
 			mcp.Required(),
 			mcp.Description(fmt.Sprintf(
-				"Exact card names as a JSON array or one per line (max: %d)", maxCardViewCards,
+				"Exact card names as a JSON array, or one per line with an optional quantity such as '9 Island' "+
+					"(max: %d different cards)", maxCardViewCards,
 			)),
+		),
+		mcp.WithString(paramCommander,
+			mcp.Description("Commander of a deck, listed above the other cards; two commanders go on two lines"),
+		),
+		mcp.WithBoolean(
+			paramGroupByType,
+			mcp.Description(
+				"If true, group the cards by type and sort them by mana value. Use it for decks (default: false)",
+			),
 		),
 	)
 	tool.Meta = mcp.NewMetaFromMap(map[string]any{
@@ -107,10 +138,11 @@ func (s *Server) handleShowCards(
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	names := frontNames(parseDecklistString(raw))
-	if len(names) == 0 || len(names) > maxCardViewCards {
-		return mcp.NewToolResultError(fmt.Sprintf("invalid %s: expected 1 to %d card names, got %d",
-			paramCards, maxCardViewCards, len(names))), nil
+	commanders := frontNames(parseDecklistString(request.GetString(paramCommander, "")))
+	names := slices.Concat(commanders, frontNames(parseDecklistString(raw)))
+	if count := len(distinctNames(names)); count == 0 || count > maxCardViewCards {
+		return mcp.NewToolResultError(fmt.Sprintf("invalid %s: expected 1 to %d different card names, got %d",
+			paramCards, maxCardViewCards, count)), nil
 	}
 
 	found, notFound, err := s.lookupCards(ctx, names)
@@ -122,37 +154,89 @@ func (s *Server) handleShowCards(
 		return mcp.NewToolResultError("Cards not found: " + strings.Join(notFound, ", ")), nil
 	}
 
-	data := newCardViewData(names, found, notFound)
+	data := newCardViewData(names, len(commanders), found)
+	data.Grouped = request.GetBool(paramGroupByType, false)
+	data.NotFound = notFound
 	return mcp.NewToolResultStructured(data, data.text()), nil
 }
 
-// frontNames reduces names to distinct front face names, in order. Scryfall's collection lookup
-// does not know the full "Front // Back" name of a double-faced card.
+// frontNames reduces names to front face names. Scryfall's collection lookup does not know the
+// full "Front // Back" name of a double-faced card.
 func frontNames(names []string) []string {
 	fronts := make([]string, len(names))
 	for i, name := range names {
 		fronts[i], _, _ = strings.Cut(name, faceSeparator)
 	}
-	return distinctNames(fronts)
+	return fronts
 }
 
-// newCardViewData lists the found cards in the order of names, each card once.
-func newCardViewData(names []string, found map[string]scryfall.Card, notFound []string) cardViewData {
-	data := cardViewData{Cards: make([]cardViewCard, 0, len(names)), NotFound: notFound}
-	listed := make(map[string]bool, len(names))
-	for _, name := range names {
+// newCardViewData lists the found cards in the order of names and counts repeated names. The first
+// commanders names are commanders; the decklist may repeat them without adding a copy.
+func newCardViewData(names []string, commanders int, found map[string]scryfall.Card) cardViewData {
+	data := cardViewData{
+		Cards:      make([]cardViewCard, 0, len(found)),
+		Groups:     []string{},
+		SymbolsURL: scryfallSymbolOrigin + "/card-symbols/",
+	}
+	listed := make(map[string]int, len(found))
+	for i, name := range names {
 		card, ok := found[cardKey(name)]
-		if !ok || listed[card.Name] {
+		if !ok {
 			continue
 		}
-		listed[card.Name] = true
-		data.Cards = append(data.Cards, cardViewCard{
-			cardPrinting: newCardPrinting(card),
-			Name:         card.Name,
-			OracleID:     oracleID(card),
-		})
+		if at, repeated := listed[card.Name]; repeated {
+			if data.Cards[at].Group != groupCommander {
+				data.Cards[at].Quantity++
+			}
+			continue
+		}
+		listed[card.Name] = len(data.Cards)
+		entry := newCardViewCard(card)
+		if i < commanders {
+			entry.Group = groupCommander
+		}
+		data.Cards = append(data.Cards, entry)
+	}
+
+	for _, title := range slices.Concat([]string{groupCommander}, deckfmt.GroupTitles()) {
+		if slices.ContainsFunc(data.Cards, func(card cardViewCard) bool { return card.Group == title }) {
+			data.Groups = append(data.Groups, title)
+		}
 	}
 	return data
+}
+
+func newCardViewCard(card scryfall.Card) cardViewCard {
+	manaCost := card.ManaCost
+	if manaCost == "" && len(card.CardFaces) > 0 {
+		manaCost = card.CardFaces[0].ManaCost
+	}
+	return cardViewCard{
+		Name:            card.Name,
+		Quantity:        1,
+		Group:           deckfmt.GroupTitle(frontFace(card).typeLine),
+		ManaCost:        manaCost,
+		ManaValue:       card.CMC,
+		Set:             card.Set,
+		CollectorNumber: card.CollectorNumber,
+		URL:             card.ScryfallURI,
+		OracleID:        oracleID(card),
+		Images:          cardViewImages(card),
+	}
+}
+
+// inGroup returns the cards of one group by mana value, then name.
+func (d cardViewData) inGroup(title string) []cardViewCard {
+	var cards []cardViewCard
+	for _, card := range d.Cards {
+		if card.Group == title {
+			cards = append(cards, card)
+		}
+	}
+	slices.SortStableFunc(cards, func(a, b cardViewCard) int {
+		return cmp.Or(cmp.Compare(a.ManaValue, b.ManaValue), cmp.Compare(a.Name, b.Name))
+	})
+	return cards
 }
 
 func newCardPrinting(card scryfall.Card) cardPrinting {
@@ -192,15 +276,19 @@ func cardViewImages(card scryfall.Card) []cardViewImage {
 func (d cardViewData) text() string {
 	var out strings.Builder
 	out.WriteString("# Cards\n\n")
-	for _, card := range d.Cards {
-		_, _ = fmt.Fprintf(&out, "- [%s](%s)", card.Name, card.URL)
-		if len(card.Images) == 0 {
-			out.WriteString(" (no picture available)")
+	if d.Grouped {
+		for _, title := range d.Groups {
+			cards := d.inGroup(title)
+			count := 0
+			for _, card := range cards {
+				count += card.Quantity
+			}
+			_, _ = fmt.Fprintf(&out, "**%s (%d):**\n", title, count)
+			writeCardLinks(&out, cards)
+			out.WriteString("\n")
 		}
-		for _, image := range card.Images {
-			_, _ = fmt.Fprintf(&out, " | [picture of %s](%s)", image.Name, image.URL)
-		}
-		out.WriteString("\n")
+	} else {
+		writeCardLinks(&out, d.Cards)
 	}
 	if len(d.NotFound) > 0 {
 		_, _ = fmt.Fprintf(&out, "\nNot found: %s\n", strings.Join(d.NotFound, ", "))
@@ -208,8 +296,28 @@ func (d cardViewData) text() string {
 	return out.String()
 }
 
+func writeCardLinks(out *strings.Builder, cards []cardViewCard) {
+	for _, card := range cards {
+		out.WriteString("- ")
+		if card.Quantity > 1 {
+			_, _ = fmt.Fprintf(out, "%dx ", card.Quantity)
+		}
+		_, _ = fmt.Fprintf(out, "[%s](%s)", card.Name, card.URL)
+		if card.ManaCost != "" {
+			out.WriteString(" " + card.ManaCost)
+		}
+		if len(card.Images) == 0 {
+			out.WriteString(" (no picture available)")
+		}
+		for _, image := range card.Images {
+			_, _ = fmt.Fprintf(out, " | [picture of %s](%s)", image.Name, image.URL)
+		}
+		out.WriteString("\n")
+	}
+}
+
 // handleCardViewResource serves the view. Its metadata lets the host load pictures from
-// Scryfall's image host and nothing from anywhere else, and write a card name to the clipboard.
+// Scryfall's hosts for cards and symbols and nothing from anywhere else, and write a card name to the clipboard.
 func handleCardViewResource(
 	_ context.Context,
 	request mcp.ReadResourceRequest,
@@ -221,7 +329,9 @@ func handleCardViewResource(
 			Text:     cardViewHTML,
 			Meta: map[string]any{
 				metaKeyUI: map[string]any{
-					"csp":           map[string]any{"resourceDomains": []string{scryfallImageOrigin}},
+					"csp": map[string]any{
+						"resourceDomains": []string{scryfallImageOrigin, scryfallSymbolOrigin},
+					},
 					"permissions":   map[string]any{"clipboardWrite": map[string]any{}},
 					"prefersBorder": false,
 				},

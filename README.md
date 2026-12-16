@@ -88,8 +88,9 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
     - Real-time data from Scryfall, with the total count
     - Optional color identity filter (e.g. `WU`, or `C` for colorless)
 
-10. **show_cards** – Show pictures of one or more cards, such as a combo or a list of suggestions
-    - Takes up to 20 exact card names, looked up with one Scryfall request
+10. **show_cards** – Show pictures of one or more cards, such as a combo, a list of suggestions or a deck
+    - Takes up to 100 different cards by exact name, with quantities such as `9 Island`
+    - Shows the mana costs; optionally groups the cards by type, sorted by mana value, with the commander on top
     - MCP Apps hosts draw one view: hovering, focusing or tapping a name shows the complete card
     - Double-faced cards show both faces
     - Beside the card, the view lists its other printings and artworks with set, year and foil
@@ -301,7 +302,7 @@ Bare deck IDs are not accepted, because they do not say which site is meant.
 
 5. **ui://mtg-cards** - Card list view for MCP Apps hosts
    - Linked from the `show_cards` tool
-   - Contains no external scripts and loads only images, from `cards.scryfall.io`
+   - Contains no external scripts and loads only images, from `cards.scryfall.io` and `svgs.scryfall.io`
    - Loads the printings of a card with `get_card_printings`, if the host lets views call tools
 
 ### Prompts (Guided Workflows)

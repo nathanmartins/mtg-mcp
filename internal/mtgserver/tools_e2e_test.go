@@ -57,8 +57,12 @@ func toolE2ECases() map[string]toolE2ECase {
 		},
 		// The full name of a double-faced card must resolve, and both faces must have a picture.
 		"show_cards": {
-			map[string]any{paramCards: `["Sol Ring", "Delver of Secrets // Insectile Aberration"]`},
+			map[string]any{
+				paramCards:       "1 Sol Ring\n1 Delver of Secrets // Insectile Aberration\n9 Island",
+				paramGroupByType: true,
+			},
 			[]string{
+				"**Creatures (1):**", "**Artifacts (1):**", "**Lands (9):**", "{1}",
 				"[picture of Sol Ring](" + scryfallImageOrigin + "/grid/front/",
 				"[picture of Insectile Aberration](" + scryfallImageOrigin + "/grid/back/",
 			},
