@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/mark3labs/mcp-go/mcp"
@@ -73,7 +74,7 @@ func TestHandleShowCards(t *testing.T) {
 	if err = json.Unmarshal(got, &data); err != nil {
 		t.Fatalf("unmarshal structured content: %v", err)
 	}
-	wantNames := []string{testSolRing, "Delver of Secrets // Insectile Aberration", "<b>Blank</b>"}
+	wantNames := []string{testSolRing, testDelver + " // " + testInsectileAberration, "<b>Blank</b>"}
 	wantImages := [][]cardViewImage{
 		{{Name: testSolRing, URL: "https://img.test/sol.webp"}},
 		{
@@ -150,6 +151,77 @@ func TestHandleShowCardsGroupsDeck(t *testing.T) {
 			t.Errorf("%q is missing or out of order in:\n%s", want, text)
 		}
 		at = next
+	}
+}
+
+// TestHandleShowCardsFullNames covers a double-faced card whose front face shares its name with
+// another card, and one given both by its full name and by its front face. The second call comes
+// from the card cache and must find the same cards.
+func TestHandleShowCardsFullNames(t *testing.T) {
+	t.Parallel()
+	byName := map[string]string{
+		"Armed":     `{"name":"Armed","set":"fmsc"}`,
+		"Dangerous": `{"name":"Armed // Dangerous","card_faces":[{"name":"Armed"},{"name":"Dangerous"}]}`,
+		testDelver: `{"name":"Delver of Secrets // Insectile Aberration",
+			"card_faces":[{"name":"Delver of Secrets"},{"name":"Insectile Aberration"}]}`,
+	}
+	var requests atomic.Int32
+	s := newTestScryfallServer(t, func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		var body struct {
+			Identifiers []struct {
+				Name string `json:"name"`
+			} `json:"identifiers"`
+		}
+		if err := json.UnmarshalRead(r.Body, &body); err != nil {
+			t.Errorf("read request: %v", err)
+		}
+		var cards []string
+		for _, identifier := range body.Identifiers {
+			if card, ok := byName[identifier.Name]; ok {
+				cards = append(cards, card)
+			}
+		}
+		jsonResponse(w, `{"object":"list","data":[`+strings.Join(cards, ",")+`]}`)
+	})
+
+	for call := range 2 {
+		if call == 1 {
+			requests.Store(0)
+		}
+		res, err := s.handleShowCards(t.Context(), toolRequest(map[string]any{
+			paramCommander: "Armed // Dangerous",
+			paramCards:     "1 Delver of Secrets // Insectile Aberration\n1 Delver of Secrets\n1 Armed // Dangerous",
+		}))
+		if err != nil || res.IsError {
+			t.Fatalf("call %d: handleShowCards() = %+v, %v", call, res, err)
+		}
+		data, ok := res.StructuredContent.(cardViewData)
+		if !ok || len(data.Cards) != 2 || len(data.NotFound) != 0 {
+			t.Fatalf("structured content = %+v, want 2 cards and none missing", res.StructuredContent)
+		}
+		if commander := data.Cards[0]; commander.Name != "Armed // Dangerous" || commander.Group != groupCommander {
+			t.Errorf("commander = %+v, want Armed // Dangerous", commander)
+		}
+		if delver := data.Cards[1]; delver.Name != testDelver+" // "+testInsectileAberration || delver.Quantity != 2 {
+			t.Errorf("card = %+v, want Delver of Secrets twice", delver)
+		}
+	}
+	if got := requests.Load(); got != 0 {
+		t.Errorf("the second call made %d requests, want none", got)
+	}
+}
+
+func TestCountCards(t *testing.T) {
+	t.Parallel()
+	names := []string{
+		testDelver + " // " + testInsectileAberration,
+		testDelver,
+		strings.ToLower(testDelver),
+		testSolRing,
+	}
+	if got := countCards(names); got != 2 {
+		t.Errorf("countCards(%q) = %d, want 2", names, got)
 	}
 }
 

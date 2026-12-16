@@ -30,8 +30,6 @@ const (
 	maxCardViewCards = 100
 	// groupCommander is the title of the group above the type groups.
 	groupCommander = "Commander"
-	// faceSeparator joins the face names of a multi-faced card.
-	faceSeparator = " // "
 )
 
 // cardViewHTML draws the cards of a show_cards result. It is static: the cards reach it as data
@@ -144,9 +142,9 @@ func (s *Server) handleShowCards(
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	commanders := frontNames(parseDecklistString(request.GetString(paramCommander, "")))
-	names := slices.Concat(commanders, frontNames(parseDecklistString(raw)))
-	if count := len(distinctNames(names)); count == 0 || count > maxCardViewCards {
+	commanders := parseDecklistString(request.GetString(paramCommander, ""))
+	names := slices.Concat(commanders, parseDecklistString(raw))
+	if count := countCards(names); count == 0 || count > maxCardViewCards {
 		return mcp.NewToolResultError(fmt.Sprintf("invalid %s: expected 1 to %d different card names, got %d",
 			paramCards, maxCardViewCards, count)), nil
 	}
@@ -166,14 +164,14 @@ func (s *Server) handleShowCards(
 	return mcp.NewToolResultStructured(data, data.text()), nil
 }
 
-// frontNames reduces names to front face names. Scryfall's collection lookup does not know the
-// full "Front // Back" name of a double-faced card.
-func frontNames(names []string) []string {
+// countCards counts the different cards in names. A double-faced card counts once, whether it is
+// given by its full name or by its front face.
+func countCards(names []string) int {
 	fronts := make([]string, len(names))
 	for i, name := range names {
-		fronts[i], _, _ = strings.Cut(name, faceSeparator)
+		fronts[i] = frontName(name)
 	}
-	return fronts
+	return len(distinctNames(fronts))
 }
 
 // newCardViewData lists the found cards in the order of names and counts repeated names. The first
