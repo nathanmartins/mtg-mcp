@@ -181,6 +181,40 @@ func TestGameChangersE2E(t *testing.T) {
 	assertContainsAll(t, details, "**Game Changer:** Yes")
 }
 
+// TestFormatsE2E calls each tool with a format argument once outside Commander, so a source that
+// renames or drops a format shows up.
+func TestFormatsE2E(t *testing.T) {
+	s, err := New()
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	for _, tc := range []struct {
+		handler server.ToolHandlerFunc
+		args    map[string]any
+		want    []string
+	}{
+		{
+			s.handleCheckLegality, map[string]any{paramName: testSolRing, paramFormat: testVintage},
+			[]string{"**RESTRICTED** in Vintage format"},
+		},
+		{s.handleGetBannedList, map[string]any{paramFormat: testVintage}, []string{"Chaos Orb", "## Restricted Cards", testSolRing}},
+		{
+			s.handleSearchCombos, map[string]any{spellbookCardsArg: "Ivy Lane Denizen", paramFormat: testPauper},
+			[]string{"Pauper-legal combos"},
+		},
+		{
+			s.handleSearchArchidektDecks, map[string]any{paramCard: "Tolarian Terror", paramFormat: testPauper, argLimit: 3.0},
+			[]string{"**Format:** Pauper", "https://archidekt.com/decks/"},
+		},
+	} {
+		res, callErr := tc.handler(t.Context(), toolRequest(tc.args))
+		if callErr != nil {
+			t.Fatalf("%v: %v", tc.args, callErr)
+		}
+		assertContainsAll(t, resultText(t, res), tc.want...)
+	}
+}
+
 // TestValidateDeckPairE2E runs validate_deck on real pairs, so a change in how Scryfall words the
 // partner abilities shows up. Each pair costs three requests; keep the list short, because Scryfall
 // rate-limits longer bursts.
