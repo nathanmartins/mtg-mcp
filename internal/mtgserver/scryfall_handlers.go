@@ -739,6 +739,12 @@ func (s *Server) handleGetGameChangers(
 	return mcp.NewToolResultText(output.String()), nil
 }
 
+// isNoMatch reports whether err is Scryfall's answer to a search without matches, a 404.
+func isNoMatch(err error) bool {
+	scryfallErr, ok := errors.AsType[*scryfall.Error](err)
+	return ok && scryfallErr.Status == http.StatusNotFound
+}
+
 // searchAllCards returns every card matching query, following Scryfall's pagination. It fails
 // rather than return fewer cards than Scryfall reports. No match yields an empty list, although
 // Scryfall answers it with a 404.
@@ -750,8 +756,7 @@ func (s *Server) searchAllCards(ctx context.Context, query string) ([]scryfall.C
 			Page:  page,
 		})
 		if err != nil {
-			scryfallErr, ok := errors.AsType[*scryfall.Error](err)
-			if page == 1 && ok && scryfallErr.Status == http.StatusNotFound {
+			if page == 1 && isNoMatch(err) {
 				return nil, nil
 			}
 			return nil, fmt.Errorf("search page %d: %w", page, err)

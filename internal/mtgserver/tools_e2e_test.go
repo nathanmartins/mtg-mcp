@@ -100,6 +100,20 @@ func toolE2ECases() map[string]toolE2ECase {
 				"lowest bracket 4, two-card combo", "- Notacard Foo\n",
 			},
 		},
+		// Both cases load the real tag file; the second one also checks the otag search.
+		toolFindCardTags: {
+			map[string]any{paramName: testDoublingSeason},
+			[]string{"Tags of Doubling Season", "**" + testCounterDoubler + "** ("},
+		},
+		toolSuggestCardsByTag: {
+			map[string]any{
+				paramTag:       testCounterDoubler,
+				paramCommander: testAtraxa,
+				argDecklist:    "1 Doubling Season",
+				argLimit:       3.0,
+			},
+			[]string{"**Already in the deck (1):** Doubling Season\n", "3. **", "Color identity:** WUBG"},
+		},
 		"get_edhrec_set_cards": {map[string]any{paramSet: "blb", argLimit: 3.0}, []string{"EDHREC Set Overview"}},
 	}
 }
