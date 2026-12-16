@@ -38,6 +38,8 @@ scripts/
 docs/
 README.md
 CLAUDE.md
+AGENTS.md
+AI_USAGE.md
 codebase-graph.html
 .idea/
 .vscode/

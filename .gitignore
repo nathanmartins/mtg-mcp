@@ -42,3 +42,8 @@ build/
 coverage.html
 # nix build output
 result
+
+# Personal AI agent files (see AI_USAGE.md)
+CLAUDE.md
+.claude/
+.cursor/

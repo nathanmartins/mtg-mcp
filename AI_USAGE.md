@@ -17,7 +17,10 @@ Keep AI out of everything that lands in the repository or on GitHub:
 - No mention of the tool, model, or prompts in commit messages, PR titles, or PR descriptions.
 - No mention in code, comments, tests, or docs.
 - No tool-named branches (such as `claude/…` or `copilot/…`).
-- No agent config, prompt, or session files (such as `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.cursor/`).
+- No personal agent config, prompt, or session files (such as `CLAUDE.md`, `.claude/`, `.cursor/`).
+
+The repository keeps one tool-neutral [AGENTS.md](AGENTS.md) with guidance for coding agents.
+The maintainers own it; change it only in a PR about agent guidance.
 
 Most AI tools add attribution by default; turn it off in your tool's settings.
 If it slips into a commit, rewrite your branch before opening the PR.
