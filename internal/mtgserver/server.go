@@ -158,7 +158,9 @@ func (s *Server) registerTools(mcpServer *server.MCPServer) {
 
 	// Tool 6: Get Banned List
 	bannedListTool := mcp.NewTool("get_banned_list",
-		mcp.WithDescription("Get the current list of cards banned in Commander format"),
+		mcp.WithDescription("Get the current list of cards banned in Commander or another format, "+
+			"and the restricted cards where the format has them (e.g. Vintage)"),
+		formatOption(formats.OnScryfall, ""),
 	)
 	mcpServer.AddTool(bannedListTool, s.handleGetBannedList)
 

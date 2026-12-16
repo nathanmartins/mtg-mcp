@@ -20,7 +20,7 @@ A different value is rejected with the list of accepted ones.
 
 | Tool | Accepted formats |
 | ---- | ---------------- |
-| `check_commander_legality` | All known formats (Scryfall) |
+| `check_commander_legality`, `get_banned_list` | All known formats (Scryfall) |
 
 Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `commander`, `paupercommander`, `duel`,
 `predh`, `oathbreaker`, `tlr` (Tiny Leaders), `brawl`, `standardbrawl`, `historic`, `timeless`, `alchemy`, `gladiator`,
@@ -57,10 +57,13 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
     - Supports both regular and foil versions
     - Optional set-specific pricing
 
-6. **get_banned_list** – Get the current Commander banned list
+6. **get_banned_list** – Get the current banned list of Commander or any other format
+    - Optional `format` (default `commander`; see [Formats](#formats))
     - Real-time data from Scryfall
-    - 85+ banned cards (updated automatically)
-    - Complete list with card names
+    - Complete list with card names, however long
+    - Restricted cards listed separately: one copy per deck in Vintage, Old School and Timeless,
+      not allowed as the commander in Duel Commander and Tiny Leaders
+    - Shows Scryfall's data unfiltered, so some lists include stickers, conspiracies and similar cards
 
 7. **validate_deck** – Validate a Commander deck
     - 100-card deck size check

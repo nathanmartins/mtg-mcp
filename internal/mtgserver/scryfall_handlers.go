@@ -653,28 +653,43 @@ func (s *Server) handleGetPrice(
 
 func (s *Server) handleGetBannedList(
 	ctx context.Context,
-	_ mcp.CallToolRequest,
+	request mcp.CallToolRequest,
 ) (*mcp.CallToolResult, error) {
-	searchQuery := "banned:commander"
-	result, err := s.scryfallClient.SearchCards(ctx, searchQuery, scryfall.SearchCardsOptions{
-		Order: cardSortOrderName,
-	})
+	format, err := formatArg(request.GetArguments(), formats.OnScryfall)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+
+	banned, err := s.searchAllCards(ctx, "banned:"+format.Name)
 	if err != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("Failed to fetch banned list: %v", err)), nil
 	}
 
 	var output strings.Builder
-	output.WriteString("# Commander Format Banned List\n\n")
-	_, _ = fmt.Fprintf(&output, "Total banned cards: %d\n\n", result.TotalCards)
+	_, _ = fmt.Fprintf(&output, "# %s Format Banned List\n\n", format.Label)
+	_, _ = fmt.Fprintf(&output, "Total banned cards: %d\n\n", len(banned))
+	writeNumberedNames(&output, banned)
 
-	for i, card := range result.Cards {
-		_, _ = fmt.Fprintf(&output, "%d. %s\n", i+1, card.Name)
+	if format.HasRestricted {
+		restricted, restrictedErr := s.searchAllCards(ctx, "restricted:"+format.Name)
+		if restrictedErr != nil {
+			return mcp.NewToolResultError(fmt.Sprintf("Failed to fetch restricted list: %v", restrictedErr)), nil
+		}
+		_, _ = fmt.Fprintf(&output, "\n## Restricted Cards\n\nTotal restricted cards: %d (%s)\n\n",
+			len(restricted), restrictionMeaning(format))
+		writeNumberedNames(&output, restricted)
 	}
 
 	output.WriteString("\n*Source: Scryfall (powered by Wizards of the Coast official data)*\n")
 	output.WriteString("*Last updated: This query fetches real-time data*\n")
 
 	return mcp.NewToolResultText(output.String()), nil
+}
+
+func writeNumberedNames(output *strings.Builder, cards []scryfall.Card) {
+	for i, card := range cards {
+		_, _ = fmt.Fprintf(output, "%d. %s\n", i+1, card.Name)
+	}
 }
 
 // gameChangerLine renders a card's Game Changer flag for get_card_details. Scryfall omits the
@@ -717,10 +732,7 @@ func (s *Server) handleGetGameChangers(
 		_, _ = fmt.Fprintf(&output, "Playable within color identity: %s\n", strings.ToUpper(colors))
 	}
 	_, _ = fmt.Fprintf(&output, "Total Game Changers: %d\n\n", len(cards))
-
-	for i, card := range cards {
-		_, _ = fmt.Fprintf(&output, "%d. %s\n", i+1, card.Name)
-	}
+	writeNumberedNames(&output, cards)
 
 	output.WriteString("\n*Source: Scryfall, fetched live*\n")
 

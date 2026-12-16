@@ -24,6 +24,7 @@ const (
 	testDecklistSolRing     = "1 Sol Ring"
 	testDelver              = "Delver of Secrets"
 	testDoublingSeason      = "Doubling Season"
+	testDuel                = "duel"
 	testGibberish           = "zzz"
 	testInsectileAberration = "Insectile Aberration"
 	testIsland              = "Island"
