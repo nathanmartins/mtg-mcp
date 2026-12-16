@@ -102,6 +102,7 @@
   </div>
 </div>
 <p id="note" role="status">Loading cards…</p>
+<script id="symbols" type="application/json">{}</script>
 <script>
 (() => {
   "use strict";
@@ -124,9 +125,9 @@
   let hoverTimer = 0, loadTimer = 0, copyTimer = 0;
   let loading = Promise.resolve();
   const replies = new Map();
+  const symbols = JSON.parse(byId("symbols").textContent);
   let current = null;
   let arrange = () => {};
-  let symbolsUrl = "";
 
   const send = (message) => parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
   const request = (method, params) => send({ id: nextId++, method, params });
@@ -282,15 +283,15 @@
 
   // symbol shows one mana symbol such as W, 3, X, W/U, 2/W or G/P.
   function symbol(name) {
-    if (!symbolsUrl) return pip(name);
+    const svg = symbols[name.replaceAll("/", "")];
+    if (!svg) return pip(name);
     const img = document.createElement("img");
     img.alt = "";
-    img.addEventListener("error", () => img.replaceWith(pip(name)));
-    img.src = `${symbolsUrl}${encodeURIComponent(name.replaceAll("/", ""))}.svg`;
+    img.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
     return img;
   }
 
-  // pip draws a plain replacement for a symbol that cannot be loaded.
+  // pip draws a plain replacement for a symbol that is not built in.
   function pip(name) {
     const parts = name.split("/");
     const colors = parts.filter((part) => part in inks).map((part) => inks[part]);
@@ -365,7 +366,6 @@
       note.textContent = result.content?.find((part) => part.type === "text")?.text ?? "No cards to show.";
       return;
     }
-    symbolsUrl = data.symbols_url ?? "";
     const rows = data.cards.map(row);
     grouping.hidden = rows.length < 2;
     grouped.checked = Boolean(data.grouped);

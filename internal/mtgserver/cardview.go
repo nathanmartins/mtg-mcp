@@ -3,7 +3,9 @@ package mtgserver
 import (
 	"cmp"
 	"context"
-	_ "embed"
+	"embed"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"slices"
 	"strings"
@@ -22,8 +24,8 @@ const (
 
 	// cardViewURI is the MCP Apps view linked from show_cards.
 	cardViewURI = "ui://mtg-cards"
-	// scryfallSymbolOrigin serves the mana symbols, named after their notation without slashes.
-	scryfallSymbolOrigin = "https://svgs.scryfall.io"
+	// symbolsPlaceholder is where the view takes the mana symbols from.
+	symbolsPlaceholder = `<script id="symbols" type="application/json">{}</script>`
 	// maxCardViewCards is enough for a Commander deck.
 	maxCardViewCards = 100
 	// groupCommander is the title of the group above the type groups.
@@ -38,17 +40,21 @@ const (
 //go:embed cardview.html
 var cardViewHTML string
 
+// manaSymbols holds the symbols of mana costs as Scryfall draws them, named after their notation
+// without slashes.
+//
+//go:embed symbols/*.svg
+var manaSymbols embed.FS
+
 // cardViewData is the structured result of show_cards. Some clients pass it to the model as text,
 // so it holds image addresses instead of image data, and only what the view needs at once.
 type cardViewData struct {
 	Cards []cardViewCard `json:"cards"`
 	// Groups lists the groups of the cards in display order. The view can group the cards at any
 	// time; Grouped says whether it starts that way.
-	Groups  []string `json:"groups"`
-	Grouped bool     `json:"grouped"`
-	// SymbolsURL is the address the names of mana symbols are appended to.
-	SymbolsURL string   `json:"symbols_url"`
-	NotFound   []string `json:"not_found,omitempty"`
+	Groups   []string `json:"groups"`
+	Grouped  bool     `json:"grouped"`
+	NotFound []string `json:"not_found,omitempty"`
 }
 
 // cardViewCard is one card. The view uses its oracle ID to load the other printings.
@@ -174,9 +180,8 @@ func frontNames(names []string) []string {
 // commanders names are commanders; the decklist may repeat them without adding a copy.
 func newCardViewData(names []string, commanders int, found map[string]scryfall.Card) cardViewData {
 	data := cardViewData{
-		Cards:      make([]cardViewCard, 0, len(found)),
-		Groups:     []string{},
-		SymbolsURL: scryfallSymbolOrigin + "/card-symbols/",
+		Cards:  make([]cardViewCard, 0, len(found)),
+		Groups: []string{},
 	}
 	listed := make(map[string]int, len(found))
 	for i, name := range names {
@@ -316,21 +321,47 @@ func writeCardLinks(out *strings.Builder, cards []cardViewCard) {
 	}
 }
 
+// cardViewDocument returns the view with the mana symbols built in.
+func cardViewDocument() (string, error) {
+	files, err := manaSymbols.ReadDir("symbols")
+	if err != nil {
+		return "", fmt.Errorf("list mana symbols: %w", err)
+	}
+	symbols := make(map[string]string, len(files))
+	for _, file := range files {
+		svg, readErr := manaSymbols.ReadFile("symbols/" + file.Name())
+		if readErr != nil {
+			return "", fmt.Errorf("read mana symbol: %w", readErr)
+		}
+		symbols[strings.TrimSuffix(file.Name(), ".svg")] = string(svg)
+	}
+	data, err := json.Marshal(symbols, jsontext.EscapeForHTML(true), json.Deterministic(true))
+	if err != nil {
+		return "", fmt.Errorf("encode mana symbols: %w", err)
+	}
+	return strings.Replace(cardViewHTML, symbolsPlaceholder,
+		strings.Replace(symbolsPlaceholder, "{}", string(data), 1), 1), nil
+}
+
 // handleCardViewResource serves the view. Its metadata lets the host load pictures from
-// Scryfall's hosts for cards and symbols and nothing from anywhere else, and write a card name to the clipboard.
+// Scryfall's image host and nothing from anywhere else, and write a card name to the clipboard.
 func handleCardViewResource(
 	_ context.Context,
 	request mcp.ReadResourceRequest,
 ) ([]mcp.ResourceContents, error) {
+	document, err := cardViewDocument()
+	if err != nil {
+		return nil, err
+	}
 	return []mcp.ResourceContents{
 		&mcp.TextResourceContents{
 			URI:      request.Params.URI,
 			MIMEType: mimeMCPAppHTML,
-			Text:     cardViewHTML,
+			Text:     document,
 			Meta: map[string]any{
 				metaKeyUI: map[string]any{
 					"csp": map[string]any{
-						"resourceDomains": []string{scryfallImageOrigin, scryfallSymbolOrigin},
+						"resourceDomains": []string{scryfallImageOrigin},
 					},
 					"permissions":   map[string]any{"clipboardWrite": map[string]any{}},
 					"prefersBorder": false,

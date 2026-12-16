@@ -302,7 +302,7 @@ Bare deck IDs are not accepted, because they do not say which site is meant.
 
 5. **ui://mtg-cards** - Card list view for MCP Apps hosts
    - Linked from the `show_cards` tool
-   - Contains no external scripts and loads only images, from `cards.scryfall.io` and `svgs.scryfall.io`
+   - Contains no external scripts and loads only images, from `cards.scryfall.io`; the mana symbols are built in
    - Loads the printings of a card with `get_card_printings`, if the host lets views call tools
 
 ### Prompts (Guided Workflows)
@@ -872,7 +872,8 @@ See the [AI Usage Policy](AI_USAGE.md).
 This project is provided as-is for personal use.
 
 **Note:** This project uses data from Scryfall, which is provided under Wizards of the Coast's Fan Content Policy.
-Card data and imagery are property of Wizards of the Coast.
+Card data, imagery and the mana symbols in `internal/mtgserver/symbols` are property of Wizards of the Coast.
+The MIT License does not cover them.
 
 ## Acknowledgments
 

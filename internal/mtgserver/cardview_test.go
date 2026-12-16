@@ -228,9 +228,33 @@ func TestCardViewWire(t *testing.T) {
 		`"_meta":{"ui":{"resourceUri":"ui://mtg-cards"}}`,
 		`"_meta":{"ui":{"visibility":["app"]}}`)
 	assertContainsAll(t, call(`{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{"uri":"ui://mtg-cards"}}`),
-		`"resourceDomains":["https://cards.scryfall.io","https://svgs.scryfall.io"]`,
+		`"resourceDomains":["https://cards.scryfall.io"]`,
 		`"permissions":{"clipboardWrite":{}}`,
 		`"mimeType":"text/html;profile=mcp-app"`)
+}
+
+// TestCardViewDocumentHoldsSymbols checks that the mana symbols reach the view intact.
+func TestCardViewDocumentHoldsSymbols(t *testing.T) {
+	t.Parallel()
+	document, err := cardViewDocument()
+	if err != nil {
+		t.Fatalf("cardViewDocument() error = %v", err)
+	}
+	start, _, _ := strings.Cut(symbolsPlaceholder, "{}")
+	_, rest, ok := strings.Cut(document, start)
+	if !ok {
+		t.Fatal("the view has no place for the symbols")
+	}
+	data, _, _ := strings.Cut(rest, "</script>")
+	var symbols map[string]string
+	if err = json.Unmarshal([]byte(data), &symbols); err != nil {
+		t.Fatalf("symbols are not valid JSON: %v", err)
+	}
+	for _, name := range []string{"W", "U", "B", "R", "G", "C", "S", "X", "0", "16", "GW", "2W", "CW", "UP", "GUP"} {
+		if !strings.HasPrefix(symbols[name], "<svg") {
+			t.Errorf("symbol %s = %.20q, want an SVG", name, symbols[name])
+		}
+	}
 }
 
 // TestCardViewHTMLIsSelfContained guards the rules the view has to keep: no addresses that load
