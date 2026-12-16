@@ -518,6 +518,22 @@ func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
 		)...,
 	)
 	mcpServer.AddTool(findDeckCombosTool, s.handleFindDeckCombos)
+
+	estimateBracketTool := mcp.NewTool(
+		"estimate_bracket",
+		append(
+			spellbookDeckOptions(),
+			mcp.WithDescription(
+				"Estimate a deck's Commander bracket with Commander Spellbook and explain it: Game Changers, mass "+
+					"land denial, extra turns, banned cards and the combos that matter. This is an estimate, not a ruling.",
+			),
+			mcp.WithNumber("limit",
+				mcp.Description(fmt.Sprintf("Maximum combos to show (default: %d, max: %d)",
+					spellbook.DefaultDeckLimit, spellbook.MaxDeckLimit)),
+			),
+		)...,
+	)
+	mcpServer.AddTool(estimateBracketTool, s.handleEstimateBracket)
 }
 
 // spellbookDeckOptions are the arguments of the tools that take a whole deck.

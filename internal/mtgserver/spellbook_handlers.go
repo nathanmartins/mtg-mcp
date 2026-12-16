@@ -204,3 +204,21 @@ func (s *Server) handleFindDeckCombos(
 	}
 	return mcp.NewToolResultText(spellbook.FormatDeckCombos(combos, resolved.deck, resolved.unknown, limit)), nil
 }
+
+func (s *Server) handleEstimateBracket(
+	ctx context.Context,
+	request mcp.CallToolRequest,
+) (*mcp.CallToolResult, error) {
+	limit, err := cappedIntArg(request.GetArguments(), "limit", spellbook.DefaultDeckLimit, 1, spellbook.MaxDeckLimit)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	resolved, err := s.resolveSpellbookDeck(ctx, request)
+	if err != nil {
+		logging.Get().Error().Err(err).Str("tool", "estimate_bracket").Msg("Estimating the bracket failed")
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	return mcp.NewToolResultText(
+		spellbook.FormatEstimate(resolved.estimate, resolved.deck, resolved.unknown, limit),
+	), nil
+}

@@ -180,3 +180,30 @@ func TestHandleFindDeckCombosRejectsBadArguments(t *testing.T) {
 		})
 	}
 }
+
+func TestHandleEstimateBracket(t *testing.T) {
+	t.Parallel()
+	s := (&deckCheckFixture{}).server(t)
+	s.spellbook = spellbookServer(t, testAtraxa, testSolRing)
+	res, err := s.handleEstimateBracket(t.Context(), toolRequest(map[string]any{
+		paramCommander: testAtraxa, argDecklist: "1 Sol Ring\n1 " + testUnknownCard,
+	}))
+	if err != nil || res.IsError {
+		t.Fatalf("unexpected failure: %v %s", err, resultText(t, res))
+	}
+	text := resultText(t, res)
+	for _, want := range []string{"**Estimate:** Powerful (bracket 3+)", "**Cards rated:** 2", "- " + testUnknownCard} {
+		if !strings.Contains(text, want) {
+			t.Errorf("output missing %q:\n%s", want, text)
+		}
+	}
+
+	for name, args := range map[string]map[string]any{
+		"bad limit":         {paramCommander: testAtraxa, argDecklist: testDecklistSolRing, argLimit: -1.0},
+		"unknown commander": {paramCommander: testUnknownCard, argDecklist: testDecklistSolRing},
+	} {
+		if res, err = s.handleEstimateBracket(t.Context(), toolRequest(args)); err != nil || !res.IsError {
+			t.Errorf("%s: want an error result, got %v", name, err)
+		}
+	}
+}

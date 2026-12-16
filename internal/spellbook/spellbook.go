@@ -1,5 +1,6 @@
 // Package spellbook is a client for Commander Spellbook's public combo database: searching
-// combos by card and finding the combos of a deck, plus the Markdown rendering of the results.
+// combos by card, finding the combos of a deck and estimating its bracket, plus the Markdown
+// rendering of the results.
 package spellbook
 
 import (

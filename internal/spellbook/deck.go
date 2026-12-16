@@ -83,44 +83,6 @@ func foldName(name string) string {
 	).Replace(strings.ToLower(strings.TrimSpace(name)))
 }
 
-// Estimate is the API's classification of a deck. Cards lists every card of the deck the API
-// recognized, commanders included.
-type Estimate struct {
-	Cards []ClassifiedCard `json:"cards"`
-}
-
-// ClassifiedCard is a deck card the API recognized, under its full name.
-type ClassifiedCard struct {
-	Card     NamedRef `json:"card"`
-	Quantity int      `json:"quantity"`
-}
-
-// EstimateBracket classifies a deck. The API silently drops names it does not know, so check
-// Unrecognized before relying on the result.
-func (c *Client) EstimateBracket(ctx context.Context, deck Deck) (*Estimate, error) {
-	var estimate Estimate
-	err := httpx.PostJSON(ctx, httpx.APIClient(), c.BaseURL+"/estimate-bracket", sourceName, deck, &estimate)
-	if err != nil {
-		return nil, err
-	}
-	return &estimate, nil
-}
-
-// Unrecognized returns the names in deck that the API dropped from the estimate.
-func (e *Estimate) Unrecognized(deck Deck) []string {
-	known := make(map[string]bool, len(e.Cards))
-	for _, card := range e.Cards {
-		known[foldName(card.Card.Name)] = true
-	}
-	var unknown []string
-	for _, card := range slices.Concat(deck.Commanders, deck.Main) {
-		if !known[foldName(card.Card)] {
-			unknown = append(unknown, card.Card)
-		}
-	}
-	return unknown
-}
-
 // DeckCombo is a combo and, unless the deck contains it fully, what the deck lacks for it.
 type DeckCombo struct {
 	Variant

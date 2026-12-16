@@ -163,7 +163,7 @@ information, rulings, pricing, deck validation tools, and multi-platform deck im
     - The set's cards with the share of eligible decks playing them
     - Takes the short lowercase set code (`blb`, `c21`); full set names are not accepted
 
-#### Commander Spellbook Combos (2 tools)
+#### Commander Spellbook Combos (3 tools)
 
 Unlike `get_edhrec_combos`, which lists the popular combos of a color combination, these tools start from cards.
 
@@ -182,6 +182,13 @@ Unlike `get_edhrec_combos`, which lists the popular combos of a color combinatio
     - Optional `limit` per group (default 10, max 50); the rest is counted
     - Lists the names Commander Spellbook does not recognize. Double-faced cards may be given by one face;
       Scryfall supplies the full name
+
+3. **estimate_bracket** – Estimate a deck's Commander bracket
+    - Takes the same `commander`, `partner` and `decklist` arguments as `find_deck_combos`
+    - Bracket tag with the official brackets it stands for (e.g. `Ruthless (bracket 4+)`)
+    - Reasons: Game Changers, mass land denial, extra turns, banned cards, and the combos that raise the bracket
+    - Optional `limit` for the combos shown (default 10, max 50); the rest is counted
+    - An automatic estimate from cards and combos, not an official rating; it cannot tell bracket 4 from 5
 
 ### Resources (Data Sources)
 
@@ -400,6 +407,7 @@ Once connected to Claude Desktop, you can ask questions like:
 
 - "Which combos use Thassa's Oracle in Dimir?"
 - "Which combos are in my deck, and which am I one card short of?"
+- "Which Commander bracket is my deck, and why?"
 
 ## Architecture
 
@@ -721,7 +729,7 @@ Potential improvements:
 - [ ] Price history tracking
 - [ ] Deck building suggestions based on EDHREC data
 - [x] EDH bracket filtering and display for Archidekt decks
-- [ ] Commander power level estimation (compute a bracket from a decklist)
+- [x] Commander power level estimation (compute a bracket from a decklist)
 
 ## Contributing
 

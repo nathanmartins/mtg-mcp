@@ -85,13 +85,17 @@ func (v *Variant) results() string {
 	return strings.Join(names, ", ")
 }
 
+func (v *Variant) link() string {
+	return comboPageURL + v.ID + "/"
+}
+
 // facts renders the combo's metadata and link on one line.
 func (v *Variant) facts() string {
 	facts := []string{"Color identity: " + v.Identity}
 	if v.Popularity > 0 {
 		facts = append(facts, fmt.Sprintf("In %d EDHREC decks", v.Popularity))
 	}
-	facts = append(facts, "Bracket tag: "+v.BracketTag.Label(), comboPageURL+v.ID+"/")
+	facts = append(facts, "Bracket tag: "+v.BracketTag.Label(), v.link())
 	return strings.Join(facts, " · ")
 }
 

@@ -84,6 +84,17 @@ func toolE2ECases() map[string]toolE2ECase {
 				"recognize these names:**\n- Notacard Foo\n\n",
 			},
 		},
+		"estimate_bracket": {
+			map[string]any{
+				paramCommander:      "Thrasios, Triton Hero",
+				spellbookPartnerArg: "Tymna the Weaver",
+				argDecklist:         "1 Thassa's Oracle\n1 Demonic Consultation\n1 Armageddon\n1 Time Warp\n5 Island\n1 Notacard Foo",
+			},
+			[]string{
+				"**Estimate:** Ruthless (bracket 4+)", "**Cards rated:** 11", "Armageddon", "Time Warp",
+				"**Demonic Consultation + Thassa's Oracle** → Ruthless", "- Notacard Foo\n",
+			},
+		},
 		"get_edhrec_set_cards": {map[string]any{paramSet: "blb", argLimit: 3.0}, []string{"EDHREC Set Overview"}},
 	}
 }

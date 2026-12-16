@@ -90,3 +90,36 @@ func TestSpellbookDeckCombosE2E(t *testing.T) {
 		}
 	}
 }
+
+// TestSpellbookEstimateE2E checks that pushesTo, which repeats the backend's combo rules, still
+// agrees with the live estimate: with no card that raises the bracket, the strongest combo
+// alone must decide the tag.
+func TestSpellbookEstimateE2E(t *testing.T) {
+	for name, main := range map[string][]string{
+		"fast combo": {"Exquisite Blood", "Sanguine Bond", "Dramatic Reversal", "Isochron Scepter"},
+		"no combo":   {"Grizzly Bears", testIsland},
+	} {
+		t.Run(name, func(t *testing.T) {
+			estimate, err := NewClient().EstimateBracket(t.Context(), mustDeck(t, []string{testCommander}, main))
+			if err != nil {
+				t.Fatalf("EstimateBracket() failed: %v", err)
+			}
+			for _, card := range estimate.Cards {
+				if card.Banned || card.GameChanger || card.MassLandDenial || card.ExtraTurn {
+					t.Skipf("%s now raises the bracket by itself", card.Card.Name)
+				}
+			}
+			strongest := TagExhibition
+			for _, tag := range []BracketTag{TagCore, TagOddball, TagPowerful, TagSpicy, TagRuthless} {
+				for i := range estimate.Combos {
+					if estimate.Combos[i].pushesTo() == tag {
+						strongest = tag
+					}
+				}
+			}
+			if strongest != estimate.BracketTag {
+				t.Errorf("combos explain tag %s, the API says %s", strongest, estimate.BracketTag)
+			}
+		})
+	}
+}
