@@ -40,6 +40,22 @@ func bracketQuestion() string {
 		"call `show_cards` with the candidates before you ask.", strings.Join(options, "; "))
 }
 
+// bracketNote adds the current brackets to a tool result. Not every client passes the instructions on,
+// and a model may then ask for a bracket from memory, by names and limits that no longer apply.
+func bracketNote() string {
+	var out strings.Builder
+	out.WriteString("\n## If You Are Building a Deck\n\n" +
+		"The official brackets changed on December 14, 2026; older names and limits no longer apply:\n\n")
+	for number := minBracket; number <= maxBracket; number++ {
+		out.WriteString("- " + bracketGuidance()[number] + "\n")
+	}
+	out.WriteString(
+		"\nIf the user has not named a bracket, ask before you choose cards. If they chose one by an older " +
+			"description, tell them what it means now.\n",
+	)
+	return out.String()
+}
+
 // bracketSummary shortens the guidance to its first phrase: "Bracket 1 (Exhibition): theme before power".
 func bracketSummary(number int) string {
 	guidance := bracketGuidance()[number]

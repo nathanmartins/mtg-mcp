@@ -126,6 +126,9 @@ func (s *Server) handleGetEDHRECRecommendations(
 		Msg("Successfully fetched EDHREC recommendations")
 
 	output := edhrec.FormatCommanderRecs(page, filter, limit)
+	if filter == (edhrec.RecFilter{}) { // the first call for a commander; the next ones need no repetition
+		output += bracketNote()
+	}
 	return mcp.NewToolResultText(output), nil
 }
 

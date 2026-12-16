@@ -196,6 +196,7 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
     - Optional `partner` for a second commander; the two names work in either order
     - Optional `theme` (an EDHREC theme slug such as `infect`; the unfiltered response lists them)
     - Optional `price_tier` (`budget` or `expensive`)
+    - Without `theme` and `price_tier`, it adds the five official brackets and their limits for building a deck
 
 2. **get_edhrec_combos** – Get popular combos for color combinations
     - Commander combos by color only; to search by card, result or another format, use `search_combos`
@@ -346,7 +347,10 @@ The server's instructions, tool descriptions and results tell the client to:
 - ask for the target bracket if none was named, with a short explanation of the five official ones
 - show the finished deck once with `show_cards`, after it passed `validate_deck`
 
-Whether and how the question is asked is up to the client and its model.
+This is guidance, not a guarantee.
+Some clients do not pass the instructions on, and a model may ask from memory before it calls a tool.
+For that case, `get_edhrec_recommendations` also returns the current brackets when called without a filter.
+The prompt is the more reliable way, because its steps are part of the request itself.
 
 ## Installation
 
