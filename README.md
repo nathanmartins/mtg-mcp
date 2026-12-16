@@ -451,6 +451,7 @@ Once connected to Claude Desktop, you can ask questions like:
     - Complete MTG card database
     - Includes rulings, legalities, and pricing
     - Rate-limited to 10 requests/second (built into a client)
+    - Cards looked up by name are kept in memory for up to 24 hours; changes to prices or legalities show up after that
 
 2. **Commander Rules:** Official format rules embedded in server
     - Source: <https://mtgcommander.net>
@@ -508,6 +509,7 @@ mtg-mcp/
 │   │   ├── toolargs.go      # Typed accessors for MCP tool arguments
 │   │   ├── resources.go     # Resource handlers (Commander rules, banned list)
 │   │   ├── prompts.go       # Prompts (guided deck building)
+│   │   ├── card_cache.go         # In-memory cache for cards looked up by name
 │   │   ├── scryfall_handlers.go  # Scryfall tools (search, details, price, image, …)
 │   │   ├── moxfield_handlers.go  # Moxfield tools
 │   │   ├── archidekt_handlers.go # Archidekt tools
@@ -750,7 +752,7 @@ Potential improvements:
 - [x] Comprehensive unit tests with CI/CD
 - [x] Archidekt deck fetching and user deck lists
 - [ ] Direct LigaMagic integration for accurate BRL pricing
-- [ ] Caching layer for frequently accessed cards
+- [x] Caching layer for frequently accessed cards
 - [ ] Bulk deck validation with full color identity checking
 - [ ] Card image retrieval
 - [ ] Price history tracking
