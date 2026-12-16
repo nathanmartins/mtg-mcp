@@ -192,7 +192,7 @@ func TestHandleEstimateBracket(t *testing.T) {
 		t.Fatalf("unexpected failure: %v %s", err, resultText(t, res))
 	}
 	text := resultText(t, res)
-	for _, want := range []string{"**Estimate:** Powerful (bracket 3+)", "**Cards rated:** 2", "- " + testUnknownCard} {
+	for _, want := range []string{"checked here:** 1 (Exhibition)", "own tag:** Powerful", "**Cards rated:** 2", "- " + testUnknownCard} {
 		if !strings.Contains(text, want) {
 			t.Errorf("output missing %q:\n%s", want, text)
 		}

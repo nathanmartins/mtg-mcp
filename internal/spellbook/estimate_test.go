@@ -70,14 +70,15 @@ func TestFormatEstimate(t *testing.T) {
 	text := FormatEstimate(estimate, deck, []string{testUnknown}, 1)
 	for _, want := range []string{
 		"# Bracket estimate for the Thrasios, Triton Hero + Tymna the Weaver deck",
-		"**Estimate:** Banned (not legal in any bracket)", "**Cards rated:** 10", "- " + testUnknown,
-		"Banned or not legal in Commander (1; no bracket allows them):** Mana Crypt",
-		"Game Changers (2; 1 to 3 mean bracket 3+, more mean 4+):** Demonic Consultation; Thassa's Oracle",
-		"Mass land denial (1; any means bracket 4+):** Armageddon",
-		"Extra turns (1; one means bracket 2+, more mean 4+):** Time Warp",
-		"raise the bracket (2 of 3 in the deck)",
-		"1. **Demonic Consultation + Thassa's Oracle** → Ruthless (bracket 4+)",
-		"Why: fast, two cards, ends the game", "combo/win/", "1 more not shown", "not an official rating",
+		"**Official brackets:** none", "own tag:** Banned", "**Cards rated:** 10", "- " + testUnknown,
+		"Banned or not legal in Commander (1):** Mana Crypt",
+		"Game Changers (2):** Demonic Consultation; Thassa's Oracle\n  - lowest bracket 3;",
+		"Mass land denial (1):** Armageddon\n  - only bracket 5",
+		"Extra turns (1):** Time Warp\n  - lowest bracket 1;",
+		"matter (2 of 3 in the deck)", "1. **Demonic Consultation + Thassa's Oracle**",
+		"Official: lowest bracket 4, two-card combo",
+		"Spellbook: Ruthless (fast, two cards besides any commander, ends the game)",
+		"combo/win/", "1 more not shown", "not an official rating",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("output missing %q:\n%s", want, text)
@@ -100,7 +101,81 @@ func TestFormatEstimateWithoutReasons(t *testing.T) {
 	t.Parallel()
 	deck := mustDeck(t, []string{testCommander}, []string{testIsland})
 	text := FormatEstimate(&Estimate{BracketTag: TagExhibition}, deck, nil, 5)
-	if strings.Count(text, "None.") != 2 || strings.Contains(text, "Ignored") {
+	if !strings.Contains(text, "1 (Exhibition)") || !strings.Contains(text, "None of the cards") ||
+		!strings.Contains(text, "None.\n") || strings.Contains(text, "Ignored") {
 		t.Errorf("want no cards, no combos and no warning:\n%s", text)
+	}
+}
+
+func TestOfficialLimits(t *testing.T) {
+	t.Parallel()
+	for count, want := range map[int]int{0: 1, 1: 3, 3: 3, 4: 4, 6: 4, 7: 5} {
+		if got := gameChangerBracket(count); got != want {
+			t.Errorf("gameChangerBracket(%d) = %d, want %d", count, got, want)
+		}
+	}
+	for count, want := range map[int]int{0: 1, 1: 1, 2: 4} {
+		if got := extraTurnBracket(count); got != want {
+			t.Errorf("extraTurnBracket(%d) = %d, want %d", count, got, want)
+		}
+	}
+	for count, want := range map[int]int{0: 1, 1: 5} {
+		if got := massLandDenialBracket(count); got != want {
+			t.Errorf("massLandDenialBracket(%d) = %d, want %d", count, got, want)
+		}
+	}
+}
+
+func TestOfficialComboBracket(t *testing.T) {
+	t.Parallel()
+	pair := deckCombo("pair", "U", 1, testOracle, testConsultation)
+	withSlot := deckCombo("slot", "U", 1, testOracle, testConsultation)
+	withSlot.Requires = []TemplateUse{{Template: NamedRef{Name: "Mana sink"}, Quantity: 1}}
+	for name, tt := range map[string]struct {
+		combo ClassifiedCombo
+		want  int
+	}{
+		"two cards":             {ClassifiedCombo{Combo: pair, BorderlineRelevant: true}, 4},
+		"two cards, no payoff":  {ClassifiedCombo{Combo: pair}, 1},
+		"commander plus two":    {ClassifiedCombo{Combo: withSlot, BorderlineRelevant: true, DefinitelyTwoCard: true}, 1},
+		"several extra turns":   {ClassifiedCombo{Combo: withSlot, ExtraTurn: true}, 4},
+		"land denial outweighs": {ClassifiedCombo{Combo: pair, BorderlineRelevant: true, MassLandDenial: true}, 5},
+	} {
+		if got, _ := tt.combo.officialBracket(); got != tt.want {
+			t.Errorf("%s: officialBracket() = %d, want %d", name, got, tt.want)
+		}
+	}
+}
+
+func TestFormatEstimateOfficialBracket(t *testing.T) {
+	t.Parallel()
+	const fastManaWarning = "**Not checked:** permanent fast mana"
+	deck := mustDeck(t, []string{testCommander}, []string{testIsland})
+	for name, tt := range map[string]struct {
+		cards       []ClassifiedCard
+		want        string
+		wantWarning bool
+	}{
+		"mass land denial alone": {
+			[]ClassifiedCard{{Quantity: 1, MassLandDenial: true}}, "checked here:** 5 (Unlimited)", false,
+		},
+		"three Game Changers": {
+			[]ClassifiedCard{{Quantity: 3, GameChanger: true}}, "checked here:** 3 (Clash)", true,
+		},
+		"extra turns already demand 4": {
+			[]ClassifiedCard{{Quantity: 1, GameChanger: true}, {Quantity: 2, ExtraTurn: true}},
+			"checked here:** 4 (High-Power)", false,
+		},
+		"four Game Changers": {
+			[]ClassifiedCard{{Quantity: 4, GameChanger: true}}, "checked here:** 4 (High-Power)", true,
+		},
+		"seven Game Changers": {
+			[]ClassifiedCard{{Quantity: 7, GameChanger: true}}, "checked here:** 5 (Unlimited)", false,
+		},
+	} {
+		text := FormatEstimate(&Estimate{BracketTag: TagRuthless, Cards: tt.cards}, deck, nil, 5)
+		if !strings.Contains(text, tt.want) || strings.Contains(text, fastManaWarning) != tt.wantWarning {
+			t.Errorf("%s: want %q and fast mana warning %v:\n%s", name, tt.want, tt.wantWarning, text)
+		}
 	}
 }

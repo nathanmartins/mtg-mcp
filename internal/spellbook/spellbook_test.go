@@ -151,7 +151,7 @@ func TestDecodeVariant(t *testing.T) {
 	text := FormatSearchResult(result, params)
 	for _, want := range []string{
 		"Basalt Monolith + [2x Mana sink]", "Basalt Monolith (battlefield, untapped)",
-		"2x Mana sink (any card of this kind)", "Infinite mana", "Oddball (bracket 2 or 3+)",
+		"2x Mana sink (any card of this kind)", "Infinite mana", "Spellbook tag: Oddball",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("output missing %q:\n%s", want, text)
@@ -172,7 +172,7 @@ func TestFormatSearchResult(t *testing.T) {
 		"Showing 1 of 24", "Demonic Consultation + Thassa's Oracle", "**Result:** Win the game",
 		"Demonic Consultation (hand)", "Thassa's Oracle (hand or command zone)", "Mana: {U}{U}{B}",
 		"- It is your turn.", "1. Cast Demonic Consultation.\n2. Cast Thassa's Oracle.",
-		"Color identity: UB", "In 155393 EDHREC decks", "Ruthless (bracket 4+)",
+		"Color identity: UB", "In 155393 EDHREC decks", "Spellbook tag: Ruthless",
 		"https://commanderspellbook.com/combo/742-1295/",
 	} {
 		if !strings.Contains(text, want) {
@@ -199,11 +199,11 @@ func TestDescribeCardUse(t *testing.T) {
 func TestBracketTagLabel(t *testing.T) {
 	t.Parallel()
 	for tag, want := range map[BracketTag]string{
-		TagRuthless: "4+", TagSpicy: "3 or 4+", TagPowerful: "3+", TagOddball: "2 or 3+",
-		TagCore: "2+", TagExhibition: "1+", TagBanned: "not legal", "Z": "unknown tag Z",
+		TagRuthless: "Ruthless", TagSpicy: "Spicy", TagPowerful: "Powerful", TagOddball: "Oddball",
+		TagCore: "Core", TagExhibition: "Exhibition", TagBanned: "Banned", "Z": "unknown tag Z",
 	} {
-		if got := tag.Label(); !strings.Contains(got, want) {
-			t.Errorf("%q.Label() = %q, want it to contain %q", tag, got, want)
+		if got := tag.Label(); got != want {
+			t.Errorf("%q.Label() = %q, want %q", tag, got, want)
 		}
 	}
 }

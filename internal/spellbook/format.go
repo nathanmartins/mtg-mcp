@@ -32,7 +32,8 @@ func FormatSearchResult(result *SearchResult, params SearchParams) string {
 	for i := range result.Combos {
 		writeComboDetails(&out, i+1, &result.Combos[i])
 	}
-	out.WriteString("\n*Source: Commander Spellbook. Bracket tags are its own estimates.*\n")
+	out.WriteString("\n*Source: Commander Spellbook. Spellbook tags are its own power scale, " +
+		"not official Commander brackets.*\n")
 	return out.String()
 }
 
@@ -95,7 +96,7 @@ func (v *Variant) facts() string {
 	if v.Popularity > 0 {
 		facts = append(facts, fmt.Sprintf("In %d EDHREC decks", v.Popularity))
 	}
-	facts = append(facts, "Bracket tag: "+v.BracketTag.Label(), v.link())
+	facts = append(facts, "Spellbook tag: "+v.BracketTag.Label(), v.link())
 	return strings.Join(facts, " · ")
 }
 

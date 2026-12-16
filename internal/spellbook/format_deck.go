@@ -29,7 +29,8 @@ func FormatDeckCombos(combos *DeckCombos, deck Deck, unknown []string, limit int
 	if combos.OtherCommander > 0 {
 		_, _ = fmt.Fprintf(&out, "\nLeft out: %d combos that need a different commander.\n", combos.OtherCommander)
 	}
-	out.WriteString("\n*Source: Commander Spellbook, most popular first. Bracket tags are its own estimates.*\n")
+	out.WriteString("\n*Source: Commander Spellbook, most popular first. Spellbook tags are its own power scale, " +
+		"not official Commander brackets.*\n")
 	return out.String()
 }
 

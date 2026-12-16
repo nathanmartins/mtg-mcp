@@ -169,7 +169,7 @@ Unlike `get_edhrec_combos`, which lists the popular combos of a color combinatio
 
 1. **search_combos** – Find combos that use one or more given cards
     - Cards, result, prerequisites, mana needed and steps of each combo
-    - Color identity, number of EDHREC decks, bracket tag and a link to the combo
+    - Color identity, number of EDHREC decks, Spellbook's own power tag and a link to the combo
     - Optional `color_identity` filter (e.g. `UB`, or `C` for colorless)
     - Optional `limit` (default 5, max 20); the output states how many combos matched in total
     - Matches exact names first (either face of a double-faced card), then partial names, and says which it did
@@ -185,10 +185,12 @@ Unlike `get_edhrec_combos`, which lists the popular combos of a color combinatio
 
 3. **estimate_bracket** – Estimate a deck's Commander bracket
     - Takes the same `commander`, `partner` and `decklist` arguments as `find_deck_combos`
-    - Bracket tag with the official brackets it stands for (e.g. `Ruthless (bracket 4+)`)
-    - Reasons: Game Changers, mass land denial, extra turns, banned cards, and the combos that raise the bracket
+    - Lowest official bracket the deck fits, by the limits Wizards announced on December 14, 2026
+    - Reasons: Game Changers, mass land denial, extra turns, banned cards and two-card combos
+    - Permanent fast mana is not checked, because the API does not flag it; the output says so
+    - Also shows Commander Spellbook's own tag (e.g. `Ruthless`), an older scale that is not an official bracket
     - Optional `limit` for the combos shown (default 10, max 50); the rest is counted
-    - An automatic estimate from cards and combos, not an official rating; it cannot tell bracket 4 from 5
+    - An automatic estimate from cards and combos, not an official rating
 
 ### Resources (Data Sources)
 
@@ -460,9 +462,11 @@ Once connected to Claude Desktop, you can ask questions like:
     - Cached data (may not be real-time)
 
 7. **Commander Spellbook:** Public API (<https://backend.commanderspellbook.com>)
-    - Combo database with steps, prerequisites and bracket tags
+    - Combo database with steps, prerequisites and power tags
     - No API key required
-    - The bracket numbers shown next to a tag follow the mapping Commander Spellbook's own website uses
+    - Its tags predate the official brackets of December 14, 2026, so they are shown without bracket numbers
+    - Official limits:
+      <https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026>
 
 ## Project Structure
 

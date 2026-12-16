@@ -89,8 +89,8 @@ func (c *ClassifiedCombo) traits() string {
 	add(c.Speed >= speedFast, "fast")
 	add(c.Speed == speedMedium, "medium speed")
 	add(c.Speed < speedMedium, "slow")
-	add(c.DefinitelyTwoCard, "two cards")
-	add(c.ArguablyTwoCard && !c.DefinitelyTwoCard, "arguably two cards")
+	add(c.DefinitelyTwoCard, "two cards besides any commander")
+	add(c.ArguablyTwoCard && !c.DefinitelyTwoCard, "arguably two cards besides any commander")
 	add(c.Relevant, "ends the game")
 	add(c.BorderlineRelevant && !c.Relevant, "strong result")
 	add(c.ExtraTurn, "extra turns")
@@ -128,92 +128,130 @@ func (e *Estimate) Unrecognized(deck Deck) []string {
 	return unknown
 }
 
-// FormatEstimate renders a bracket estimate and its reasons as Markdown, showing up to limit
-// combos. unknown lists the decklist names the API did not recognize.
+// FormatEstimate renders a deck's bracket estimate as Markdown: the lowest official bracket whose
+// limits the deck meets, the cards and combos behind it, and Commander Spellbook's own tag. It
+// shows up to limit combos. unknown lists the decklist names the API did not recognize.
 func FormatEstimate(estimate *Estimate, deck Deck, unknown []string, limit int) string {
+	isBanned := func(card ClassifiedCard) bool { return card.Banned }
+	isGameChanger := func(card ClassifiedCard) bool { return card.GameChanger }
+	isLandDenial := func(card ClassifiedCard) bool { return card.MassLandDenial }
+	isExtraTurn := func(card ClassifiedCard) bool { return card.ExtraTurn }
+
+	gameChangers := estimate.count(isGameChanger)
+	gameChangersAllow := gameChangerBracket(gameChangers)
+	landDenialAllows := massLandDenialBracket(estimate.count(isLandDenial))
+	extraTurnsAllow := extraTurnBracket(estimate.count(isExtraTurn))
+	lowest := max(gameChangersAllow, landDenialAllows, extraTurnsAllow)
+	for i := range estimate.Combos {
+		bracket, _ := estimate.Combos[i].officialBracket()
+		lowest = max(lowest, bracket)
+	}
+
 	var out strings.Builder
 	_, _ = fmt.Fprintf(&out, "# Bracket estimate for the %s deck\n\n", deck.commanderNames())
-	_, _ = fmt.Fprintf(&out, "**Estimate:** %s\n", estimate.BracketTag.Label())
-	total := 0
-	for _, card := range estimate.Cards {
-		total += card.Quantity
+	if estimate.count(isBanned) > 0 {
+		out.WriteString("**Official brackets:** none, the deck has cards that are not legal in Commander\n")
+	} else {
+		_, _ = fmt.Fprintf(&out, "**Lowest official bracket by the limits checked here:** %s\n",
+			officialBracketName(lowest))
 	}
-	_, _ = fmt.Fprintf(&out, "**Cards rated:** %d, commanders included\n", total)
+	_, _ = fmt.Fprintf(&out, "**Commander Spellbook's own tag:** %s (an older scale, not an official bracket)\n",
+		estimate.BracketTag.Label())
+	_, _ = fmt.Fprintf(&out, "**Cards rated:** %d, commanders included\n",
+		estimate.count(func(ClassifiedCard) bool { return true }))
 	writeUnrecognized(&out, unknown)
-
-	out.WriteString("\n## Cards that raise the bracket\n\n")
-	found := estimate.writeCards(&out, "Banned or not legal in Commander", "no bracket allows them",
-		func(card ClassifiedCard) bool { return card.Banned })
-	found = estimate.writeCards(&out, "Game Changers", "1 to 3 mean bracket 3+, more mean 4+",
-		func(card ClassifiedCard) bool { return card.GameChanger }) || found
-	found = estimate.writeCards(&out, "Mass land denial", "any means bracket 4+",
-		func(card ClassifiedCard) bool { return card.MassLandDenial }) || found
-	found = estimate.writeCards(&out, "Extra turns", "one means bracket 2+, more mean 4+",
-		func(card ClassifiedCard) bool { return card.ExtraTurn }) || found
-	if !found {
-		out.WriteString("None.\n")
+	// Fast mana could only raise the result to 4, or to 5 with more than three Game Changers.
+	if gameChangers > 0 && lowest < bracketHighPower ||
+		gameChangers > maxGameChangersClash && lowest < bracketUnlimited {
+		out.WriteString("\n⚠️ **Not checked:** permanent fast mana among the Game Changers. Bracket 3 allows none " +
+			"and bracket 4 at most three, so the deck may belong higher.\n")
 	}
+
+	_, _ = fmt.Fprintf(&out, "\n## Cards measured against the official limits of %s\n\n", officialRulesDate)
+	if !slices.ContainsFunc(estimate.Cards, func(card ClassifiedCard) bool {
+		return card.Banned || card.GameChanger || card.MassLandDenial || card.ExtraTurn
+	}) {
+		out.WriteString("None of the cards count towards a limit.\n")
+	}
+	estimate.writeCards(&out, "Banned or not legal in Commander", "no bracket allows them", isBanned)
+	estimate.writeCards(&out, "Game Changers", fmt.Sprintf(
+		"lowest bracket %d; none in 1-2, up to 3 in bracket 3, up to 6 in bracket 4", gameChangersAllow), isGameChanger)
+	estimate.writeCards(&out, "Mass land denial", "only bracket 5 allows it", isLandDenial)
+	estimate.writeCards(&out, "Extra turns", fmt.Sprintf(
+		"lowest bracket %d; brackets 1-3 expect no plan to take more than one, as a rule of thumb one card",
+		extraTurnsAllow), isExtraTurn)
 
 	estimate.writeCombos(&out, limit)
 
-	out.WriteString("\n*This is Commander Spellbook's automatic estimate, not an official rating. It looks only at " +
-		"these cards and combos, not at how the deck plays or what it is meant for, and it cannot tell " +
-		"bracket 4 (Optimized) from 5 (cEDH). Brackets: 1 Exhibition, 2 Core, 3 Upgraded, 4 Optimized, 5 cEDH.*\n")
+	_, _ = fmt.Fprintf(&out, "\n*This is an estimate, not an official rating. It compares cards and combos known to "+
+		"Commander Spellbook with the limits Wizards of the Coast announced on %s. Brackets describe the "+
+		"game a deck is built for, so its speed and intent can put it elsewhere. Official brackets: "+
+		"1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, 5 Unlimited.*\n", officialRulesDate)
 	return out.String()
 }
 
-// writeCards lists the cards with a trait and reports whether there are any.
-func (e *Estimate) writeCards(out *strings.Builder, trait, rule string, has func(ClassifiedCard) bool) bool {
+// count adds up the copies of the cards with a trait.
+func (e *Estimate) count(has func(ClassifiedCard) bool) int {
+	total := 0
+	for _, card := range e.Cards {
+		if has(card) {
+			total += card.Quantity
+		}
+	}
+	return total
+}
+
+// writeCards lists the cards with a trait, if there are any.
+func (e *Estimate) writeCards(out *strings.Builder, trait, rule string, has func(ClassifiedCard) bool) {
 	var names []string
-	count := 0
 	for _, card := range e.Cards {
 		if has(card) {
 			names = append(names, withQuantity(card.Card.Name, card.Quantity))
-			count += card.Quantity
 		}
 	}
 	if len(names) == 0 {
-		return false
+		return
 	}
 	slices.Sort(names)
-	_, _ = fmt.Fprintf(out, "- **%s (%d; %s):** %s\n", trait, count, rule, strings.Join(names, "; "))
-	return true
+	_, _ = fmt.Fprintf(out, "- **%s (%d):** %s\n  - %s\n", trait, e.count(has), strings.Join(names, "; "), rule)
 }
 
-// writeCombos lists the combos that raise the bracket, those with the most weight first.
+// writeCombos lists the combos that an official limit or Commander Spellbook's tag depends on,
+// those that demand the highest official bracket first.
 func (e *Estimate) writeCombos(out *strings.Builder, limit int) {
 	var relevant []ClassifiedCombo
 	for i := range e.Combos {
-		if e.Combos[i].pushesTo() != TagExhibition {
+		if bracket, _ := e.Combos[i].officialBracket(); bracket > bracketExhibition ||
+			e.Combos[i].pushesTo() != TagExhibition {
 			relevant = append(relevant, e.Combos[i])
 		}
 	}
-	strongestFirst := []BracketTag{TagRuthless, TagSpicy, TagPowerful, TagOddball, TagCore}
+	strongestFirst := []BracketTag{TagRuthless, TagSpicy, TagPowerful, TagOddball, TagCore, TagExhibition}
 	slices.SortStableFunc(relevant, func(a, b ClassifiedCombo) int {
+		bracketA, _ := a.officialBracket()
+		bracketB, _ := b.officialBracket()
 		return cmp.Or(
+			cmp.Compare(bracketB, bracketA),
 			cmp.Compare(slices.Index(strongestFirst, a.pushesTo()), slices.Index(strongestFirst, b.pushesTo())),
 			cmp.Compare(b.Combo.Popularity, a.Combo.Popularity),
 		)
 	})
 
-	_, _ = fmt.Fprintf(out, "\n## Combos that raise the bracket (%d of %d in the deck)\n\n",
-		len(relevant), len(e.Combos))
+	_, _ = fmt.Fprintf(out, "\n## Combos that matter (%d of %d in the deck)\n\n", len(relevant), len(e.Combos))
 	if len(relevant) == 0 {
 		out.WriteString("None.\n")
 		return
 	}
+	out.WriteString("Brackets 1-3 rule out intended two-card combos; brackets 4 and 5 allow them.\n\n")
 	for i := range relevant[:min(limit, len(relevant))] {
 		combo := &relevant[i]
-		_, _ = fmt.Fprintf(
-			out,
-			"%d. **%s** → %s\n   - Why: %s\n   - Result: %s\n   - %s\n",
-			i+1,
-			combo.Combo.cardNames(),
-			combo.pushesTo().Label(),
-			combo.traits(),
-			combo.Combo.results(),
-			combo.Combo.link(),
-		)
+		official := "no limit checked here applies"
+		if bracket, reason := combo.officialBracket(); bracket > bracketExhibition {
+			official = fmt.Sprintf("lowest bracket %d, %s", bracket, reason)
+		}
+		_, _ = fmt.Fprintf(out, "%d. **%s**\n   - Official: %s\n   - Spellbook: %s (%s)\n   - Result: %s\n   - %s\n",
+			i+1, combo.Combo.cardNames(), official, combo.pushesTo().Label(), combo.traits(),
+			combo.Combo.results(), combo.Combo.link())
 	}
 	if rest := len(relevant) - limit; rest > 0 {
 		_, _ = fmt.Fprintf(out, "\n%d more not shown (raise limit, max %d).\n", rest, MaxDeckLimit)
