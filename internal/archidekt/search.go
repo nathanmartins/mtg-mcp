@@ -36,7 +36,7 @@ const (
 	// MinBracket is the lowest EDH bracket the bracket filter accepts.
 	MinBracket = 1
 	// MaxBracket is the highest EDH bracket the bracket filter accepts.
-	MaxBracket = 4
+	MaxBracket = 5
 	// MaxDeckSize bounds the deck-size filter (Commander decks are 100 cards;
 	// the cap only exists to reject nonsense input).
 	MaxDeckSize = 1000
@@ -59,7 +59,7 @@ const (
 // SearchParams describes one logical page of an Archidekt deck search.
 type SearchParams struct {
 	Commander string
-	Bracket   int    // 1-4 filters by EDH bracket; 0 means no filter
+	Bracket   int    // 1-5 filters by EDH bracket; 0 means no filter
 	Sort      string // logical sort key; must be one of archidektSortFields
 	Ascending bool
 	Page      int    // 1-based logical page

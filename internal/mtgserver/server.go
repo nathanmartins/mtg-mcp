@@ -362,7 +362,7 @@ func (s *Server) registerArchidektTools(mcpServer *server.MCPServer) {
 			mcp.Description("Commander card name (e.g., 'Atraxa, Praetors' Voice')"),
 		),
 		mcp.WithNumber("bracket",
-			mcp.Description("Filter by EDH bracket (1–4). Omit to return all brackets."),
+			mcp.Description("Filter by EDH bracket (1–5). Omit to return all brackets."),
 		),
 		mcp.WithString("sort",
 			mcp.Description(fmt.Sprintf("Sort field: %s (default: %s)", archidekt.SortValues(), searchSortDefault)),

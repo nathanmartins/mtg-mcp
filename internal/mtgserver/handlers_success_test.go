@@ -565,6 +565,22 @@ func TestHandleGetArchidektUserDecks(t *testing.T) {
 	})
 }
 
+func TestArchidektSearchBracketRange(t *testing.T) {
+	t.Parallel()
+	for bracket := 1; bracket <= 5; bracket++ {
+		params, err := archidektSearchParamsFromRequest(testAtraxa, map[string]any{paramBracket: float64(bracket)})
+		if err != nil || params.Bracket != bracket {
+			t.Errorf("bracket %d: got %d, error %v", bracket, params.Bracket, err)
+		}
+	}
+	for _, bracket := range []float64{-1, 6} {
+		_, err := archidektSearchParamsFromRequest(testAtraxa, map[string]any{paramBracket: bracket})
+		if err == nil || !strings.Contains(err.Error(), "accepted: 1-5") {
+			t.Errorf("bracket %v: error = %v, want one naming the accepted range", bracket, err)
+		}
+	}
+}
+
 func TestHandleSearchArchidektDecks(t *testing.T) {
 	t.Parallel()
 	t.Run("success", func(t *testing.T) {
