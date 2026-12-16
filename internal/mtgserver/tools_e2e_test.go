@@ -132,6 +132,27 @@ func TestToolsE2E(t *testing.T) {
 	}
 }
 
+// TestValidateDeckPairE2E runs validate_deck on real pairs, so a change in how Scryfall words the
+// partner abilities shows up. Each pair costs three requests; keep the list short, because Scryfall
+// rate-limits longer bursts.
+func TestValidateDeckPairE2E(t *testing.T) {
+	mcpServer := registeredE2EServer(t)
+	for _, tc := range []struct{ commander, partner, want string }{
+		{testTymna, "Kraum, Ludevic's Opus", "**Commander Pair:** ✅ Partner\n"},
+		{"Pir, Imaginative Rascal", "Toothy, Imaginary Friend", "✅ Partner with Toothy, Imaginary Friend"},
+		{"Guild Artisan", "Volo, Itinerant Scholar", "✅ " + labelBackground},
+		{"The Tenth Doctor", "Rose Tyler", "✅ Doctor's companion"},
+		{testTymna, "Pir, Imaginative Rascal", "cannot be commanders together"},
+	} {
+		text := callTool(t, mcpServer, "validate_deck", map[string]any{
+			paramCommander: tc.commander, paramPartner: tc.partner, argDecklist: "1 Lightning Bolt\n97 Island",
+		})
+		if !strings.Contains(text, tc.want) {
+			t.Errorf("%s + %s: output missing %q:\n%s", tc.commander, tc.partner, tc.want, text)
+		}
+	}
+}
+
 // TestMoxfieldToolsE2E covers the two Moxfield tools whose arguments must be discovered live:
 // it finds a deck through search, reads it with get_moxfield_deck, and lists its author's decks.
 func TestMoxfieldToolsE2E(t *testing.T) {

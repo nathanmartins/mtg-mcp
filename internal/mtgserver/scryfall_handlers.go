@@ -580,6 +580,11 @@ func (s *Server) handleValidateDeck(
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 
+	partnerName, err := enumArg(request.GetArguments(), paramPartner, "")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+
 	decklistStr, err := request.RequireString("decklist")
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
@@ -594,18 +599,19 @@ func (s *Server) handleValidateDeck(
 
 	report := &deckReport{}
 	report.printf("# Commander Deck Validation\n\n")
-	report.printf("**Commander:** %s\n", commander.Name)
-	report.printf("**Color Identity:** %s\n\n", formatColorIdentity(commander.ColorIdentity))
-
-	if commander.Legalities.Commander == scryfall.LegalityBanned {
-		report.problem("❌ **ERROR:** Your commander is banned in Commander format!\n\n")
+	var identity []scryfall.Color
+	if partnerName == "" {
+		identity = report.singleCommander(commander)
+		report.deckSize(len(cardNames))
+	} else {
+		partner, partnerErr := s.scryfallClient.GetCardByName(
+			ctx, partnerName, false, scryfall.GetCardByNameOptions{})
+		if partnerErr != nil {
+			return mcp.NewToolResultError(fmt.Sprintf("Second commander card not found: %v", partnerErr)), nil
+		}
+		identity = report.commanderPair(commander, partner)
+		report.pairDeckSize(len(cardNames))
 	}
-	if !commanderEligible(commander) {
-		report.problem("❌ **ERROR:** This card cannot be a commander: it must be a legendary creature, Vehicle, " +
-			"or Spacecraft with power/toughness, or say it can be your commander (rule 903.3).\n\n")
-	}
-
-	report.deckSize(len(cardNames))
 
 	cards, unknown, lookupErr := s.lookupCards(ctx, cardNames)
 	report.singleton(cardNames, cards)
@@ -613,7 +619,7 @@ func (s *Server) handleValidateDeck(
 		logging.Get().Warn().Err(lookupErr).Str("tool", "validate_deck").Msg("Card lookup failed")
 		report.problem(fmt.Sprintf("\n⚠️ **Could not check color identity or card legality:** %v\n", lookupErr))
 	} else {
-		report.cardChecks(cardNames, cards, unknown, commander.ColorIdentity)
+		report.cardChecks(cardNames, cards, unknown, identity)
 	}
 
 	report.verdict()
@@ -654,6 +660,20 @@ func (r *deckReport) list(heading, okText string, entries []string) {
 	}
 }
 
+// singleCommander reports on a deck's only commander and returns its color identity.
+func (r *deckReport) singleCommander(commander scryfall.Card) []scryfall.Color {
+	r.printf("**Commander:** %s\n", commander.Name)
+	r.printf("**Color Identity:** %s\n\n", formatColorIdentity(commander.ColorIdentity))
+
+	if commander.Legalities.Commander == scryfall.LegalityBanned {
+		r.problem("❌ **ERROR:** Your commander is banned in Commander format!\n\n")
+	}
+	if !commanderEligible(commander) {
+		r.problem("❌ **ERROR:** This card cannot be a commander: " + commanderRequirement + "\n\n")
+	}
+	return commander.ColorIdentity
+}
+
 func (r *deckReport) deckSize(total int) {
 	r.printf("**Deck Size:** %d cards ", total)
 	switch total {
@@ -663,6 +683,19 @@ func (r *deckReport) deckSize(total int) {
 		r.out.WriteString("(Note: 100 cards including commander, should be 99 in decklist)\n")
 	default:
 		r.problem("❌ (should be 99 cards plus commander)\n")
+	}
+}
+
+// pairDeckSize is deckSize for a deck with two commanders (rule 702.124b).
+func (r *deckReport) pairDeckSize(total int) {
+	r.printf("**Deck Size:** %d cards ", total)
+	switch total {
+	case deckValidationCommanderCount - commanderPairSize:
+		r.out.WriteString("✅\n")
+	case deckValidationCommanderCount:
+		r.out.WriteString("(Note: 100 cards including both commanders, should be 98 in decklist)\n")
+	default:
+		r.problem("❌ (should be 98 cards plus two commanders)\n")
 	}
 }
 
