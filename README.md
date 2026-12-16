@@ -21,6 +21,7 @@ A different value is rejected with the list of accepted ones.
 | Tool | Accepted formats |
 | ---- | ---------------- |
 | `check_commander_legality`, `get_banned_list` | All known formats (Scryfall) |
+| `search_combos` | `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `commander`, `predh`, `oathbreaker`, `brawl`, `alchemy`, `premodern` |
 
 Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `commander`, `paupercommander`, `duel`,
 `predh`, `oathbreaker`, `tlr` (Tiny Leaders), `brawl`, `standardbrawl`, `historic`, `timeless`, `alchemy`, `gladiator`,
@@ -196,7 +197,7 @@ Unlike `get_edhrec_combos`, which lists the popular combos of a color combinatio
     - Optional `color_identity` filter (e.g. `UB`, or `C` for colorless)
     - Optional `limit` (default 5, max 20); the output states how many combos matched in total
     - Matches exact names first (either face of a double-faced card), then partial names, and says which it did
-    - Only lists combos legal in Commander
+    - Only lists combos legal in the `format` (default `commander`; see [Formats](#formats))
 
 2. **find_deck_combos** – Find the combos in a deck
     - Required `commander` and `decklist` (same formats as `validate_deck`), optional `partner` for a second commander

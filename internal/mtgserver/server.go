@@ -507,7 +507,7 @@ func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
 	searchCombosTool := mcp.NewTool(
 		"search_combos",
 		mcp.WithDescription(
-			"Find Commander combos that use one or more given cards, from Commander Spellbook: result, "+
+			"Find combos legal in Commander or another format that use one or more given cards, from Commander Spellbook: result, "+
 				"prerequisites, mana, steps, popularity and Spellbook's own power tag (not an official bracket). To browse popular combos of a color "+
 				"combination without naming a card, use get_edhrec_combos.",
 		),
@@ -527,6 +527,7 @@ func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
 			mcp.Description(fmt.Sprintf("Maximum combos to show (default: %d, max: %d)",
 				spellbook.DefaultSearchLimit, spellbook.MaxSearchLimit)),
 		),
+		formatOption(formats.OnSpellbook, "Only combos legal in this format are returned."),
 	)
 	mcpServer.AddTool(searchCombosTool, s.handleSearchCombos)
 

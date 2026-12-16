@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nathanmartins/mtg-mcp/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/internal/httpx"
 )
 
@@ -102,6 +103,65 @@ func TestSearchCombosNamesUnmatchedCards(t *testing.T) {
 	}
 	if text := FormatSearchResult(result, params); !strings.Contains(text, `"Notacard" matches no card`) {
 		t.Errorf("output does not name the unmatched card:\n%s", text)
+	}
+}
+
+// TestSearchCombosByFormat checks that every query of a search, down to the single-card lookups,
+// uses the format, and that the output names it.
+func TestSearchCombosByFormat(t *testing.T) {
+	t.Parallel()
+	pauper, err := formats.Find("pauper", formats.OnSpellbook)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tt := range map[string]struct {
+		format            formats.Format
+		legality          string
+		wantFound, wantNo string
+	}{
+		"zero value": {
+			formats.Format{}, "legal:commander", "Showing 1 of 7 Commander-legal combos",
+			"No Commander-legal combo found.\n- \"Thassa's Oracle\" matches no card in any known combo: " +
+				"check the spelling, or the card has no combos yet.\n",
+		},
+		"pauper": {
+			pauper, "legal:pauper", "Showing 1 of 7 Pauper-legal combos",
+			"No Pauper-legal combo found.\n- \"Thassa's Oracle\" matches no card in any Pauper-legal combo: " +
+				"check the spelling, or the card has no combo legal in this format.\n",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			params := SearchParams{Cards: []string{testOracle}, Limit: 1, Format: tt.format}
+			search := func(page variantPage, wantQueries int) string {
+				var queries []string
+				client := searchServer(t, func(query string) variantPage {
+					queries = append(queries, query)
+					return page
+				})
+				result, searchErr := client.SearchCombos(t.Context(), params)
+				if searchErr != nil {
+					t.Fatalf("SearchCombos() error = %v", searchErr)
+				}
+				for _, query := range queries {
+					if !strings.HasSuffix(query, " "+tt.legality) {
+						t.Errorf("query %q does not end in %s", query, tt.legality)
+					}
+				}
+				if len(queries) != wantQueries {
+					t.Errorf("sent %d queries, want %d", len(queries), wantQueries)
+				}
+				return FormatSearchResult(result, params)
+			}
+
+			if text := search(variantPage{Count: 7, Results: []Variant{oracleCombo()}}, 1); !strings.Contains(
+				text, tt.wantFound) {
+				t.Errorf("output missing %q:\n%s", tt.wantFound, text)
+			}
+			if text := search(variantPage{}, 3); !strings.Contains(text, tt.wantNo) {
+				t.Errorf("output missing %q:\n%s", tt.wantNo, text)
+			}
+		})
 	}
 }
 

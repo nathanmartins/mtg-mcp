@@ -37,6 +37,30 @@ func TestHandleSearchCombos(t *testing.T) {
 	}
 }
 
+func TestHandleSearchCombosByFormat(t *testing.T) {
+	t.Parallel()
+	for format, want := range map[string]string{"": "legal:commander", testPauper: "legal:pauper"} {
+		var query string
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			query = r.URL.Query().Get("q")
+			jsonResponse(w, `{"count":1,"results":[{"id":"1-2"}]}`)
+		}))
+		t.Cleanup(ts.Close)
+		args := map[string]any{spellbookCardsArg: testOracle}
+		if format != "" {
+			args[paramFormat] = format
+		}
+		s := &Server{spellbook: &spellbook.Client{BaseURL: ts.URL}}
+		res, err := s.handleSearchCombos(t.Context(), toolRequest(args))
+		if err != nil || res.IsError {
+			t.Fatalf("unexpected failure: %v %s", err, resultText(t, res))
+		}
+		if !strings.HasSuffix(query, want) {
+			t.Errorf("format %q: query %q does not end in %s", format, query, want)
+		}
+	}
+}
+
 func TestHandleSearchCombosRejectsBadArguments(t *testing.T) {
 	t.Parallel()
 	s := &Server{spellbook: &spellbook.Client{BaseURL: unreachableURL}}

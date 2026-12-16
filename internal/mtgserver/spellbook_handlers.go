@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/nathanmartins/mtg-mcp/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/internal/logging"
 	"github.com/nathanmartins/mtg-mcp/internal/spellbook"
 )
@@ -79,7 +80,12 @@ func (s *Server) handleSearchCombos(
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 
-	params := spellbook.SearchParams{Cards: cards, Colors: colors, Limit: limit}
+	format, err := formatArg(request.GetArguments(), formats.OnSpellbook)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+
+	params := spellbook.SearchParams{Cards: cards, Colors: colors, Limit: limit, Format: format}
 	result, err := s.spellbook.SearchCombos(ctx, params)
 	if err != nil {
 		logging.Get().Error().Err(err).Str("tool", "search_combos").Strs("cards", cards).Msg("Combo search failed")

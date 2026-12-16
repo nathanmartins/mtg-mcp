@@ -381,6 +381,10 @@ func TestFormatArgIsRejectedBeforeAnyRequest(t *testing.T) {
 		"legality, wrong type": {
 			s.handleCheckLegality, map[string]any{paramName: testSolRing, paramFormat: 6.0}, "expected a string",
 		},
+		"combos, unsupported": {
+			s.handleSearchCombos,
+			map[string]any{spellbookCardsArg: testSolRing, paramFormat: pauperCommanderFormat}, "accepted: standard",
+		},
 		"banned list, unknown": {s.handleGetBannedList, map[string]any{paramFormat: "pdh"}, "paupercommander"},
 	} {
 		t.Run(name, func(t *testing.T) {
