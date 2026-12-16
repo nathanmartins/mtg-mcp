@@ -7,29 +7,31 @@ import (
 	scryfall "github.com/BlueMonday/go-scryfall"
 )
 
-func strPtr(s string) *string { return &s }
-
 func mdfcCard() scryfall.Card {
 	return scryfall.Card{
 		Name:     "Shatterskull Smashing // Shatterskull, the Hammer Pass",
 		TypeLine: "Sorcery // Land",
 		CardFaces: []scryfall.CardFace{
 			{
-				Name:       "Shatterskull Smashing",
-				ManaCost:   "{X}{R}{R}",
-				TypeLine:   "Sorcery",
-				OracleText: strPtr("Shatterskull Smashing deals X damage divided as you choose among up to two target creatures and/or planeswalkers."),
+				Name:     "Shatterskull Smashing",
+				ManaCost: "{X}{R}{R}",
+				TypeLine: "Sorcery",
+				OracleText: new("Shatterskull Smashing deals X damage divided as you choose among up to two " +
+					"target creatures and/or planeswalkers."),
 			},
 			{
-				Name:       "Shatterskull, the Hammer Pass",
-				TypeLine:   "Land",
-				OracleText: strPtr("As Shatterskull, the Hammer Pass enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {R}."),
+				Name:     "Shatterskull, the Hammer Pass",
+				TypeLine: testLand,
+				OracleText: new("As Shatterskull, the Hammer Pass enters, you may pay 3 life. " +
+					"If you don't, it enters tapped.\n{T}: Add {R}."),
 			},
 		},
 	}
 }
 
 func TestWriteFacesCompactPrintsEveryFace(t *testing.T) {
+	t.Parallel()
+
 	var out strings.Builder
 	writeFacesCompact(&out, mdfcCard())
 	got := out.String()
@@ -47,6 +49,8 @@ func TestWriteFacesCompactPrintsEveryFace(t *testing.T) {
 }
 
 func TestWriteFacesDetailedPrintsEveryFace(t *testing.T) {
+	t.Parallel()
+
 	var out strings.Builder
 	writeFacesDetailed(&out, mdfcCard())
 	got := out.String()
@@ -59,6 +63,8 @@ func TestWriteFacesDetailedPrintsEveryFace(t *testing.T) {
 }
 
 func TestWriteFacesSkipsSingleFacedCards(t *testing.T) {
+	t.Parallel()
+
 	card := scryfall.Card{Name: "Sol Ring", OracleText: "{T}: Add {C}{C}."}
 
 	var out strings.Builder

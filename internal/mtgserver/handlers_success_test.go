@@ -468,9 +468,9 @@ func sampleArchidektDeck() archidekt.Deck {
 			},
 			{
 				Quantity:   1,
-				Categories: []string{"Land"},
+				Categories: []string{testLand},
 				Card: archidekt.Card{
-					OracleCard: archidekt.OracleCard{Name: "Command Tower", Types: []string{"Land"}},
+					OracleCard: archidekt.OracleCard{Name: "Command Tower", Types: []string{testLand}},
 				},
 			},
 		},

@@ -28,6 +28,7 @@ const (
 	testInsectileAberration = "Insectile Aberration"
 	testIsland              = "Island"
 	testLegal               = "legal"
+	testLand                = "Land"
 	testLightningBolt       = "Lightning Bolt"
 	testManaCrypt           = "Mana Crypt"
 	testMountain            = "Mountain"
