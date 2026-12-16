@@ -13,6 +13,7 @@ import (
 	"github.com/nathanmartins/mtg-mcp/internal/edhrec"
 	"github.com/nathanmartins/mtg-mcp/internal/moxfield"
 	"github.com/nathanmartins/mtg-mcp/internal/rules"
+	"github.com/nathanmartins/mtg-mcp/internal/spellbook"
 )
 
 const (
@@ -47,6 +48,7 @@ type Server struct {
 	archidekt      *archidekt.Client
 	edhrec         *edhrec.Client
 	rules          *rules.Cache
+	spellbook      *spellbook.Client
 	// fetchExchangeRate and fetchImage reach the currency API and the card image CDN. New
 	// wires the live implementations; tests substitute stubs.
 	fetchExchangeRate func(ctx context.Context) (float64, error)
@@ -66,6 +68,7 @@ func New() (*Server, error) {
 		archidekt:      archidekt.NewClient(),
 		edhrec:         edhrec.NewClient(),
 		rules:          &rules.Cache{},
+		spellbook:      spellbook.NewClient(),
 
 		fetchExchangeRate: getUSDToBRLRate,
 		fetchImage:        fetchCardImageBytes,
@@ -235,6 +238,7 @@ func (s *Server) registerTools(mcpServer *server.MCPServer) {
 	s.registerArchidektTools(mcpServer)
 	s.registerRulesTools(mcpServer)
 	s.registerEDHRECTools(mcpServer)
+	s.registerSpellbookTools(mcpServer)
 }
 
 // registerCardImageTool registers the get_card_image tool and binds it to the
@@ -469,6 +473,88 @@ func (s *Server) registerEDHRECTools(mcpServer *server.MCPServer) {
 		),
 	)
 	mcpServer.AddTool(edhrecSetCardsTool, s.handleGetEDHRECSetCards)
+}
+
+// registerSpellbookTools registers the Commander Spellbook combo tools.
+func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
+	searchCombosTool := mcp.NewTool(
+		"search_combos",
+		mcp.WithDescription(
+			"Find Commander combos that use one or more given cards, from Commander Spellbook: result, "+
+				"prerequisites, mana, steps, popularity and Spellbook's own power tag (not an official bracket). To browse popular combos of a color "+
+				"combination without naming a card, use get_edhrec_combos.",
+		),
+		mcp.WithString(spellbookCardsArg,
+			mcp.Required(),
+			mcp.Description(fmt.Sprintf(
+				"Card names as a JSON array or one per line (max: %d). Only combos using all of them are returned.",
+				spellbook.MaxSearchCards,
+			)),
+		),
+		mcp.WithString(spellbookColorsArg,
+			mcp.Description(
+				"Only combos playable within this color identity, as WUBRG letters (e.g., 'UB'; 'C' for colorless)",
+			),
+		),
+		mcp.WithNumber("limit",
+			mcp.Description(fmt.Sprintf("Maximum combos to show (default: %d, max: %d)",
+				spellbook.DefaultSearchLimit, spellbook.MaxSearchLimit)),
+		),
+	)
+	mcpServer.AddTool(searchCombosTool, s.handleSearchCombos)
+
+	findDeckCombosTool := mcp.NewTool(
+		"find_deck_combos",
+		append(
+			spellbookDeckOptions(),
+			mcp.WithDescription(
+				"Find the combos in a Commander deck with Commander Spellbook: combos the deck already contains, "+
+					"and combos it is one card short of, naming the missing card",
+			),
+			mcp.WithNumber("limit",
+				mcp.Description(fmt.Sprintf("Maximum combos to show per group (default: %d, max: %d)",
+					spellbook.DefaultDeckLimit, spellbook.MaxDeckLimit)),
+			),
+		)...,
+	)
+	mcpServer.AddTool(findDeckCombosTool, s.handleFindDeckCombos)
+
+	estimateBracketTool := mcp.NewTool(
+		"estimate_bracket",
+		append(
+			spellbookDeckOptions(),
+			mcp.WithDescription(
+				"Estimate the lowest official Commander bracket (limits of December 14, 2026) a deck fits, from Commander "+
+					"Spellbook data, and explain it: Game Changers, mass land denial, extra turns, banned cards and "+
+					"two-card combos. Permanent fast mana is not checked. This is an estimate, not a ruling.",
+			),
+			mcp.WithNumber("limit",
+				mcp.Description(fmt.Sprintf("Maximum combos to show (default: %d, max: %d)",
+					spellbook.DefaultDeckLimit, spellbook.MaxDeckLimit)),
+			),
+		)...,
+	)
+	mcpServer.AddTool(estimateBracketTool, s.handleEstimateBracket)
+}
+
+// spellbookDeckOptions are the arguments of the tools that take a whole deck.
+func spellbookDeckOptions() []mcp.ToolOption {
+	return []mcp.ToolOption{
+		mcp.WithString(paramCommander,
+			mcp.Required(),
+			mcp.Description("Commander card name"),
+		),
+		mcp.WithString(spellbookPartnerArg,
+			mcp.Description("Second commander card name, for decks with two commanders"),
+		),
+		mcp.WithString(spellbookDecklistArg,
+			mcp.Required(),
+			mcp.Description(
+				"Decklist without the commander(s), as JSON array of card names or newline-separated card names "+
+					"with quantities (e.g., '1 Sol Ring')",
+			),
+		),
+	}
 }
 
 // registerResources registers MCP resources.
