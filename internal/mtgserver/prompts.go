@@ -340,8 +340,8 @@ func deckPromptSteps(args deckPromptArgs, mainDeck int) []string {
 }
 
 // partialNameHint covers a commander argument that is only part of a card name.
-const partialNameHint = "If it lists several cards instead, ask the user which one they mean and use its full name " +
-	"from then on."
+const partialNameHint = "If it lists several cards instead, show the possible commanders with `show_cards` first, " +
+	"then ask the user which one they mean, and use its full name from then on."
 
 func commanderStep(args deckPromptArgs) string {
 	if args.partner == "" {

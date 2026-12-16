@@ -89,7 +89,7 @@ func TestCardDetailsByPartialName(t *testing.T) {
 				`"Atraxa" is not a full card name and fits 2 cards:`,
 				"- **Atraxa, Praetors' Voice** (Legendary Creature — Phyrexian Angel Horror), can be a commander\n",
 				"- **Atraxa's Fall** (Sorcery)\n",
-				"ask the user to choose", "`show_cards`",
+				"let the user choose", showChoicesHint(),
 			},
 			notWant:      "Further possible commanders",
 			wantRequests: []string{"named " + testAtraxaShort, searchAtraxa},
@@ -126,7 +126,7 @@ func TestCardDetailsByPartialName(t *testing.T) {
 			named:   `{"name":"Jace","layout":"token","type_line":"Token Planeswalker — Jace","legalities":{}}`,
 			matches: []string{`{"name":"Jace Beleren","type_line":"Legendary Planeswalker — Jace","legalities":{}}`},
 			want: []string{
-				"# Jace", "Jace is a token or another extra",
+				"# Jace", "Jace is a token or another extra", showChoicesHint(),
 				"- **Jace Beleren** (Legendary Planeswalker — Jace)\n",
 			},
 			wantRequests: []string{"named Jace", `search name:"Jace"`},

@@ -342,7 +342,7 @@ Bare deck IDs are not accepted, because they do not say which site is meant.
 The prompt is optional: "Build me a Commander deck with Atraxa" works too.
 The server's instructions, tool descriptions and results tell the client to:
 
-- ask which card is meant if a name fits several
+- show the cards with `show_cards` if a name fits several, and then ask which one is meant
 - ask for the target bracket if none was named, with a short explanation of the five official ones
 - show the finished deck once with `show_cards`, after it passed `validate_deck`
 

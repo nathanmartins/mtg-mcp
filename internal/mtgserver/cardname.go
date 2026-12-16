@@ -30,9 +30,8 @@ func (e *ambiguousNameError) Error() string {
 	var out strings.Builder
 	_, _ = fmt.Fprintf(&out, "%q is not a full card name and fits %d cards", e.name, e.total)
 	writeNameChoices(&out, e.cards, e.total)
-	out.WriteString("\nUnless the conversation already shows which card is meant, ask the user to choose before " +
-		"you continue; do not guess. To show pictures of the choices, pass their names to `show_cards`. " +
-		"Then use the full name.\n")
+	out.WriteString("\nUnless the conversation already shows which card is meant, let the user choose before you " +
+		"continue; do not guess. " + showChoicesHint() + " Then use the full name.\n")
 	return out.String()
 }
 
@@ -149,8 +148,9 @@ func (s *Server) otherCardsNote(ctx context.Context, card scryfall.Card) string 
 	}
 	var out strings.Builder
 	_, _ = fmt.Fprintf(&out, "\n**Note:** %s is a token or another extra, not a card for a deck. "+
-		"If the user may mean a card, ask which one. Cards with this in their name: %d",
+		"If the user may mean a card, let them choose. Cards with this in their name: %d",
 		card.Name, result.TotalCards)
 	writeNameChoices(&out, result.Cards, result.TotalCards)
+	out.WriteString("\n" + showChoicesHint() + "\n")
 	return out.String()
 }
