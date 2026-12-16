@@ -105,6 +105,10 @@ func frontFace(card scryfall.Card) face {
 	return front
 }
 
+// commanderRequirement words the commanderEligible check for validate_deck's error messages.
+const commanderRequirement = "it must be a legendary creature, Vehicle, " +
+	"or Spacecraft with power/toughness, or say it can be your commander (rule 903.3)."
+
 // commanderEligible reports whether card can be a commander under rule 903.3: a legendary
 // creature, Vehicle, or Spacecraft with power/toughness, or a card whose text says it can be
 // your commander. Being legendary alone is not enough (a Legendary Sorcery cannot lead a deck).

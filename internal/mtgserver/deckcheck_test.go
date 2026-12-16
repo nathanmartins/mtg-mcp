@@ -42,6 +42,7 @@ func fixtureCard(name, typeLine, oracle string, identity []string, legality stri
 // commander and /cards/collection for the decklist. Cards are looked up by lowercase name.
 type deckCheckFixture struct {
 	commander        *scryfallCardJSON
+	partner          *scryfallCardJSON // answers /cards/named when asked for by its exact name
 	cards            map[string]*scryfallCardJSON
 	collectionStatus int
 	collectionCalls  atomic.Int32
@@ -52,6 +53,10 @@ func (f *deckCheckFixture) server(t *testing.T) *Server {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/cards/named"):
+			if f.partner != nil && r.URL.Query().Get("fuzzy") == f.partner.Name {
+				writeJSON(t, w, f.partner)
+				return
+			}
 			if f.commander == nil {
 				scryfallError(w, http.StatusNotFound)
 				return

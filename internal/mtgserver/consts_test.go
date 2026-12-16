@@ -37,6 +37,7 @@ const (
 	testSolRing             = "Sol Ring"
 	testSolRingQuery        = "sol ring"
 	testThemeInfect         = "infect"
+	testTymna               = "Tymna the Weaver"
 	testTrample             = "Trample"
 	testUnknownCard         = "nope"
 	testUsername            = "tester"

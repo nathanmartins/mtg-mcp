@@ -25,6 +25,7 @@ const (
 	cardSortOrderName            = "name"
 	defaultFormat                = "commander"
 	paramCommander               = "commander"
+	paramPartner                 = "partner"
 	paramName                    = "name"
 	paramLanguage                = "language"
 	paramSize                    = "size"
@@ -167,11 +168,17 @@ func (s *Server) registerTools(mcpServer *server.MCPServer) {
 			mcp.Required(),
 			mcp.Description("Commander card name"),
 		),
+		mcp.WithString(paramPartner,
+			mcp.Description(
+				"Second commander card name, for decks with two commanders (Partner, Partner with, Friends forever, "+
+					"Choose a Background, Doctor's companion); omit it for a single commander",
+			),
+		),
 		mcp.WithString(
 			"decklist",
 			mcp.Required(),
 			mcp.Description(
-				"Decklist as JSON array of card names or newline-separated card names with quantities (e.g., '1 Sol Ring')",
+				"Decklist without the commander(s), as JSON array of card names or newline-separated card names with quantities (e.g., '1 Sol Ring')",
 			),
 		),
 	)
