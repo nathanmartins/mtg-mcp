@@ -34,6 +34,11 @@ func toolE2ECases() map[string]toolE2ECase {
 		"get_card_rulings":         {map[string]any{paramName: testDoublingSeason}, []string{testDoublingSeason}},
 		"get_card_price":           {map[string]any{paramName: testSolRing}, []string{testSolRing, "USD"}},
 		"get_banned_list":          {map[string]any{}, []string{"Banned List", testManaCrypt}},
+		// Colorless keeps the filter in play; The One Ring is a colorless Game Changer.
+		"get_game_changers": {
+			map[string]any{paramColorIdentity: "C"},
+			[]string{"Total Game Changers: ", "The One Ring"},
+		},
 		"validate_deck": {
 			map[string]any{
 				paramCommander: testAtraxa,
@@ -130,6 +135,23 @@ func TestToolsE2E(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestGameChangersE2E checks the unfiltered list, the color identity filter and the card flag.
+func TestGameChangersE2E(t *testing.T) {
+	mcpServer := registeredE2EServer(t)
+
+	full := callTool(t, mcpServer, "get_game_changers", nil)
+	assertContainsAll(t, full, "Rhystic Study", "Demonic Tutor")
+
+	blue := callTool(t, mcpServer, "get_game_changers", map[string]any{paramColorIdentity: "U"})
+	assertContainsAll(t, blue, "Rhystic Study")
+	if strings.Contains(blue, "Demonic Tutor") {
+		t.Errorf("blue list contains a black card:\n%s", blue)
+	}
+
+	details := callTool(t, mcpServer, "get_card_details", map[string]any{paramName: "Rhystic Study"})
+	assertContainsAll(t, details, "**Game Changer:** Yes")
 }
 
 // TestMoxfieldToolsE2E covers the two Moxfield tools whose arguments must be discovered live:

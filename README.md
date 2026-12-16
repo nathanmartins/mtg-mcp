@@ -13,7 +13,7 @@ information, rulings, pricing, deck validation tools, and multi-platform deck im
 
 ### Tools (AI-Callable Functions)
 
-#### Scryfall Card Data (8 tools)
+#### Scryfall Card Data (9 tools)
 
 1. **search_cards** – Search for MTG cards using Scryfall search syntax
     - Supports advanced queries (colors, types, abilities, etc.)
@@ -24,6 +24,7 @@ information, rulings, pricing, deck validation tools, and multi-platform deck im
     - Oracle text and rules
     - Mana cost, type, power/toughness
     - Color identity
+    - Game Changer status
     - Format legalities across all formats
     - Artist and set information
 
@@ -62,6 +63,10 @@ information, rulings, pricing, deck validation tools, and multi-platform deck im
     - Selectable size (small, normal, large, png, art_crop, border_crop)
     - Renders inline in MCP Apps hosts via a `ui://mtg-card` widget
     - Text summary with a Scryfall link as a fallback
+
+9. **get_game_changers** – Get the current Commander Game Changers list
+    - Real-time data from Scryfall, with the total count
+    - Optional color identity filter (e.g. `WU`, or `C` for colorless)
 
 #### Moxfield Integration (3 tools)
 
@@ -352,6 +357,7 @@ Once connected to Claude Desktop, you can ask questions like:
 - "What are the official rulings for Doubling Season?"
 - "How much does Sol Ring cost in BRL?"
 - "Show me the current Commander banned list"
+- "Which Game Changers can I play in an Azorius deck?"
 - "Validate my Commander deck with Atraxa as commander"
 
 **Moxfield:**

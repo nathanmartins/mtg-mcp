@@ -22,6 +22,7 @@ var (
 	errCollectorNeedsSet = errors.New("collector_number requires set")
 	errNoBackFace        = errors.New("no back face image available for this card")
 	errNoBRLRate         = errors.New("exchange rate response has no BRL rate")
+	errIncompleteList    = errors.New("scryfall returned an incomplete list")
 )
 
 func (s *Server) handleSearchCards(
@@ -135,6 +136,8 @@ func (s *Server) handleGetCardDetails(
 		}
 		_, _ = fmt.Fprintf(&output, "**Color Identity:** %s\n", strings.Join(colors, ", "))
 	}
+
+	output.WriteString(gameChangerLine(card.GameChanger))
 
 	output.WriteString("\n**Format Legalities:**\n")
 	_, _ = fmt.Fprintf(&output, "- Commander: %s\n", card.Legalities.Commander)
@@ -569,6 +572,86 @@ func (s *Server) handleGetBannedList(
 	output.WriteString("*Last updated: This query fetches real-time data*\n")
 
 	return mcp.NewToolResultText(output.String()), nil
+}
+
+// gameChangerLine renders a card's Game Changer flag for get_card_details. Scryfall omits the
+// flag when it is unknown, and then nothing is printed.
+func gameChangerLine(gameChanger *bool) string {
+	switch {
+	case gameChanger == nil:
+		return ""
+	case *gameChanger:
+		return "**Game Changer:** Yes\n"
+	default:
+		return "**Game Changer:** No\n"
+	}
+}
+
+func (s *Server) handleGetGameChangers(
+	ctx context.Context,
+	request mcp.CallToolRequest,
+) (*mcp.CallToolResult, error) {
+	colors, err := colorIdentityArg(request.GetArguments(), paramColorIdentity)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+
+	query := "is:gamechanger"
+	if colors != "" {
+		query += " id<=" + colors
+	}
+
+	cards, err := s.searchAllCards(ctx, query)
+	if err != nil {
+		logging.Get().Error().Err(err).Str("tool", "get_game_changers").Str("query", query).
+			Msg("Failed to fetch Game Changers")
+		return mcp.NewToolResultError(fmt.Sprintf("Failed to fetch Game Changers: %v", err)), nil
+	}
+
+	var output strings.Builder
+	output.WriteString("# Commander Game Changers\n\n")
+	if colors != "" {
+		_, _ = fmt.Fprintf(&output, "Playable within color identity: %s\n", strings.ToUpper(colors))
+	}
+	_, _ = fmt.Fprintf(&output, "Total Game Changers: %d\n\n", len(cards))
+
+	for i, card := range cards {
+		_, _ = fmt.Fprintf(&output, "%d. %s\n", i+1, card.Name)
+	}
+
+	output.WriteString("\n*Source: Scryfall, fetched live*\n")
+
+	return mcp.NewToolResultText(output.String()), nil
+}
+
+// searchAllCards returns every card matching query, following Scryfall's pagination. It fails
+// rather than return fewer cards than Scryfall reports. No match yields an empty list, although
+// Scryfall answers it with a 404.
+func (s *Server) searchAllCards(ctx context.Context, query string) ([]scryfall.Card, error) {
+	var cards []scryfall.Card
+	for page := 1; ; page++ {
+		result, err := s.scryfallClient.SearchCards(ctx, query, scryfall.SearchCardsOptions{
+			Order: cardSortOrderName,
+			Page:  page,
+		})
+		if err != nil {
+			scryfallErr, ok := errors.AsType[*scryfall.Error](err)
+			if page == 1 && ok && scryfallErr.Status == http.StatusNotFound {
+				return nil, nil
+			}
+			return nil, fmt.Errorf("search page %d: %w", page, err)
+		}
+
+		cards = append(cards, result.Cards...)
+		// An empty page cannot make progress, so stop even if it claims there is more.
+		if result.HasMore && len(result.Cards) > 0 {
+			continue
+		}
+		if result.HasMore || len(cards) < result.TotalCards {
+			return nil, fmt.Errorf("%w: got %d of %d cards", errIncompleteList, len(cards), result.TotalCards)
+		}
+		return cards, nil
+	}
 }
 
 func (s *Server) handleValidateDeck(
