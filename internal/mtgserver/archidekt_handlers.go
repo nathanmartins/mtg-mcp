@@ -8,6 +8,7 @@ import (
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/nathanmartins/mtg-mcp/internal/archidekt"
+	"github.com/nathanmartins/mtg-mcp/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/internal/logging"
 )
 
@@ -193,23 +194,69 @@ func archidektSearchParamsFromRequest(commander string, args map[string]any) (ar
 	return params, nil
 }
 
+// archidektCommanderFormat reports whether Archidekt has the format and its decks have a commander.
+func archidektCommanderFormat(format formats.Format) bool {
+	return formats.OnArchidekt(format) && format.HasCommander
+}
+
+// archidektFormatParams completes the search parameters with the format and card arguments. Decks of
+// a format with a commander are searched by commander, and card only narrows that search; in a
+// format without one, card is required and commander rejected. Brackets exist only in Commander.
+func archidektFormatParams(
+	format formats.Format, commander string, args map[string]any,
+) (archidekt.SearchParams, error) {
+	card, err := optionalStringArg(args, paramCard)
+	if err != nil {
+		return archidekt.SearchParams{}, err
+	}
+	if !format.HasCommander {
+		if unwanted, argErr := optionalStringArg(args, paramCommander); argErr != nil || unwanted != "" {
+			return archidekt.SearchParams{}, fmt.Errorf("%w %s: %s decks have no commander, use %s instead",
+				errInvalid, paramCommander, format.Label, paramCard)
+		}
+		if card == "" {
+			return archidekt.SearchParams{}, fmt.Errorf("%w %s: %s decks have no commander, so a card name is required",
+				errInvalid, paramCard, format.Label)
+		}
+	}
+
+	params, err := archidektSearchParamsFromRequest(commander, args)
+	if err != nil {
+		return params, err
+	}
+	if params.Bracket != 0 && format != formats.Commander() {
+		return params, fmt.Errorf("%w %s: only Commander decks have a bracket, %s decks do not",
+			errInvalid, paramBracket, format.Label)
+	}
+	params.Format, params.Card = format, card
+	return params, nil
+}
+
 func (s *Server) handleSearchArchidektDecks(
 	ctx context.Context,
 	request mcp.CallToolRequest,
 ) (*mcp.CallToolResult, error) {
-	commander, err := request.RequireString(paramCommander)
+	format, err := formatArg(request.GetArguments(), formats.OnArchidekt)
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
+	var commander string
+	if format.HasCommander {
+		if commander, err = request.RequireString(paramCommander); err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+	}
 
-	params, err := archidektSearchParamsFromRequest(commander, request.GetArguments())
+	params, err := archidektFormatParams(format, commander, request.GetArguments())
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 
 	logging.Get().Info().
 		Str("tool", "search_archidekt_decks").
+		Str(paramFormat, params.Format.Name).
 		Str(paramCommander, params.Commander).
+		Str(paramCard, params.Card).
 		Int("bracket", params.Bracket).
 		Str("sort", params.Sort).
 		Bool("ascending", params.Ascending).
@@ -222,7 +269,9 @@ func (s *Server) handleSearchArchidektDecks(
 		logging.Get().Error().
 			Err(err).
 			Str("tool", "search_archidekt_decks").
+			Str(paramFormat, params.Format.Name).
 			Str(paramCommander, params.Commander).
+			Str(paramCard, params.Card).
 			Msg("Failed to search Archidekt decks")
 		return mcp.NewToolResultError(fmt.Sprintf("Failed to search Archidekt decks: %v", err)), nil
 	}

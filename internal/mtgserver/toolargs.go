@@ -23,6 +23,7 @@ const (
 	searchSortDefault = "views"
 	// paramFormat is the format argument; formatOption documents it and formatArg reads it.
 	paramFormat = "format"
+	paramCard   = "card"
 )
 
 // formatOption declares the optional format argument of a tool whose data source has the

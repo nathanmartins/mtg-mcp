@@ -22,6 +22,7 @@ A different value is rejected with the list of accepted ones.
 | ---- | ---------------- |
 | `check_commander_legality`, `get_banned_list` | All known formats (Scryfall) |
 | `search_combos` | `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `commander`, `predh`, `oathbreaker`, `brawl`, `alchemy`, `premodern` |
+| `search_archidekt_decks` | All known formats except `oldschool` |
 
 Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `commander`, `paupercommander`, `duel`,
 `predh`, `oathbreaker`, `tlr` (Tiny Leaders), `brawl`, `standardbrawl`, `historic`, `timeless`, `alchemy`, `gladiator`,
@@ -142,13 +143,20 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
     - Paginated results with direct deck URLs
     - Format name, view count, and last-updated date for each deck
 
-3. **search_archidekt_decks** – Search public Commander decks by commander name
+3. **search_archidekt_decks** – Search public decks by commander name, or by card in formats without a commander
     - Required `commander` parameter (card name, e.g. `"Atraxa, Praetors' Voice"`)
     - Optional `bracket` filter (1–4; omit to search all brackets)
     - Optional `sort` (`views`, `updated`, `created`, `price`, `size`; default `views`)
       and `sort_direction` (`asc`/`desc`; default `desc`)
     - Optional filters: `colors` (e.g. `WU`), `deck_size` (exact card count),
       `author` (Archidekt username), `name` (deck-name substring)
+    - Optional `format` (default `commander`; see [Formats](#formats)) and `card`, which combine as follows:
+        - Formats with a commander (`commander`, `paupercommander`, `duel`, `predh`, `oathbreaker`, `tlr`, `brawl`,
+          `standardbrawl`): `commander` is required, `card` is an optional extra filter
+        - All other formats: `card` is required instead, and `commander` is rejected
+        - `bracket` is rejected outside `commander`
+    - `commander` and `card` take the full card name; double-faced cards need both faces
+      (`"Delver of Secrets // Insectile Aberration"`)
     - Pagination via `page` (1-based, max 1000 — Archidekt's count saturates at 1000, so
       nothing is reachable beyond it) and `limit` (default 10, max 60)
     - Invalid sort or out-of-range values return an explicit error instead of a silent fallback
@@ -418,6 +426,8 @@ Once connected to Claude Desktop, you can ask questions like:
 - "What are the official rulings for Doubling Season?"
 - "How much does Sol Ring cost in BRL?"
 - "Show me the current Commander banned list"
+- "Is Sol Ring legal in Vintage?"
+- "What is banned in Pauper?"
 - "Which Game Changers can I play in an Azorius deck?"
 - "Validate my Commander deck with Atraxa as commander"
 - "Validate my deck with Tymna the Weaver and Kraum, Ludevic's Opus as commanders"
@@ -435,6 +445,7 @@ Once connected to Claude Desktop, you can ask questions like:
 - "Fetch this Archidekt deck: <https://archidekt.com/decks/12345>"
 - "Show me decks by user NorwegianWhaler on Archidekt"
 - "What's the commander and decklist for Archidekt deck 67890?"
+- "Find popular Pauper decks with Tolarian Terror on Archidekt"
 
 **EDHREC:**
 
@@ -446,6 +457,7 @@ Once connected to Claude Desktop, you can ask questions like:
 **Commander Spellbook:**
 
 - "Which combos use Thassa's Oracle in Dimir?"
+- "Which Pauper combos use Ivy Lane Denizen?"
 - "Which combos are in my deck, and which am I one card short of?"
 - "Which Commander bracket is my deck, and why?"
 

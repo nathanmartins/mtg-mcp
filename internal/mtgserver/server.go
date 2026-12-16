@@ -359,11 +359,15 @@ func (s *Server) registerArchidektTools(mcpServer *server.MCPServer) {
 	searchArchidektDecksTool := mcp.NewTool(
 		"search_archidekt_decks",
 		mcp.WithDescription(
-			"Search public Commander decks on Archidekt by commander name, with pagination and sorting",
+			"Search public decks on Archidekt by commander name, or by a card they contain in formats without a commander, "+
+				"with pagination and sorting",
 		),
-		mcp.WithString(paramCommander,
-			mcp.Required(),
-			mcp.Description("Commander card name (e.g., 'Atraxa, Praetors' Voice')"),
+		mcp.WithString(
+			paramCommander,
+			mcp.Description(
+				"Commander card name (e.g., 'Atraxa, Praetors' Voice'). Required in formats with a commander "+
+					"("+formats.Names(archidektCommanderFormat)+"), rejected in the others",
+			),
 		),
 		mcp.WithNumber("bracket",
 			mcp.Description("Filter by EDH bracket (1–4). Omit to return all brackets."),
@@ -391,6 +395,11 @@ func (s *Server) registerArchidektTools(mcpServer *server.MCPServer) {
 		),
 		mcp.WithString(paramName,
 			mcp.Description("Filter by deck-name substring"),
+		),
+		formatOption(formats.OnArchidekt, "Only commander takes the bracket filter."),
+		mcp.WithString(paramCard,
+			mcp.Description("Full name of a card the decks contain, a double-faced card as 'Front // Back'. "+
+				"Required in formats without a commander, an optional extra filter in the others"),
 		),
 	)
 	mcpServer.AddTool(searchArchidektDecksTool, s.handleSearchArchidektDecks)
