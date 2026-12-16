@@ -81,7 +81,7 @@ func toolE2ECases() map[string]toolE2ECase {
 		// with off-color Birgi in the list, the API alone would count red as playable.
 		"find_deck_combos": {
 			map[string]any{
-				paramCommander: "Thrasios, Triton Hero", spellbookPartnerArg: "Tymna the Weaver",
+				paramCommander: "Thrasios, Triton Hero", paramPartner: "Tymna the Weaver",
 				argDecklist: "1 Thassa's Oracle\n1 Demonic Consultation\n1 Birgi, God of Storytelling\n1 Notacard Foo",
 			},
 			[]string{
@@ -91,9 +91,9 @@ func toolE2ECases() map[string]toolE2ECase {
 		},
 		"estimate_bracket": {
 			map[string]any{
-				paramCommander:      "Thrasios, Triton Hero",
-				spellbookPartnerArg: "Tymna the Weaver",
-				argDecklist:         "1 Thassa's Oracle\n1 Demonic Consultation\n1 Armageddon\n1 Time Warp\n5 Island\n1 Notacard Foo",
+				paramCommander: "Thrasios, Triton Hero",
+				paramPartner:   "Tymna the Weaver",
+				argDecklist:    "1 Thassa's Oracle\n1 Demonic Consultation\n1 Armageddon\n1 Time Warp\n5 Island\n1 Notacard Foo",
 			},
 			[]string{
 				"checked here:** 5 (Unlimited)", "**Cards rated:** 11", "Armageddon", "Time Warp",

@@ -164,7 +164,7 @@ func TestHandleFindDeckCombosRejectsBadArguments(t *testing.T) {
 		"missing decklist":  {map[string]any{paramCommander: testAtraxa}, argDecklist},
 		"blank commander":   {deck(map[string]any{paramCommander: " "}), "expected a card name"},
 		"empty decklist":    {deck(map[string]any{argDecklist: "\n"}), "no card names"},
-		"wrong partner":     {deck(map[string]any{spellbookPartnerArg: 1.0}), spellbookPartnerArg},
+		"wrong partner":     {deck(map[string]any{paramPartner: 1.0}), paramPartner},
 		"zero limit":        {deck(map[string]any{argLimit: 0.0}), argLimit},
 		"unknown commander": {deck(nil), "commander not recognized by Commander Spellbook"},
 	} {

@@ -177,26 +177,13 @@ func (s *Server) registerTools(mcpServer *server.MCPServer) {
 	// Tool 7: Validate Deck
 	validateDeckTool := mcp.NewTool(
 		"validate_deck",
-		mcp.WithDescription(
-			"Validate a Commander deck for format legality (100 cards, singleton, color identity, banned cards)",
-		),
-		mcp.WithString(paramCommander,
-			mcp.Required(),
-			mcp.Description("Commander card name"),
-		),
-		mcp.WithString(paramPartner,
-			mcp.Description(
-				"Second commander card name, for decks with two commanders (Partner, Partner with, Friends forever, "+
-					"Choose a Background, Doctor's companion); omit it for a single commander",
+		append(
+			deckOptions(),
+			mcp.WithDescription(
+				"Validate a Commander deck for format legality (100 cards, singleton, color identity, banned cards), "+
+					"given as a decklist or as a Moxfield or Archidekt link",
 			),
-		),
-		mcp.WithString(
-			"decklist",
-			mcp.Required(),
-			mcp.Description(
-				"Decklist without the commander(s), as JSON array of card names or newline-separated card names with quantities (e.g., '1 Sol Ring')",
-			),
-		),
+		)...,
 	)
 	mcpServer.AddTool(validateDeckTool, s.handleValidateDeck)
 
@@ -529,9 +516,10 @@ func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
 	findDeckCombosTool := mcp.NewTool(
 		"find_deck_combos",
 		append(
-			spellbookDeckOptions(),
+			deckOptions(),
 			mcp.WithDescription(
-				"Find the combos in a Commander deck with Commander Spellbook: combos the deck already contains, "+
+				"Find the combos in a Commander deck (a decklist, or a Moxfield or Archidekt link) with Commander "+
+					"Spellbook: combos the deck already contains, "+
 					"and combos it is one card short of, naming the missing card",
 			),
 			mcp.WithNumber("limit",
@@ -545,10 +533,10 @@ func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
 	estimateBracketTool := mcp.NewTool(
 		"estimate_bracket",
 		append(
-			spellbookDeckOptions(),
+			deckOptions(),
 			mcp.WithDescription(
-				"Estimate the lowest official Commander bracket (limits of December 14, 2026) a deck fits, from Commander "+
-					"Spellbook data, and explain it: Game Changers, mass land denial, extra turns, banned cards and "+
+				"Estimate the lowest official Commander bracket (limits of December 14, 2026) a deck (a decklist, or a "+
+					"Moxfield or Archidekt link) fits, from Commander Spellbook data, and explain it: Game Changers, mass land denial, extra turns, banned cards and "+
 					"two-card combos. Permanent fast mana is not checked. This is an estimate, not a ruling.",
 			),
 			mcp.WithNumber("limit",
@@ -558,26 +546,6 @@ func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
 		)...,
 	)
 	mcpServer.AddTool(estimateBracketTool, s.handleEstimateBracket)
-}
-
-// spellbookDeckOptions are the arguments of the tools that take a whole deck.
-func spellbookDeckOptions() []mcp.ToolOption {
-	return []mcp.ToolOption{
-		mcp.WithString(paramCommander,
-			mcp.Required(),
-			mcp.Description("Commander card name"),
-		),
-		mcp.WithString(spellbookPartnerArg,
-			mcp.Description("Second commander card name, for decks with two commanders"),
-		),
-		mcp.WithString(spellbookDecklistArg,
-			mcp.Required(),
-			mcp.Description(
-				"Decklist without the commander(s), as JSON array of card names or newline-separated card names "+
-					"with quantities (e.g., '1 Sol Ring')",
-			),
-		),
-	}
 }
 
 // registerResources registers MCP resources.
