@@ -67,7 +67,11 @@ func toolE2ECases() map[string]toolE2ECase {
 			[]string{testAtraxaShort},
 		},
 		// Letters, not a page name: checks the WUBRG mapping against the live pages.
-		"get_edhrec_combos":    {map[string]any{argColors: "uw", argLimit: 3.0}, []string{"Popular Combos"}},
+		"get_edhrec_combos": {map[string]any{argColors: "uw", argLimit: 3.0}, []string{"Popular Combos"}},
+		"search_combos": {
+			map[string]any{spellbookCardsArg: "Thassa's Oracle\nDemonic Consultation", spellbookColorsArg: "UB"},
+			[]string{"Win the game", "Ruthless (bracket 4+)", "commanderspellbook.com/combo/"},
+		},
 		"get_edhrec_set_cards": {map[string]any{paramSet: "blb", argLimit: 3.0}, []string{"EDHREC Set Overview"}},
 	}
 }

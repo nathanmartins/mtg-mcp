@@ -151,6 +151,7 @@ information, rulings, pricing, deck validation tools, and multi-platform deck im
     - Optional `price_tier` (`budget` or `expensive`)
 
 2. **get_edhrec_combos** – Get popular combos for color combinations
+    - Works by color only; to look up combos by card, use `search_combos`
     - Combo cards and prerequisites
     - Combo results (e.g., "Infinite mana", "Win the game")
     - Usage statistics and percentages
@@ -161,6 +162,18 @@ information, rulings, pricing, deck validation tools, and multi-platform deck im
     - New commanders the set introduced, with their deck counts
     - The set's cards with the share of eligible decks playing them
     - Takes the short lowercase set code (`blb`, `c21`); full set names are not accepted
+
+#### Commander Spellbook Combos (1 tool)
+
+Unlike `get_edhrec_combos`, which lists the popular combos of a color combination, these tools start from cards.
+
+1. **search_combos** – Find combos that use one or more given cards
+    - Cards, result, prerequisites, mana needed and steps of each combo
+    - Color identity, number of EDHREC decks, bracket tag and a link to the combo
+    - Optional `color_identity` filter (e.g. `UB`, or `C` for colorless)
+    - Optional `limit` (default 5, max 20); the output states how many combos matched in total
+    - Matches exact names first (either face of a double-faced card), then partial names, and says which it did
+    - Only lists combos legal in Commander
 
 ### Resources (Data Sources)
 
@@ -375,6 +388,10 @@ Once connected to Claude Desktop, you can ask questions like:
 - "What are high-synergy cards for Meren of Clan Nel Toth?"
 - "Get me the top 5-color combos for WUBRG"
 
+**Commander Spellbook:**
+
+- "Which combos use Thassa's Oracle in Dimir?"
+
 ## Architecture
 
 ### Technology Stack
@@ -425,6 +442,11 @@ Once connected to Claude Desktop, you can ask questions like:
     - **Rate limit:** Recommend 1 request/second
     - Cached data (may not be real-time)
 
+7. **Commander Spellbook:** Public API (<https://backend.commanderspellbook.com>)
+    - Combo database with steps, prerequisites and bracket tags
+    - No API key required
+    - The bracket numbers shown next to a tag follow the mapping Commander Spellbook's own website uses
+
 ## Project Structure
 
 - `cmd/mtg-mcp` holds the binary's entrypoint.
@@ -446,10 +468,12 @@ mtg-mcp/
 │   │   ├── moxfield_handlers.go  # Moxfield tools
 │   │   ├── archidekt_handlers.go # Archidekt tools
 │   │   ├── edhrec_handlers.go    # EDHREC tools
+│   │   ├── spellbook_handlers.go # Commander Spellbook tools
 │   │   └── rules_handlers.go     # Comprehensive Rules tools
 │   ├── moxfield/            # Moxfield API client, commander verification, deck formatting
 │   ├── archidekt/           # Archidekt API client, deck search, deck formatting
 │   ├── edhrec/              # EDHREC JSON pages client and formatting
+│   ├── spellbook/           # Commander Spellbook client and formatting
 │   ├── rules/               # Comprehensive Rules fetcher, parser and cache
 │   ├── deckfmt/             # Decklist grouping shared by the Moxfield and Archidekt formatters
 │   ├── httpx/               # Shared HTTP GET/JSON helpers with timeouts and status errors
@@ -537,7 +561,8 @@ MTG_MCP_TEST_LOGS=1 go test -v -run TestHandleValidateDeck ./internal/mtgserver/
 
 ### End-to-End (E2E) Tests
 
-E2E tests validate the integration with real external APIs (Scryfall, EDHREC, Moxfield, Archidekt, WotC rules).
+E2E tests validate the integration with real external APIs (Scryfall, EDHREC, Moxfield, Archidekt,
+Commander Spellbook, WotC rules).
 They sit behind the `e2e` build tag, so `go test ./...` never calls the real APIs. Run them now and then, not on
 every change, to avoid hammering the upstream services. They test:
 
@@ -581,6 +606,7 @@ The workflow:
 - `internal/edhrec/e2e_test.go` - EDHREC API integration tests
 - `internal/moxfield/e2e_test.go` - Moxfield API integration tests
 - `internal/rules/e2e_test.go` - Comprehensive Rules fetch integration tests
+- `internal/spellbook/e2e_test.go` - Commander Spellbook API integration tests
 - `internal/httpx/json_v2_e2e_test.go` - checks `encoding/json/v2` decodes real responses like v1
 - `internal/mtgserver/scryfall_e2e_test.go` and `scryfall_image_e2e_test.go` - Scryfall API integration tests
 - `internal/mtgserver/tools_e2e_test.go` - calls every MCP tool and reads every resource against the live APIs

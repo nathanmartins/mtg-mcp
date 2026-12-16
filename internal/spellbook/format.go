@@ -1,0 +1,159 @@
+package spellbook
+
+import (
+	"fmt"
+	"strings"
+)
+
+// FormatSearchResult renders a combo search as Markdown, each combo with its steps.
+func FormatSearchResult(result *SearchResult, params SearchParams) string {
+	var out strings.Builder
+	_, _ = fmt.Fprintf(&out, "# Combos with %s\n\n", strings.Join(params.Cards, " + "))
+	if params.Colors != "" {
+		_, _ = fmt.Fprintf(&out, "**Within color identity:** %s\n\n", params.Colors)
+	}
+
+	if len(result.Combos) == 0 {
+		out.WriteString("No Commander-legal combo found.\n")
+		for _, card := range result.UnmatchedCards {
+			_, _ = fmt.Fprintf(&out, "- %q matches no card in any known combo: "+
+				"check the spelling, or the card has no combos yet.\n", card)
+		}
+		return out.String()
+	}
+
+	if result.PartialNames {
+		out.WriteString("⚠️ No combo uses cards with exactly these names. " +
+			"These combos use cards whose names contain the given text.\n\n")
+	}
+	_, _ = fmt.Fprintf(&out, "Showing %d of %d Commander-legal combos, most popular first.\n",
+		len(result.Combos), result.Total)
+
+	for i := range result.Combos {
+		writeComboDetails(&out, i+1, &result.Combos[i])
+	}
+	out.WriteString("\n*Source: Commander Spellbook. Bracket tags are its own estimates.*\n")
+	return out.String()
+}
+
+// writeComboDetails writes everything needed to play a combo.
+func writeComboDetails(out *strings.Builder, number int, combo *Variant) {
+	_, _ = fmt.Fprintf(out, "\n## %d. %s\n\n", number, combo.cardNames())
+	_, _ = fmt.Fprintf(out, "**Result:** %s\n", combo.results())
+
+	out.WriteString("**Needs:**\n")
+	for i := range combo.Uses {
+		_, _ = fmt.Fprintf(out, "- %s\n", combo.Uses[i].describe())
+	}
+	for _, template := range combo.Requires {
+		_, _ = fmt.Fprintf(out, "- %s (any card of this kind)\n",
+			withQuantity(template.Template.Name, template.Quantity))
+	}
+	if combo.ManaNeeded != "" {
+		_, _ = fmt.Fprintf(out, "- Mana: %s\n", combo.ManaNeeded)
+	}
+	for _, prerequisites := range []string{combo.EasyPrerequisites, combo.NotablePrerequisites} {
+		for _, line := range nonEmptyLines(prerequisites) {
+			_, _ = fmt.Fprintf(out, "- %s\n", line)
+		}
+	}
+
+	out.WriteString("\n**Steps:**\n")
+	for i, step := range nonEmptyLines(combo.Description) {
+		_, _ = fmt.Fprintf(out, "%d. %s\n", i+1, step)
+	}
+	_, _ = fmt.Fprintf(out, "\n%s\n", combo.facts())
+}
+
+// cardNames joins the names of the combo's cards and card slots.
+func (v *Variant) cardNames() string {
+	names := make([]string, 0, len(v.Uses)+len(v.Requires))
+	for i := range v.Uses {
+		names = append(names, withQuantity(v.Uses[i].Card.Name, v.Uses[i].Quantity))
+	}
+	for _, template := range v.Requires {
+		names = append(names, "["+withQuantity(template.Template.Name, template.Quantity)+"]")
+	}
+	return strings.Join(names, " + ")
+}
+
+func (v *Variant) results() string {
+	names := make([]string, len(v.Produces))
+	for i, produced := range v.Produces {
+		names[i] = produced.Feature.Name
+	}
+	return strings.Join(names, ", ")
+}
+
+// facts renders the combo's metadata and link on one line.
+func (v *Variant) facts() string {
+	facts := []string{"Color identity: " + v.Identity}
+	if v.Popularity > 0 {
+		facts = append(facts, fmt.Sprintf("In %d EDHREC decks", v.Popularity))
+	}
+	facts = append(facts, "Bracket tag: "+v.BracketTag.Label(), comboPageURL+v.ID+"/")
+	return strings.Join(facts, " · ")
+}
+
+// describe renders a card with its starting zones and required state, such as
+// "Isochron Scepter (battlefield)".
+func (u *CardUse) describe() string {
+	var details []string
+	switch len(u.ZoneLocations) {
+	case 0:
+	case len(zoneNames()):
+		details = append(details, "any zone")
+	default:
+		zones := make([]string, len(u.ZoneLocations))
+		for i, code := range u.ZoneLocations {
+			zones[i] = zoneName(code)
+		}
+		details = append(details, strings.Join(zones, " or "))
+	}
+	if u.MustBeCommander {
+		details = append(details, "must be your commander")
+	}
+	for _, state := range []string{
+		u.BattlefieldCardState, u.ExileCardState, u.LibraryCardState, u.GraveyardCardState,
+	} {
+		if state != "" {
+			details = append(details, state)
+		}
+	}
+
+	name := withQuantity(u.Card.Name, u.Quantity)
+	if len(details) == 0 {
+		return name
+	}
+	return name + " (" + strings.Join(details, ", ") + ")"
+}
+
+func zoneNames() map[string]string {
+	return map[string]string{
+		"H": "hand", "B": "battlefield", "C": "command zone", "E": "exile", "G": "graveyard", "L": "library",
+	}
+}
+
+func zoneName(code string) string {
+	if name, ok := zoneNames()[code]; ok {
+		return name
+	}
+	return code
+}
+
+func withQuantity(name string, quantity int) string {
+	if quantity > 1 {
+		return fmt.Sprintf("%dx %s", quantity, name)
+	}
+	return name
+}
+
+func nonEmptyLines(text string) []string {
+	var lines []string
+	for line := range strings.SplitSeq(text, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	return lines
+}

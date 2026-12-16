@@ -1,0 +1,188 @@
+// Package spellbook is a client for Commander Spellbook's public combo database: searching
+// combos by card, plus the Markdown rendering of the results.
+package spellbook
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/nathanmartins/mtg-mcp/internal/httpx"
+)
+
+const (
+	// DefaultBaseURL is the live Commander Spellbook API.
+	DefaultBaseURL = "https://backend.commanderspellbook.com"
+	// comboPageURL is the human-readable page of a combo; its ID follows.
+	comboPageURL = "https://commanderspellbook.com/combo/"
+	sourceName   = "Commander Spellbook API"
+
+	// DefaultSearchLimit is the default number of combos one search returns.
+	DefaultSearchLimit = 5
+	// MaxSearchLimit caps that number: each combo is shown with its steps, which adds up.
+	MaxSearchLimit = 20
+	// MaxSearchCards bounds the card names one search combines.
+	MaxSearchCards = 10
+)
+
+// Variant is one combo: a concrete set of cards and the result they produce. Only the fields
+// the tools show are decoded; the API also sends six image URLs per card.
+type Variant struct {
+	ID                   string         `json:"id"`
+	Uses                 []CardUse      `json:"uses"`
+	Requires             []TemplateUse  `json:"requires"`
+	Produces             []FeatureCount `json:"produces"`
+	Identity             string         `json:"identity"`
+	ManaNeeded           string         `json:"manaNeeded"`
+	EasyPrerequisites    string         `json:"easyPrerequisites"`
+	NotablePrerequisites string         `json:"notablePrerequisites"`
+	Description          string         `json:"description"`
+	// Popularity is the number of EDHREC decks running the combo, 0 when unknown.
+	Popularity int        `json:"popularity"`
+	BracketTag BracketTag `json:"bracketTag"`
+}
+
+// CardUse is a card a combo needs, with the zones it may start in and the state it must be in.
+type CardUse struct {
+	Card                 NamedRef `json:"card"`
+	Quantity             int      `json:"quantity"`
+	ZoneLocations        []string `json:"zoneLocations"`
+	MustBeCommander      bool     `json:"mustBeCommander"`
+	BattlefieldCardState string   `json:"battlefieldCardState"`
+	ExileCardState       string   `json:"exileCardState"`
+	LibraryCardState     string   `json:"libraryCardState"`
+	GraveyardCardState   string   `json:"graveyardCardState"`
+}
+
+// TemplateUse is a slot any card of a kind can fill, such as "Creature with Persist".
+type TemplateUse struct {
+	Template NamedRef `json:"template"`
+	Quantity int      `json:"quantity"`
+}
+
+// FeatureCount is one result of a combo.
+type FeatureCount struct {
+	Feature NamedRef `json:"feature"`
+}
+
+// NamedRef is a nested API object of which only the name matters here.
+type NamedRef struct {
+	Name string `json:"name"`
+}
+
+// SearchParams selects combos. Colors holds WUBRG letters, or "C" for colorless; empty means
+// any color identity.
+type SearchParams struct {
+	Cards  []string
+	Colors string
+	Limit  int
+}
+
+// SearchResult is one page of combos, most popular first, out of Total matches.
+type SearchResult struct {
+	Total  int
+	Combos []Variant
+	// PartialNames reports that no combo uses cards with exactly the given names, so Combos
+	// holds combos whose card names merely contain them.
+	PartialNames bool
+	// UnmatchedCards lists the given names that match no card of any Commander-legal combo. It
+	// is only filled when the search found nothing.
+	UnmatchedCards []string
+}
+
+// variantPage is one page of the /variants/ endpoint.
+type variantPage struct {
+	Count   int       `json:"count"`
+	Results []Variant `json:"results"`
+}
+
+// Client fetches combos from a Commander Spellbook backend.
+type Client struct {
+	BaseURL string
+}
+
+// NewClient returns a client for the live Commander Spellbook API.
+func NewClient() *Client {
+	return &Client{BaseURL: DefaultBaseURL}
+}
+
+// SearchCombos finds the Commander-legal combos that use every given card. Names are matched
+// exactly first, a double-faced card also by one of its faces; if that finds nothing, any card
+// whose name contains the given text matches.
+func (c *Client) SearchCombos(ctx context.Context, params SearchParams) (*SearchResult, error) {
+	page, err := c.variants(ctx, searchQuery(params, exactCardTerm), params.Limit)
+	if err != nil {
+		return nil, err
+	}
+	if page.Count > 0 {
+		return &SearchResult{Total: page.Count, Combos: page.Results}, nil
+	}
+
+	page, err = c.variants(ctx, searchQuery(params, partialCardTerm), params.Limit)
+	if err != nil {
+		return nil, err
+	}
+	if page.Count > 0 {
+		return &SearchResult{Total: page.Count, Combos: page.Results, PartialNames: true}, nil
+	}
+
+	result := &SearchResult{}
+	for _, card := range params.Cards {
+		page, err = c.variants(ctx, searchQuery(SearchParams{Cards: []string{card}}, partialCardTerm), 1)
+		if err != nil {
+			return nil, err
+		}
+		if page.Count == 0 {
+			result.UnmatchedCards = append(result.UnmatchedCards, card)
+		}
+	}
+	return result, nil
+}
+
+// variants fetches the first limit combos matching a Commander Spellbook search query. The
+// API's default order is by descending popularity.
+func (c *Client) variants(ctx context.Context, query string, limit int) (*variantPage, error) {
+	values := url.Values{
+		"q":     {query},
+		"limit": {strconv.Itoa(limit)},
+		"count": {"true"}, // otherwise the API leaves the total out
+	}
+	var page variantPage
+	err := httpx.GetJSON(ctx, httpx.APIClient(), c.BaseURL+"/variants/?"+values.Encode(), sourceName, &page)
+	if err != nil {
+		return nil, err
+	}
+	return &page, nil
+}
+
+// searchQuery renders params in Commander Spellbook's search syntax.
+func searchQuery(params SearchParams, cardTerm func(name string) string) string {
+	terms := make([]string, 0, len(params.Cards)+2) //nolint:mnd // the legality and color terms
+	for _, card := range params.Cards {
+		terms = append(terms, cardTerm(card))
+	}
+	if params.Colors != "" {
+		terms = append(terms, "ci<="+params.Colors)
+	}
+	return strings.Join(append(terms, "legal:commander"), " ")
+}
+
+// exactCardTerm matches a full card name, or one face of a "Front // Back" name, because
+// players name double-faced cards by a single face.
+func exactCardTerm(name string) string {
+	return fmt.Sprintf("(card=%s or card:%s or card:%s)",
+		quoteTerm(name), quoteTerm(name+" // "), quoteTerm(" // "+name))
+}
+
+// partialCardTerm matches every card whose name contains name.
+func partialCardTerm(name string) string {
+	return "card:" + quoteTerm(name)
+}
+
+// quoteTerm quotes a search value. The query grammar only knows the escape \", so any other
+// backslash would make the query invalid.
+func quoteTerm(value string) string {
+	return `"` + strings.ReplaceAll(strings.ReplaceAll(value, `\`, ""), `"`, `\"`) + `"`
+}

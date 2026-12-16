@@ -1,0 +1,209 @@
+package spellbook
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/nathanmartins/mtg-mcp/internal/httpx"
+)
+
+// oracleCombo is a fully populated combo in the API's shape.
+func oracleCombo() Variant {
+	return Variant{
+		ID: testComboID,
+		Uses: []CardUse{
+			{Card: NamedRef{Name: testConsultation}, Quantity: 1, ZoneLocations: []string{"H"}},
+			{Card: NamedRef{Name: testOracle}, Quantity: 1, ZoneLocations: []string{"H", "C"}},
+		},
+		Produces:             []FeatureCount{{Feature: NamedRef{Name: testWin}}},
+		Identity:             "UB",
+		ManaNeeded:           "{U}{U}{B}",
+		NotablePrerequisites: "It is your turn.\n",
+		Description:          "Cast Demonic Consultation.\n\nCast Thassa's Oracle.",
+		Popularity:           155393,
+		BracketTag:           TagRuthless,
+	}
+}
+
+// searchServer answers /variants/ with the page respond returns for the search query.
+func searchServer(t *testing.T, respond func(query string) variantPage) *Client {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/variants/" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+		if r.URL.Query().Get("count") != "true" {
+			t.Error("the total must be requested, or the API sends null")
+		}
+		encodeJSON(t, w, respond(r.URL.Query().Get("q")))
+	}))
+	t.Cleanup(server.Close)
+	return &Client{BaseURL: server.URL}
+}
+
+func TestSearchCombosMatchesExactNamesFirst(t *testing.T) {
+	t.Parallel()
+	var queries []string
+	client := searchServer(t, func(query string) variantPage {
+		queries = append(queries, query)
+		return variantPage{Count: 24, Results: []Variant{oracleCombo()}}
+	})
+
+	result, err := client.SearchCombos(t.Context(), SearchParams{Cards: []string{testOracle}, Colors: "UB", Limit: 1})
+	if err != nil {
+		t.Fatalf("SearchCombos() error = %v", err)
+	}
+	want := `(card="Thassa's Oracle" or card:"Thassa's Oracle // " or card:" // Thassa's Oracle") ci<=UB legal:commander`
+	if !slices.Equal(queries, []string{want}) {
+		t.Errorf("queries = %q\nwant %q", queries, want)
+	}
+	if result.Total != 24 || len(result.Combos) != 1 || result.PartialNames {
+		t.Errorf("result = %+v", result)
+	}
+}
+
+func TestSearchCombosFallsBackToPartialNames(t *testing.T) {
+	t.Parallel()
+	client := searchServer(t, func(query string) variantPage {
+		if strings.Contains(query, "card=") {
+			return variantPage{}
+		}
+		return variantPage{Count: 1, Results: []Variant{oracleCombo()}}
+	})
+	result, err := client.SearchCombos(t.Context(), SearchParams{Cards: []string{"Thassa"}, Limit: 5})
+	if err != nil {
+		t.Fatalf("SearchCombos() error = %v", err)
+	}
+	if !result.PartialNames || len(result.Combos) != 1 {
+		t.Errorf("result = %+v, want one partial match", result)
+	}
+}
+
+func TestSearchCombosNamesUnmatchedCards(t *testing.T) {
+	t.Parallel()
+	client := searchServer(t, func(query string) variantPage {
+		// Only a lookup of the Oracle alone finds something: the combination does not exist.
+		if query == `card:"Thassa's Oracle" legal:commander` {
+			return variantPage{Count: 96, Results: []Variant{oracleCombo()}}
+		}
+		return variantPage{}
+	})
+	params := SearchParams{Cards: []string{testOracle, "Notacard"}, Limit: 5}
+	result, err := client.SearchCombos(t.Context(), params)
+	if err != nil {
+		t.Fatalf("SearchCombos() error = %v", err)
+	}
+	if !slices.Equal(result.UnmatchedCards, []string{"Notacard"}) {
+		t.Errorf("UnmatchedCards = %q", result.UnmatchedCards)
+	}
+	if text := FormatSearchResult(result, params); !strings.Contains(text, `"Notacard" matches no card`) {
+		t.Errorf("output does not name the unmatched card:\n%s", text)
+	}
+}
+
+func TestSearchCombosReportsStatus(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	t.Cleanup(server.Close)
+	_, err := (&Client{BaseURL: server.URL}).SearchCombos(t.Context(), SearchParams{Cards: []string{testOracle}})
+	if !httpx.HasStatus(err, http.StatusBadGateway) {
+		t.Errorf("error = %v, want status 502", err)
+	}
+}
+
+func TestQuoteTerm(t *testing.T) {
+	t.Parallel()
+	for input, want := range map[string]string{
+		testOracle:                      `"Thassa's Oracle"`,
+		`Kongming, "Sleeping Dragon"`:   `"Kongming, \"Sleeping Dragon\""`,
+		`x" or legal:vintage or card:\`: `"x\" or legal:vintage or card:"`,
+	} {
+		if got := quoteTerm(input); got != want {
+			t.Errorf("quoteTerm(%q) = %s, want %s", input, got, want)
+		}
+	}
+}
+
+// TestDecodeVariant decodes the API's raw shape, including null popularity and the fields the
+// client deliberately ignores.
+func TestDecodeVariant(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, `{"count":1,"next":null,"previous":null,"results":[{"id":"1-2","identity":"C",
+			"uses":[{"card":{"id":1,"name":"Basalt Monolith","imageUriFrontPng":"https://x"},"quantity":1,
+			"zoneLocations":["B"],"mustBeCommander":false,"battlefieldCardState":"untapped"}],
+			"requires":[{"template":{"id":3,"name":"Mana sink"},"quantity":2}],
+			"produces":[{"feature":{"id":2,"name":"Infinite mana"},"quantity":1}],
+			"popularity":null,"bracketTag":"O","prices":{"tcgplayer":"1.00"}}]}`)
+	}))
+	t.Cleanup(server.Close)
+	params := SearchParams{Cards: []string{"Basalt Monolith"}, Colors: "C", Limit: 5}
+	result, err := (&Client{BaseURL: server.URL}).SearchCombos(t.Context(), params)
+	if err != nil {
+		t.Fatalf("SearchCombos() error = %v", err)
+	}
+	text := FormatSearchResult(result, params)
+	for _, want := range []string{
+		"Basalt Monolith + [2x Mana sink]", "Basalt Monolith (battlefield, untapped)",
+		"2x Mana sink (any card of this kind)", "Infinite mana", "Oddball (bracket 2 or 3+)",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("output missing %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "EDHREC decks") || strings.Contains(text, "https://x") {
+		t.Errorf("output shows an unknown popularity or an image URL:\n%s", text)
+	}
+}
+
+func TestFormatSearchResult(t *testing.T) {
+	t.Parallel()
+	text := FormatSearchResult(
+		&SearchResult{Total: 24, Combos: []Variant{oracleCombo()}},
+		SearchParams{Cards: []string{testOracle}, Colors: "UB"},
+	)
+	for _, want := range []string{
+		"Showing 1 of 24", "Demonic Consultation + Thassa's Oracle", "**Result:** Win the game",
+		"Demonic Consultation (hand)", "Thassa's Oracle (hand or command zone)", "Mana: {U}{U}{B}",
+		"- It is your turn.", "1. Cast Demonic Consultation.\n2. Cast Thassa's Oracle.",
+		"Color identity: UB", "In 155393 EDHREC decks", "Ruthless (bracket 4+)",
+		"https://commanderspellbook.com/combo/742-1295/",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("output missing %q:\n%s", want, text)
+		}
+	}
+}
+
+func TestDescribeCardUse(t *testing.T) {
+	t.Parallel()
+	use := CardUse{
+		Card: NamedRef{Name: testOracle}, Quantity: 2, MustBeCommander: true,
+		ZoneLocations: []string{"H", "B", "C", "E", "G", "L"},
+	}
+	if got := use.describe(); got != "2x Thassa's Oracle (any zone, must be your commander)" {
+		t.Errorf("describe() = %q", got)
+	}
+	use = CardUse{Card: NamedRef{Name: testOracle}, Quantity: 1, ZoneLocations: []string{"X"}}
+	if got := use.describe(); got != "Thassa's Oracle (X)" {
+		t.Errorf("describe() with an unknown zone = %q", got)
+	}
+}
+
+func TestBracketTagLabel(t *testing.T) {
+	t.Parallel()
+	for tag, want := range map[BracketTag]string{
+		TagRuthless: "4+", TagSpicy: "3 or 4+", TagPowerful: "3+", TagOddball: "2 or 3+",
+		TagCore: "2+", TagExhibition: "1+", TagBanned: "not legal", "Z": "unknown tag Z",
+	} {
+		if got := tag.Label(); !strings.Contains(got, want) {
+			t.Errorf("%q.Label() = %q, want it to contain %q", tag, got, want)
+		}
+	}
+}
