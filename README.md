@@ -58,7 +58,7 @@ information, rulings, pricing, deck validation tools, and multi-platform deck im
     - Every card checked against the color identity (combined for two commanders) and the Commander banned list
     - Flags names Scryfall does not recognize
     - Looks cards up in batches of 75, so a full deck costs two Scryfall requests
-    - Supports JSON array or text format decklists
+    - Supports JSON array or text format decklists, or a deck link (see [Deck links](#deck-links))
 
 8. **get_card_image** – Get a card's image, localized by language
     - Language-specific printing with English fallback
@@ -183,7 +183,8 @@ Unlike `get_edhrec_combos`, which lists the popular combos of a color combinatio
     - Only lists combos legal in Commander
 
 2. **find_deck_combos** – Find the combos in a deck
-    - Required `commander` and `decklist` (same formats as `validate_deck`), optional `partner` for a second commander
+    - `commander` and `decklist` (same formats as `validate_deck`), optional `partner` for a second commander
+    - Or `deck_url` instead of all three (see [Deck links](#deck-links))
     - Combos the deck already contains, and combos one card short with the missing card named
     - One-card-short combos within the commanders' color identity are listed apart from those needing more colors
     - Optional `limit` per group (default 10, max 50); the rest is counted
@@ -191,13 +192,29 @@ Unlike `get_edhrec_combos`, which lists the popular combos of a color combinatio
       Scryfall supplies the full name
 
 3. **estimate_bracket** – Estimate a deck's Commander bracket
-    - Takes the same `commander`, `partner` and `decklist` arguments as `find_deck_combos`
+    - Takes the same deck arguments as `find_deck_combos`, including `deck_url`
     - Lowest official bracket the deck fits, by the limits Wizards announced on December 14, 2026
     - Reasons: Game Changers, mass land denial, extra turns, banned cards and two-card combos
     - Permanent fast mana is not checked, because the API does not flag it; the output says so
     - Also shows Commander Spellbook's own tag (e.g. `Ruthless`), an older scale that is not an official bracket
     - Optional `limit` for the combos shown (default 10, max 50); the rest is counted
     - An automatic estimate from cards and combos, not an official rating
+
+#### Deck links
+
+`validate_deck`, `find_deck_combos` and `estimate_bracket` take either `commander` and `decklist`, or `deck_url`:
+a link to a public deck on moxfield.com or archidekt.com.
+Bare deck IDs are not accepted, because they do not say which site is meant.
+
+- The output names the deck that was checked, with its site and link
+- The commanders and the main deck are read from the site. `deck_url` together with `decklist` is an error
+- If the deck has no commander marked, pass `commander` (and `partner`); one copy of each is taken out of the main deck.
+  If it has, they can be omitted, and naming a different commander is an error
+- Sideboard, maybeboard, tokens, attractions and stickers are left out
+- On Archidekt, a card's first category decides: it is left out if that is the sideboard or a category not included
+  in the deck
+- A companion, or an Oathbreaker signature spell on Moxfield, is named in the output but not checked
+- Decks in another format are checked by the Commander rules, and the output says so
 
 ### Resources (Data Sources)
 
@@ -404,6 +421,7 @@ Once connected to Claude Desktop, you can ask questions like:
 - "Which Game Changers can I play in an Azorius deck?"
 - "Validate my Commander deck with Atraxa as commander"
 - "Validate my deck with Tymna the Weaver and Kraum, Ludevic's Opus as commanders"
+- "Is this deck legal, and which bracket is it? <https://moxfield.com/decks/abc123>"
 
 **Moxfield:**
 
@@ -506,6 +524,7 @@ mtg-mcp/
 │   ├── mtgserver/           # MCP server: tool/resource registration and handlers
 │   │   ├── server.go        # Server type, tool and resource registration
 │   │   ├── toolargs.go      # Typed accessors for MCP tool arguments
+│   │   ├── deckargs.go      # Deck arguments shared by the deck tools (decklist or deck link)
 │   │   ├── resources.go     # Resource handlers (Commander rules, banned list)
 │   │   ├── prompts.go       # Prompts (guided deck building)
 │   │   ├── scryfall_handlers.go  # Scryfall tools (search, details, price, image, …)
@@ -519,6 +538,7 @@ mtg-mcp/
 │   ├── edhrec/              # EDHREC JSON pages client and formatting
 │   ├── spellbook/           # Commander Spellbook client and formatting
 │   ├── rules/               # Comprehensive Rules fetcher, parser and cache
+│   ├── decklist/            # Site-neutral decklist that the deck tools check
 │   ├── deckfmt/             # Decklist grouping shared by the Moxfield and Archidekt formatters
 │   ├── httpx/               # Shared HTTP GET/POST JSON helpers with timeouts and status errors
 │   └── logging/             # zerolog setup (stderr + log file, never stdout)
