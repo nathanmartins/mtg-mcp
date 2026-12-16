@@ -72,7 +72,34 @@ func toolE2ECases() map[string]toolE2ECase {
 			[]string{testAtraxaShort},
 		},
 		// Letters, not a page name: checks the WUBRG mapping against the live pages.
-		"get_edhrec_combos":    {map[string]any{argColors: "uw", argLimit: 3.0}, []string{"Popular Combos"}},
+		"get_edhrec_combos": {map[string]any{argColors: "uw", argLimit: 3.0}, []string{"Popular Combos"}},
+		"search_combos": {
+			map[string]any{spellbookCardsArg: "Thassa's Oracle\nDemonic Consultation", spellbookColorsArg: "UB"},
+			[]string{"Win the game", "Spellbook tag: Ruthless", "commanderspellbook.com/combo/"},
+		},
+		// Birgi is double-faced and named by the front face, which only resolves through Scryfall;
+		// with off-color Birgi in the list, the API alone would count red as playable.
+		"find_deck_combos": {
+			map[string]any{
+				paramCommander: "Thrasios, Triton Hero", spellbookPartnerArg: "Tymna the Weaver",
+				argDecklist: "1 Thassa's Oracle\n1 Demonic Consultation\n1 Birgi, God of Storytelling\n1 Notacard Foo",
+			},
+			[]string{
+				"identity:** GWUB", "Complete in this deck (1)", "Win the game", "Missing: **Tainted Pact**",
+				"recognize these names:**\n- Notacard Foo\n\n",
+			},
+		},
+		"estimate_bracket": {
+			map[string]any{
+				paramCommander:      "Thrasios, Triton Hero",
+				spellbookPartnerArg: "Tymna the Weaver",
+				argDecklist:         "1 Thassa's Oracle\n1 Demonic Consultation\n1 Armageddon\n1 Time Warp\n5 Island\n1 Notacard Foo",
+			},
+			[]string{
+				"checked here:** 5 (Unlimited)", "**Cards rated:** 11", "Armageddon", "Time Warp",
+				"lowest bracket 4, two-card combo", "- Notacard Foo\n",
+			},
+		},
 		"get_edhrec_set_cards": {map[string]any{paramSet: "blb", argLimit: 3.0}, []string{"EDHREC Set Overview"}},
 	}
 }

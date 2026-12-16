@@ -1,11 +1,13 @@
-// Package httpx holds the HTTP GET and JSON helpers shared by the upstream API clients.
+// Package httpx holds the HTTP GET, POST and JSON helpers shared by the upstream API clients.
 package httpx
 
 import (
+	"bytes"
 	"context"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"time"
@@ -66,11 +68,19 @@ func Get(ctx context.Context, rawURL string) (*http.Response, error) {
 
 // GetWithClient performs an HTTP GET request using the provided client (used for testing).
 func GetWithClient(ctx context.Context, rawURL string, client *http.Client) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	return send(ctx, client, http.MethodGet, rawURL, nil)
+}
+
+// send performs a request with the headers every upstream call carries. A non-nil body is JSON.
+func send(ctx context.Context, client *http.Client, method, rawURL string, body io.Reader) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, rawURL, body)
 	if err != nil {
 		return nil, fmt.Errorf("build request: %w", err)
 	}
 
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	req.Header.Set("User-Agent", "MTG-Commander-MCP-Server/1.0")
 	req.Header.Set("Accept", "application/json")
 
@@ -94,7 +104,28 @@ func GetJSON(ctx context.Context, client *http.Client, reqURL, source string, ta
 	defer func() {
 		_ = resp.Body.Close()
 	}()
+	return decodeJSON(resp, source, target)
+}
 
+// PostJSON POSTs payload as JSON to reqURL and handles the response the way GetJSON does.
+func PostJSON(ctx context.Context, client *http.Client, reqURL, source string, payload, target any) error {
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("failed to encode %s request: %w", source, err)
+	}
+	resp, err := send(ctx, client, http.MethodPost, reqURL, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = resp.Body.Close()
+	}()
+	return decodeJSON(resp, source, target)
+}
+
+// decodeJSON decodes a 200 response into target and reports any other status as a *StatusError.
+// The caller closes the body.
+func decodeJSON(resp *http.Response, source string, target any) error {
 	if resp.StatusCode != http.StatusOK {
 		return &StatusError{Source: source, StatusCode: resp.StatusCode}
 	}

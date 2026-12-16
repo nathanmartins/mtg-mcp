@@ -9,6 +9,7 @@ import (
 	"github.com/nathanmartins/mtg-mcp/internal/archidekt"
 	"github.com/nathanmartins/mtg-mcp/internal/edhrec"
 	"github.com/nathanmartins/mtg-mcp/internal/moxfield"
+	"github.com/nathanmartins/mtg-mcp/internal/spellbook"
 )
 
 func TestNew(t *testing.T) {
@@ -38,6 +39,9 @@ func TestNewWiresProductionClients(t *testing.T) {
 	if s.edhrec == nil || *s.edhrec != *edhrec.NewClient() {
 		t.Errorf("edhrec client = %+v, want edhrec.NewClient()", s.edhrec)
 	}
+	if s.spellbook == nil || *s.spellbook != *spellbook.NewClient() {
+		t.Errorf("spellbook client = %+v, want spellbook.NewClient()", s.spellbook)
+	}
 	if s.fetchExchangeRate == nil || s.fetchImage == nil {
 		t.Error("New() must wire the exchange-rate and image fetchers")
 	}
@@ -56,12 +60,13 @@ func TestRegisterToolsAndResources(t *testing.T) {
 	s.Register(mcpServer)
 
 	wantTools := []string{
-		"check_commander_legality", "get_archidekt_deck", "get_archidekt_user_decks", "get_banned_list",
+		"check_commander_legality", "estimate_bracket", "find_deck_combos",
+		"get_archidekt_deck", "get_archidekt_user_decks", "get_banned_list",
 		"get_card_details", "get_card_image", "get_card_price", "get_card_rulings", "get_edhrec_combos",
 		"get_edhrec_recommendations", "get_edhrec_set_cards", "get_game_changers",
 		"get_glossary_term", "get_moxfield_deck",
-		"get_moxfield_user_decks", "get_rule", "search_archidekt_decks", "search_cards", "search_moxfield_decks",
-		"search_rules", "validate_deck",
+		"get_moxfield_user_decks", "get_rule", "search_archidekt_decks", "search_cards", "search_combos",
+		"search_moxfield_decks", "search_rules", "validate_deck",
 	}
 	if got := slices.Sorted(maps.Keys(mcpServer.ListTools())); !slices.Equal(got, wantTools) {
 		t.Errorf("registered tools = %v\nwant %v", got, wantTools)
