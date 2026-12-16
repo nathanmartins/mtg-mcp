@@ -151,6 +151,7 @@ information, rulings, pricing, deck validation tools, and multi-platform deck im
     - Optional `price_tier` (`budget` or `expensive`)
 
 2. **get_edhrec_combos** – Get popular combos for color combinations
+    - Works by color only; to look up combos by card, use `search_combos`
     - Combo cards and prerequisites
     - Combo results (e.g., "Infinite mana", "Win the game")
     - Usage statistics and percentages
@@ -161,6 +162,35 @@ information, rulings, pricing, deck validation tools, and multi-platform deck im
     - New commanders the set introduced, with their deck counts
     - The set's cards with the share of eligible decks playing them
     - Takes the short lowercase set code (`blb`, `c21`); full set names are not accepted
+
+#### Commander Spellbook Combos (3 tools)
+
+Unlike `get_edhrec_combos`, which lists the popular combos of a color combination, these tools start from cards.
+
+1. **search_combos** – Find combos that use one or more given cards
+    - Cards, result, prerequisites, mana needed and steps of each combo
+    - Color identity, number of EDHREC decks, Spellbook's own power tag and a link to the combo
+    - Optional `color_identity` filter (e.g. `UB`, or `C` for colorless)
+    - Optional `limit` (default 5, max 20); the output states how many combos matched in total
+    - Matches exact names first (either face of a double-faced card), then partial names, and says which it did
+    - Only lists combos legal in Commander
+
+2. **find_deck_combos** – Find the combos in a deck
+    - Required `commander` and `decklist` (same formats as `validate_deck`), optional `partner` for a second commander
+    - Combos the deck already contains, and combos one card short with the missing card named
+    - One-card-short combos within the commanders' color identity are listed apart from those needing more colors
+    - Optional `limit` per group (default 10, max 50); the rest is counted
+    - Lists the names Commander Spellbook does not recognize. Double-faced cards may be given by one face;
+      Scryfall supplies the full name
+
+3. **estimate_bracket** – Estimate a deck's Commander bracket
+    - Takes the same `commander`, `partner` and `decklist` arguments as `find_deck_combos`
+    - Lowest official bracket the deck fits, by the limits Wizards announced on December 14, 2026
+    - Reasons: Game Changers, mass land denial, extra turns, banned cards and two-card combos
+    - Permanent fast mana is not checked, because the API does not flag it; the output says so
+    - Also shows Commander Spellbook's own tag (e.g. `Ruthless`), an older scale that is not an official bracket
+    - Optional `limit` for the combos shown (default 10, max 50); the rest is counted
+    - An automatic estimate from cards and combos, not an official rating
 
 ### Resources (Data Sources)
 
@@ -375,6 +405,12 @@ Once connected to Claude Desktop, you can ask questions like:
 - "What are high-synergy cards for Meren of Clan Nel Toth?"
 - "Get me the top 5-color combos for WUBRG"
 
+**Commander Spellbook:**
+
+- "Which combos use Thassa's Oracle in Dimir?"
+- "Which combos are in my deck, and which am I one card short of?"
+- "Which Commander bracket is my deck, and why?"
+
 ## Architecture
 
 ### Technology Stack
@@ -425,6 +461,13 @@ Once connected to Claude Desktop, you can ask questions like:
     - **Rate limit:** Recommend 1 request/second
     - Cached data (may not be real-time)
 
+7. **Commander Spellbook:** Public API (<https://backend.commanderspellbook.com>)
+    - Combo database with steps, prerequisites and power tags
+    - No API key required
+    - Its tags predate the official brackets of December 14, 2026, so they are shown without bracket numbers
+    - Official limits:
+      <https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026>
+
 ## Project Structure
 
 - `cmd/mtg-mcp` holds the binary's entrypoint.
@@ -446,13 +489,15 @@ mtg-mcp/
 │   │   ├── moxfield_handlers.go  # Moxfield tools
 │   │   ├── archidekt_handlers.go # Archidekt tools
 │   │   ├── edhrec_handlers.go    # EDHREC tools
+│   │   ├── spellbook_handlers.go # Commander Spellbook tools
 │   │   └── rules_handlers.go     # Comprehensive Rules tools
 │   ├── moxfield/            # Moxfield API client, commander verification, deck formatting
 │   ├── archidekt/           # Archidekt API client, deck search, deck formatting
 │   ├── edhrec/              # EDHREC JSON pages client and formatting
+│   ├── spellbook/           # Commander Spellbook client and formatting
 │   ├── rules/               # Comprehensive Rules fetcher, parser and cache
 │   ├── deckfmt/             # Decklist grouping shared by the Moxfield and Archidekt formatters
-│   ├── httpx/               # Shared HTTP GET/JSON helpers with timeouts and status errors
+│   ├── httpx/               # Shared HTTP GET/POST JSON helpers with timeouts and status errors
 │   └── logging/             # zerolog setup (stderr + log file, never stdout)
 ├── docker/Dockerfile        # stdio and mcp-proxy images
 ├── .github/workflows/       # CI, E2E, CD and lint workflows
@@ -537,7 +582,8 @@ MTG_MCP_TEST_LOGS=1 go test -v -run TestHandleValidateDeck ./internal/mtgserver/
 
 ### End-to-End (E2E) Tests
 
-E2E tests validate the integration with real external APIs (Scryfall, EDHREC, Moxfield, Archidekt, WotC rules).
+E2E tests validate the integration with real external APIs (Scryfall, EDHREC, Moxfield, Archidekt,
+Commander Spellbook, WotC rules).
 They sit behind the `e2e` build tag, so `go test ./...` never calls the real APIs. Run them now and then, not on
 every change, to avoid hammering the upstream services. They test:
 
@@ -581,6 +627,7 @@ The workflow:
 - `internal/edhrec/e2e_test.go` - EDHREC API integration tests
 - `internal/moxfield/e2e_test.go` - Moxfield API integration tests
 - `internal/rules/e2e_test.go` - Comprehensive Rules fetch integration tests
+- `internal/spellbook/e2e_test.go` - Commander Spellbook API integration tests
 - `internal/httpx/json_v2_e2e_test.go` - checks `encoding/json/v2` decodes real responses like v1
 - `internal/mtgserver/scryfall_e2e_test.go` and `scryfall_image_e2e_test.go` - Scryfall API integration tests
 - `internal/mtgserver/tools_e2e_test.go` - calls every MCP tool and reads every resource against the live APIs
@@ -686,7 +733,7 @@ Potential improvements:
 - [ ] Price history tracking
 - [ ] Deck building suggestions based on EDHREC data
 - [x] EDH bracket filtering and display for Archidekt decks
-- [ ] Commander power level estimation (compute a bracket from a decklist)
+- [x] Commander power level estimation (compute a bracket from a decklist)
 
 ## Contributing
 
