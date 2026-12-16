@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -229,7 +230,8 @@ func TestHandleValidateDeckReportsEveryProblem(t *testing.T) {
 	}
 }
 
-func TestHandleValidateDeckMatchesDoubleFacedCardsByFrontFace(t *testing.T) {
+// The fixture knows the card by its front face only, as Scryfall's collection endpoint does.
+func TestHandleValidateDeckMatchesDoubleFacedCards(t *testing.T) {
 	t.Parallel()
 	delver := fixtureCard("Delver of Secrets // Insectile Aberration", "Creature — Human Wizard // Creature — Insect",
 		"", []string{"U"}, testLegal)
@@ -239,10 +241,55 @@ func TestHandleValidateDeckMatchesDoubleFacedCardsByFrontFace(t *testing.T) {
 	}
 	fixture := &deckCheckFixture{commander: atraxa(), cards: map[string]*scryfallCardJSON{"delver of secrets": delver}}
 
-	text := validateDeck(t, fixture.server(t), testAtraxa, "1 Delver of Secrets")
+	s := fixture.server(t)
+	for _, name := range []string{testDelver, delver.Name} {
+		if text := validateDeck(t, s, testAtraxa, "1 "+name); !strings.Contains(text, "Every card was found") {
+			t.Errorf("%q should be found\n%s", name, text)
+		}
+	}
+}
 
-	if !strings.Contains(text, "Every card was found") {
-		t.Errorf("a double-faced card named by its front face should be found\n%s", text)
+// TestLookupCardsFindsShadowedSplitCards covers a card whose front face shares its name with another
+// card: the collection endpoint answers "Armed" with that card, and only "Dangerous" with the split card.
+func TestLookupCardsFindsShadowedSplitCards(t *testing.T) {
+	t.Parallel()
+	const splitName = "Armed // Dangerous"
+	shadow := fixtureCard("Armed", "Card", "", nil, "not_legal")
+	split := fixtureCard(splitName, "Sorcery // Sorcery", "", []string{"G", "R"}, testLegal)
+	split.CardFaces = []scryfallFaceJSON{{Name: "Armed"}, {Name: "Dangerous"}}
+	ring := fixtureCard(testSolRing, "Artifact", "", nil, testLegal)
+
+	for name, tt := range map[string]struct {
+		names       []string
+		unknown     []string
+		wantRequest int32
+	}{
+		"shadowed":                  {[]string{testSolRing, splitName}, nil, 2},
+		"nothing missing":           {[]string{testSolRing}, nil, 1},
+		"single-faced name unknown": {[]string{testSolRing, testUnknownCard}, []string{testUnknownCard}, 1},
+		"back face of another card": {[]string{"Nope // Dangerous"}, []string{"Nope // Dangerous"}, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fixture := &deckCheckFixture{cards: map[string]*scryfallCardJSON{
+				"armed": shadow, "dangerous": split, strings.ToLower(testSolRing): ring,
+			}}
+			cards, unknown, err := fixture.server(t).lookupCards(t.Context(), tt.names)
+			if err != nil || !slices.Equal(unknown, tt.unknown) {
+				t.Fatalf("unknown names = %q, error %v; want %q", unknown, err, tt.unknown)
+			}
+			for _, name := range tt.names {
+				if slices.Contains(tt.unknown, name) {
+					continue
+				}
+				if got := cards[cardKey(name)].Name; got != name {
+					t.Errorf("%q was resolved to %q", name, got)
+				}
+			}
+			if got := fixture.collectionCalls.Load(); got != tt.wantRequest {
+				t.Errorf("made %d collection requests, want %d", got, tt.wantRequest)
+			}
+		})
 	}
 }
 
