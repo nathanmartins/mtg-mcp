@@ -92,12 +92,12 @@ func TestSearchCombosNamesUnmatchedCards(t *testing.T) {
 		}
 		return variantPage{}
 	})
-	params := SearchParams{Cards: []string{testOracle, "Notacard"}, Limit: 5}
+	params := SearchParams{Cards: []string{testOracle, testUnknown}, Limit: 5}
 	result, err := client.SearchCombos(t.Context(), params)
 	if err != nil {
 		t.Fatalf("SearchCombos() error = %v", err)
 	}
-	if !slices.Equal(result.UnmatchedCards, []string{"Notacard"}) {
+	if !slices.Equal(result.UnmatchedCards, []string{testUnknown}) {
 		t.Errorf("UnmatchedCards = %q", result.UnmatchedCards)
 	}
 	if text := FormatSearchResult(result, params); !strings.Contains(text, `"Notacard" matches no card`) {

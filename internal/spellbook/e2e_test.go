@@ -53,3 +53,40 @@ func TestSpellbookBracketLabelsE2E(t *testing.T) {
 		}
 	}
 }
+
+// TestSpellbookDeckCombosE2E runs a deck through the live API: name recognition, the
+// commanders' combined identity, and a fully included combo.
+func TestSpellbookDeckCombosE2E(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	client := NewClient()
+	deck := mustDeck(t,
+		[]string{testCommander, testPartner},
+		[]string{testOracle, testConsultation, "Lim-Dul's Vault", "Notacard Foo"},
+	)
+
+	estimate, err := client.EstimateBracket(ctx, deck)
+	if err != nil {
+		t.Fatalf("EstimateBracket() failed: %v", err)
+	}
+	if unknown := estimate.Unrecognized(deck); len(unknown) != 1 || unknown[0] != "Notacard Foo" {
+		t.Errorf("Unrecognized() = %q, want only the invented card", unknown)
+	}
+
+	combos, err := client.FindDeckCombos(ctx, deck, estimate.Cards)
+	if err != nil {
+		t.Fatalf("FindDeckCombos() failed: %v", err)
+	}
+	if len(combos.Identity) != 4 || strings.Contains(combos.Identity, "R") {
+		t.Errorf("Identity = %q, want WUBG in any order", combos.Identity)
+	}
+	if len(combos.Included) == 0 || len(combos.MissingOne) == 0 || combos.Fetched != combos.Total {
+		t.Errorf("unexpected groups: %d included, %d missing one, %d of %d fetched",
+			len(combos.Included), len(combos.MissingOne), combos.Fetched, combos.Total)
+	}
+	for _, combo := range combos.MissingOne {
+		if combo.Missing == "" || combo.Missing == "unknown" {
+			t.Errorf("combo %s does not name the missing card", combo.ID)
+		}
+	}
+}

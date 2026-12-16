@@ -163,7 +163,7 @@ information, rulings, pricing, deck validation tools, and multi-platform deck im
     - The set's cards with the share of eligible decks playing them
     - Takes the short lowercase set code (`blb`, `c21`); full set names are not accepted
 
-#### Commander Spellbook Combos (1 tool)
+#### Commander Spellbook Combos (2 tools)
 
 Unlike `get_edhrec_combos`, which lists the popular combos of a color combination, these tools start from cards.
 
@@ -174,6 +174,14 @@ Unlike `get_edhrec_combos`, which lists the popular combos of a color combinatio
     - Optional `limit` (default 5, max 20); the output states how many combos matched in total
     - Matches exact names first (either face of a double-faced card), then partial names, and says which it did
     - Only lists combos legal in Commander
+
+2. **find_deck_combos** – Find the combos in a deck
+    - Required `commander` and `decklist` (same formats as `validate_deck`), optional `partner` for a second commander
+    - Combos the deck already contains, and combos one card short with the missing card named
+    - One-card-short combos within the commanders' color identity are listed apart from those needing more colors
+    - Optional `limit` per group (default 10, max 50); the rest is counted
+    - Lists the names Commander Spellbook does not recognize. Double-faced cards may be given by one face;
+      Scryfall supplies the full name
 
 ### Resources (Data Sources)
 
@@ -391,6 +399,7 @@ Once connected to Claude Desktop, you can ask questions like:
 **Commander Spellbook:**
 
 - "Which combos use Thassa's Oracle in Dimir?"
+- "Which combos are in my deck, and which am I one card short of?"
 
 ## Architecture
 
@@ -476,7 +485,7 @@ mtg-mcp/
 │   ├── spellbook/           # Commander Spellbook client and formatting
 │   ├── rules/               # Comprehensive Rules fetcher, parser and cache
 │   ├── deckfmt/             # Decklist grouping shared by the Moxfield and Archidekt formatters
-│   ├── httpx/               # Shared HTTP GET/JSON helpers with timeouts and status errors
+│   ├── httpx/               # Shared HTTP GET/POST JSON helpers with timeouts and status errors
 │   └── logging/             # zerolog setup (stderr + log file, never stdout)
 ├── docker/Dockerfile        # stdio and mcp-proxy images
 ├── .github/workflows/       # CI, E2E, CD and lint workflows

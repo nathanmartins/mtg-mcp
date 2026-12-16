@@ -502,6 +502,42 @@ func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
 		),
 	)
 	mcpServer.AddTool(searchCombosTool, s.handleSearchCombos)
+
+	findDeckCombosTool := mcp.NewTool(
+		"find_deck_combos",
+		append(
+			spellbookDeckOptions(),
+			mcp.WithDescription(
+				"Find the combos in a Commander deck with Commander Spellbook: combos the deck already contains, "+
+					"and combos it is one card short of, naming the missing card",
+			),
+			mcp.WithNumber("limit",
+				mcp.Description(fmt.Sprintf("Maximum combos to show per group (default: %d, max: %d)",
+					spellbook.DefaultDeckLimit, spellbook.MaxDeckLimit)),
+			),
+		)...,
+	)
+	mcpServer.AddTool(findDeckCombosTool, s.handleFindDeckCombos)
+}
+
+// spellbookDeckOptions are the arguments of the tools that take a whole deck.
+func spellbookDeckOptions() []mcp.ToolOption {
+	return []mcp.ToolOption{
+		mcp.WithString(paramCommander,
+			mcp.Required(),
+			mcp.Description("Commander card name"),
+		),
+		mcp.WithString(spellbookPartnerArg,
+			mcp.Description("Second commander card name, for decks with two commanders"),
+		),
+		mcp.WithString(spellbookDecklistArg,
+			mcp.Required(),
+			mcp.Description(
+				"Decklist without the commander(s), as JSON array of card names or newline-separated card names "+
+					"with quantities (e.g., '1 Sol Ring')",
+			),
+		),
+	}
 }
 
 // registerResources registers MCP resources.

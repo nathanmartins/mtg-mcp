@@ -1,5 +1,5 @@
 // Package spellbook is a client for Commander Spellbook's public combo database: searching
-// combos by card, plus the Markdown rendering of the results.
+// combos by card and finding the combos of a deck, plus the Markdown rendering of the results.
 package spellbook
 
 import (
@@ -42,6 +42,12 @@ type Variant struct {
 	// Popularity is the number of EDHREC decks running the combo, 0 when unknown.
 	Popularity int        `json:"popularity"`
 	BracketTag BracketTag `json:"bracketTag"`
+	Legalities Legalities `json:"legalities"`
+}
+
+// Legalities tells in which formats a combo is legal.
+type Legalities struct {
+	Commander bool `json:"commander"`
 }
 
 // CardUse is a card a combo needs, with the zones it may start in and the state it must be in.
