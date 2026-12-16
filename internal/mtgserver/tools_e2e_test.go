@@ -202,6 +202,23 @@ func TestValidateDeckPairE2E(t *testing.T) {
 	}
 }
 
+// TestDeckLinkE2E reads the same preconstructed deck from both sites. The card count fails if a site
+// changes how it marks commanders or cards outside the deck, and the names check fails if Scryfall
+// stops finding double-faced cards by the names the sites use.
+func TestDeckLinkE2E(t *testing.T) {
+	mcpServer := registeredE2EServer(t)
+	for _, link := range []string{
+		"https://moxfield.com/decks/lrrdWuKxM0KM9uE9-x4LJw", "https://archidekt.com/decks/13107079",
+	} {
+		text := callTool(t, mcpServer, testToolValidateDeck, map[string]any{paramDeckURL: link})
+		assertContainsAll(t, text, "**Deck:** Counter Blitz", link, "Tidus, Yuna's Guardian", "99 cards ✅",
+			"Every card was found")
+		if strings.Contains(text, "Not a Commander deck") {
+			t.Errorf("a Commander precon is reported as another format:\n%s", text)
+		}
+	}
+}
+
 // TestMoxfieldToolsE2E covers the two Moxfield tools whose arguments must be discovered live:
 // it finds a deck through search, reads it with get_moxfield_deck, and lists its author's decks.
 func TestMoxfieldToolsE2E(t *testing.T) {
