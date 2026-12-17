@@ -165,6 +165,36 @@ func TestSearchCombosByFormat(t *testing.T) {
 	}
 }
 
+// TestSearchCombosPages checks the offset sent to the API and how the output describes each page.
+func TestSearchCombosPages(t *testing.T) {
+	t.Parallel()
+	const total = 3
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		page := variantPage{Count: total}
+		if r.URL.Query().Get("offset") != "3" {
+			page.Results = []Variant{oracleCombo()}
+		}
+		encodeJSON(t, w, page)
+	}))
+	t.Cleanup(server.Close)
+	for offset, tt := range []struct{ want, notWant string }{
+		{"Showing 1 of 3 ", "offset 0"},
+		{"1 more combos match: repeat the search with offset 2.", "Showing 1 of"},
+		{"Showing 3 to 3 of 3 ", "more combos match"},
+		{"No combos left at offset 3: the search matches 3.", "No Commander-legal combo found"},
+	} {
+		params := SearchParams{Colors: "UB", Limit: 1, Offset: offset}
+		result, err := (&Client{BaseURL: server.URL}).SearchCombos(t.Context(), params)
+		if err != nil {
+			t.Fatalf("SearchCombos() error = %v", err)
+		}
+		text := FormatSearchResult(result, params)
+		if !strings.Contains(text, tt.want) || strings.Contains(text, tt.notWant) {
+			t.Errorf("offset %d: output lacks %q or has %q:\n%s", offset, tt.want, tt.notWant, text)
+		}
+	}
+}
+
 func TestSearchCombosReportsStatus(t *testing.T) {
 	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

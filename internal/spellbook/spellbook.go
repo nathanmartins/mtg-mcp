@@ -90,6 +90,8 @@ type SearchParams struct {
 	// MaxCards is the most cards a combo may need, open card slots included; 0 means any number.
 	MaxCards int
 	Limit    int
+	// Offset is the number of matches to skip, to continue an earlier search.
+	Offset int
 	// Format is the format the combos must be legal in; the zero value means Commander.
 	Format formats.Format
 }
@@ -126,7 +128,7 @@ func NewClient() *Client {
 // matched exactly first, a double-faced card also by one of its faces; if that finds nothing, any
 // card whose name contains the given text matches.
 func (c *Client) SearchCombos(ctx context.Context, params SearchParams) (*SearchResult, error) {
-	page, err := c.variants(ctx, searchQuery(params, exactCardTerm), params.Limit)
+	page, err := c.variants(ctx, searchQuery(params, exactCardTerm), params.Limit, params.Offset)
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +136,7 @@ func (c *Client) SearchCombos(ctx context.Context, params SearchParams) (*Search
 		return &SearchResult{Total: page.Count, Combos: page.Results}, nil
 	}
 
-	page, err = c.variants(ctx, searchQuery(params, partialCardTerm), params.Limit)
+	page, err = c.variants(ctx, searchQuery(params, partialCardTerm), params.Limit, params.Offset)
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +147,7 @@ func (c *Client) SearchCombos(ctx context.Context, params SearchParams) (*Search
 	result := &SearchResult{}
 	for _, card := range params.Cards {
 		single := SearchParams{Cards: []string{card}, Format: params.Format}
-		page, err = c.variants(ctx, searchQuery(single, partialCardTerm), 1)
+		page, err = c.variants(ctx, searchQuery(single, partialCardTerm), 1, 0)
 		if err != nil {
 			return nil, err
 		}
@@ -156,13 +158,16 @@ func (c *Client) SearchCombos(ctx context.Context, params SearchParams) (*Search
 	return result, nil
 }
 
-// variants fetches the first limit combos matching a Commander Spellbook search query. The
-// API's default order is by descending popularity.
-func (c *Client) variants(ctx context.Context, query string, limit int) (*variantPage, error) {
+// variants fetches up to limit combos matching a Commander Spellbook search query, after skipping
+// offset of them. The API's default order is by descending popularity.
+func (c *Client) variants(ctx context.Context, query string, limit, offset int) (*variantPage, error) {
 	values := url.Values{
 		"q":     {query},
 		"limit": {strconv.Itoa(limit)},
 		"count": {"true"}, // otherwise the API leaves the total out
+	}
+	if offset > 0 {
+		values.Set("offset", strconv.Itoa(offset))
 	}
 	var page variantPage
 	err := httpx.GetJSON(ctx, httpx.APIClient(), c.BaseURL+"/variants/?"+values.Encode(), sourceName, &page)

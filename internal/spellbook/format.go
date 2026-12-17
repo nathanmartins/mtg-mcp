@@ -2,6 +2,7 @@ package spellbook
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/nathanmartins/mtg-mcp/internal/formats"
@@ -26,6 +27,10 @@ func FormatSearchResult(result *SearchResult, params SearchParams) string {
 		_, _ = fmt.Fprintf(&out, "**Within color identity:** %s\n\n", params.Colors)
 	}
 
+	if len(result.Combos) == 0 && result.Total > 0 {
+		_, _ = fmt.Fprintf(&out, "No combos left at offset %d: the search matches %d.\n", params.Offset, result.Total)
+		return out.String()
+	}
 	if len(result.Combos) == 0 {
 		_, _ = fmt.Fprintf(&out, "No %s-legal combo found.\n", format.Label)
 		scope, reason := "known", "no combos yet"
@@ -44,11 +49,18 @@ func FormatSearchResult(result *SearchResult, params SearchParams) string {
 		out.WriteString("⚠️ No combo uses cards with exactly these names. " +
 			"These combos use cards whose names contain the given text.\n\n")
 	}
-	_, _ = fmt.Fprintf(&out, "Showing %d of %d %s-legal combos, most popular first.\n",
-		len(result.Combos), result.Total, format.Label)
+	shown, last := strconv.Itoa(len(result.Combos)), params.Offset+len(result.Combos)
+	if params.Offset > 0 {
+		shown = fmt.Sprintf("%d to %d", params.Offset+1, last)
+	}
+	_, _ = fmt.Fprintf(&out, "Showing %s of %d %s-legal combos, most popular first.\n",
+		shown, result.Total, format.Label)
 
 	for i := range result.Combos {
 		writeComboDetails(&out, i+1, &result.Combos[i])
+	}
+	if last < result.Total {
+		_, _ = fmt.Fprintf(&out, "\n%d more combos match: repeat the search with offset %d.\n", result.Total-last, last)
 	}
 	out.WriteString("\n*Source: Commander Spellbook. Spellbook tags are its own power scale, " +
 		"not official Commander brackets.*\n")

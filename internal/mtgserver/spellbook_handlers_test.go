@@ -139,6 +139,7 @@ func TestHandleSearchCombosRejectsBadArguments(t *testing.T) {
 		"bad colors":    {map[string]any{spellbookCardsArg: testSolRing, spellbookColorsArg: "UX"}, "WUBRG"},
 		"wrong type":    {map[string]any{spellbookCardsArg: testSolRing, spellbookColorsArg: 3.0}, "string"},
 		"zero limit":    {map[string]any{spellbookCardsArg: testSolRing, argLimit: 0.0}, argLimit},
+		"bad offset":    {map[string]any{spellbookCardsArg: testSolRing, "offset": -1.0}, "offset"},
 		"upstream down": {map[string]any{spellbookCardsArg: testSolRing}, "Failed to search combos"},
 	} {
 		t.Run(name, func(t *testing.T) {

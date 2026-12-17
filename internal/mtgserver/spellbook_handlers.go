@@ -85,6 +85,9 @@ func comboSearchParams(args map[string]any) (spellbook.SearchParams, error) {
 	if err != nil {
 		return params, err
 	}
+	if params.Offset, err = cappedIntArg(args, "offset", 0, 0, math.MaxInt32); err != nil {
+		return params, err
+	}
 	if params.Format, err = formatArg(args, formats.OnSpellbook); err != nil {
 		return params, err
 	}

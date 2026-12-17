@@ -547,6 +547,9 @@ func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
 			mcp.Description(fmt.Sprintf("Maximum combos to show (default: %d, max: %d)",
 				spellbook.DefaultSearchLimit, spellbook.MaxSearchLimit)),
 		),
+		mcp.WithNumber("offset",
+			mcp.Description("Combos to skip, to continue an earlier search (default: 0)"),
+		),
 		formatOption(formats.OnSpellbook, "Only combos legal in this format are returned."),
 	)
 	mcpServer.AddTool(searchCombosTool, s.handleSearchCombos)
