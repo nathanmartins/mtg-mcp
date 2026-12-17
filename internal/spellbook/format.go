@@ -2,6 +2,7 @@ package spellbook
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -55,6 +56,7 @@ func FormatSearchResult(result *SearchResult, params SearchParams) string {
 	}
 	_, _ = fmt.Fprintf(&out, "Showing %s of %d %s-legal combos, most popular first.\n",
 		shown, result.Total, format.Label)
+	writeFormatNotes(&out, result.Combos, format)
 
 	for i := range result.Combos {
 		writeComboDetails(&out, i+1, &result.Combos[i])
@@ -65,6 +67,27 @@ func FormatSearchResult(result *SearchResult, params SearchParams) string {
 	out.WriteString("\n*Source: Commander Spellbook. Spellbook tags are its own power scale, " +
 		"not official Commander brackets.*\n")
 	return out.String()
+}
+
+// writeFormatNotes says what the legality of the combos covers and where their popularity comes from.
+// Commander Spellbook derives a combo's legality from its named cards and ignores its open card slots.
+func writeFormatNotes(out *strings.Builder, combos []Variant, format formats.Format) {
+	_, _ = fmt.Fprintf(
+		out,
+		"Every named card is legal in %s, so there is no need to check them one by one.\n",
+		format.Label,
+	)
+	if slices.ContainsFunc(combos, func(combo Variant) bool { return len(combo.Requires) > 0 }) {
+		_, _ = fmt.Fprintf(out, "Names in [brackets] stand for any card of that kind. "+
+			"Their legality is not checked: make sure the card you pick is legal in %s.\n", format.Label)
+	}
+	if format != formats.Commander() {
+		_, _ = fmt.Fprintf(
+			out,
+			"Popularity counts Commander decks on EDHREC and says nothing about %s.\n",
+			format.Label,
+		)
+	}
 }
 
 // writeComboDetails writes everything needed to play a combo.

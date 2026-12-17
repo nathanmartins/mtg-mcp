@@ -271,6 +271,51 @@ func TestFormatSearchResult(t *testing.T) {
 	}
 }
 
+func TestFormatSearchResultNotes(t *testing.T) {
+	t.Parallel()
+	pauper, err := formats.Find("pauper", formats.OnSpellbook)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withSlot := oracleCombo()
+	withSlot.Requires = []TemplateUse{{Template: NamedRef{Name: "Persist Creature"}, Quantity: 1}}
+	const slotNote, popularityNote = "Names in [brackets]", "Popularity counts Commander decks on EDHREC"
+	for name, tt := range map[string]struct {
+		combo         Variant
+		format        formats.Format
+		want, notWant []string
+	}{
+		"commander": {
+			oracleCombo(), formats.Commander(),
+			[]string{"Every named card is legal in Commander"}, []string{slotNote, popularityNote},
+		},
+		"pauper with an open slot": {
+			withSlot, pauper,
+			[]string{
+				"Every named card is legal in Pauper", slotNote, "make sure the card you pick is legal in Pauper", popularityNote,
+			}, nil,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			text := FormatSearchResult(
+				&SearchResult{Total: 1, Combos: []Variant{tt.combo}},
+				SearchParams{Format: tt.format},
+			)
+			for _, want := range tt.want {
+				if !strings.Contains(text, want) {
+					t.Errorf("output missing %q:\n%s", want, text)
+				}
+			}
+			for _, notWant := range tt.notWant {
+				if strings.Contains(text, notWant) {
+					t.Errorf("output must not contain %q:\n%s", notWant, text)
+				}
+			}
+		})
+	}
+}
+
 func TestDescribeCardUse(t *testing.T) {
 	t.Parallel()
 	use := CardUse{
