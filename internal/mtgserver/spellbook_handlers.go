@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -15,12 +16,14 @@ import (
 
 // Argument names of the Commander Spellbook tools.
 const (
-	spellbookCardsArg  = "cards"
-	spellbookColorsArg = "color_identity"
+	spellbookCardsArg    = "cards"
+	spellbookColorsArg   = "color_identity"
+	spellbookResultArg   = "result"
+	spellbookMaxCardsArg = "max_cards"
 )
 
 var (
-	errNoComboCriterion = errors.New("nothing to search for: give at least one of cards, color_identity " +
+	errNoComboCriterion = errors.New("nothing to search for: give at least one of cards, result, color_identity " +
 		"or format (for example format 'commander' to browse all Commander combos)")
 	errEmptyDecklist    = errors.New("the decklist contains no card names")
 	errUnknownCommander = errors.New("commander not recognized by Commander Spellbook (check the spelling)")
@@ -72,6 +75,12 @@ func comboSearchParams(args map[string]any) (spellbook.SearchParams, error) {
 	if params.Colors, err = spellbookColors(args); err != nil {
 		return params, err
 	}
+	if params.Result, err = optionalStringArg(args, spellbookResultArg); err != nil {
+		return params, err
+	}
+	if params.MaxCards, err = cappedIntArg(args, spellbookMaxCardsArg, 0, 0, math.MaxInt32); err != nil {
+		return params, err
+	}
 	params.Limit, err = cappedIntArg(args, "limit", spellbook.DefaultSearchLimit, 1, spellbook.MaxSearchLimit)
 	if err != nil {
 		return params, err
@@ -79,7 +88,8 @@ func comboSearchParams(args map[string]any) (spellbook.SearchParams, error) {
 	if params.Format, err = formatArg(args, formats.OnSpellbook); err != nil {
 		return params, err
 	}
-	if _, formatGiven := args[paramFormat]; !formatGiven && len(params.Cards) == 0 && params.Colors == "" {
+	_, formatGiven := args[paramFormat]
+	if !formatGiven && len(params.Cards) == 0 && params.Colors == "" && params.Result == "" {
 		return params, errNoComboCriterion
 	}
 	return params, nil

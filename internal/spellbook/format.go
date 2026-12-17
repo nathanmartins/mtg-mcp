@@ -16,6 +16,12 @@ func FormatSearchResult(result *SearchResult, params SearchParams) string {
 	} else {
 		_, _ = fmt.Fprintf(&out, "# %s combos\n\n", format.Label)
 	}
+	if params.Result != "" {
+		_, _ = fmt.Fprintf(&out, "**Result contains:** %s\n\n", params.Result)
+	}
+	if params.MaxCards > 0 {
+		_, _ = fmt.Fprintf(&out, "**Cards needed:** at most %d\n\n", params.MaxCards)
+	}
 	if params.Colors != "" {
 		_, _ = fmt.Fprintf(&out, "**Within color identity:** %s\n\n", params.Colors)
 	}

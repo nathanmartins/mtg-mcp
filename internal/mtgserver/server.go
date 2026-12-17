@@ -476,7 +476,7 @@ func (s *Server) registerEDHRECTools(mcpServer *server.MCPServer) {
 	edhrecCombosTool := mcp.NewTool("get_edhrec_combos",
 		mcp.WithDescription(
 			"Get a compact ranking of the most popular Commander combos of a color combination from EDHREC. Commander only: "+
-				"for combos legal in another format, or that use given cards, use search_combos.",
+				"for combos legal in another format, with a given result or using given cards, use search_combos.",
 		),
 		mcp.WithString(
 			"colors",
@@ -518,8 +518,8 @@ func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
 	searchCombosTool := mcp.NewTool(
 		"search_combos",
 		mcp.WithDescription(
-			"Find combos in Commander Spellbook by any mix of cards, color identity and format. Every combo found is legal in the "+
-				"format. Shows result, prerequisites, mana, steps, popularity in Commander decks and Spellbook's own power tag (not an "+
+			"Find combos in Commander Spellbook by any mix of cards, result, color identity and format, for example all infinite "+
+				"combos legal in Pauper (format 'pauper', result 'infinite'). Every combo found is legal in the format. Shows result, prerequisites, mana, steps, popularity in Commander decks and Spellbook's own power tag (not an "+
 				"official bracket). For a compact ranking of the most popular Commander combos of a color combination, use "+
 				"get_edhrec_combos.",
 		),
@@ -534,6 +534,14 @@ func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
 			mcp.Description(
 				"Only combos playable within this color identity, as WUBRG letters (e.g., 'UB'; 'C' for colorless)",
 			),
+		),
+		mcp.WithString(spellbookResultArg,
+			mcp.Description(
+				"Words that must all appear in what the combo produces (e.g., 'infinite', 'infinite mana', 'win the game')",
+			),
+		),
+		mcp.WithNumber(spellbookMaxCardsArg,
+			mcp.Description("Most cards the combo may need, e.g. 2 for two-card combos (default: 0 for no limit)"),
 		),
 		mcp.WithNumber("limit",
 			mcp.Description(fmt.Sprintf("Maximum combos to show (default: %d, max: %d)",

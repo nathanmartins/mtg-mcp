@@ -85,7 +85,11 @@ type NamedRef struct {
 type SearchParams struct {
 	Cards  []string
 	Colors string
-	Limit  int
+	// Result holds words the results of a combo must contain, such as "infinite mana".
+	Result string
+	// MaxCards is the most cards a combo may need, open card slots included; 0 means any number.
+	MaxCards int
+	Limit    int
 	// Format is the format the combos must be legal in; the zero value means Commander.
 	Format formats.Format
 }
@@ -170,9 +174,16 @@ func (c *Client) variants(ctx context.Context, query string, limit int) (*varian
 
 // searchQuery renders params in Commander Spellbook's search syntax.
 func searchQuery(params SearchParams, cardTerm func(name string) string) string {
-	terms := make([]string, 0, len(params.Cards)+2) //nolint:mnd // the legality and color terms
+	var terms []string
 	for _, card := range params.Cards {
 		terms = append(terms, cardTerm(card))
+	}
+	// One term per word: the phrase "infinite mana" would miss "Infinite green mana".
+	for word := range strings.FieldsSeq(params.Result) {
+		terms = append(terms, "result:"+quoteTerm(word))
+	}
+	if params.MaxCards > 0 {
+		terms = append(terms, "cards<="+strconv.Itoa(params.MaxCards))
 	}
 	if params.Colors != "" {
 		terms = append(terms, "ci<="+params.Colors)

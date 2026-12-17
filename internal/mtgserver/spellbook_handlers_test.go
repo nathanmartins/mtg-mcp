@@ -79,6 +79,23 @@ func TestHandleSearchCombosWithoutCards(t *testing.T) {
 		"colors": {
 			map[string]any{spellbookColorsArg: "ub"}, "ci<=UB legal:commander", "# Commander combos\n",
 		},
+		"result": {
+			map[string]any{spellbookResultArg: " infinite  mana "},
+			`result:"infinite" result:"mana" legal:commander`,
+			"# Commander combos\n\n**Result contains:** infinite  mana\n",
+		},
+		"all filters": {
+			map[string]any{
+				paramFormat: testPauper, spellbookResultArg: "infinite", spellbookMaxCardsArg: 2.0, spellbookColorsArg: "g",
+			},
+			`result:"infinite" cards<=2 ci<=G legal:pauper`,
+			"# Pauper combos\n\n**Result contains:** infinite\n\n**Cards needed:** at most 2\n\n**Within color identity:** G\n",
+		},
+		"result cannot add query terms": {
+			map[string]any{paramFormat: testPauper, spellbookResultArg: `x" or legal:vintage`},
+			`result:"x\"" result:"or" result:"legal:vintage" legal:pauper`,
+			"# Pauper combos\n",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -111,7 +128,9 @@ func TestHandleSearchCombosRejectsBadArguments(t *testing.T) {
 		args map[string]any
 		want string
 	}{
-		"no criterion": {map[string]any{argLimit: 3.0}, "at least one of cards"},
+		"no criterion": {map[string]any{argLimit: 3.0, spellbookMaxCardsArg: 2.0}, "at least one of cards"},
+		"wrong result": {map[string]any{spellbookResultArg: 1.0}, spellbookResultArg},
+		"negative max": {map[string]any{spellbookResultArg: "win", spellbookMaxCardsArg: -1.0}, spellbookMaxCardsArg},
 		"blank cards":  {map[string]any{spellbookCardsArg: " \n "}, "at least one of cards"},
 		"wrong cards":  {map[string]any{spellbookCardsArg: 1.0}, spellbookCardsArg},
 		"too many cards": {
