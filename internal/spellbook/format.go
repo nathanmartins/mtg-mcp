@@ -78,7 +78,7 @@ func writeFormatNotes(out *strings.Builder, combos []Variant, format formats.For
 		format.Label,
 	)
 	if slices.ContainsFunc(combos, func(combo Variant) bool { return len(combo.Requires) > 0 }) {
-		_, _ = fmt.Fprintf(out, "Names in [brackets] stand for any card of that kind. "+
+		_, _ = fmt.Fprintf(out, "Entries marked \"any card of this kind\" are open slots. "+
 			"Their legality is not checked: make sure the card you pick is legal in %s.\n", format.Label)
 	}
 	if format != formats.Commander() {
@@ -92,7 +92,7 @@ func writeFormatNotes(out *strings.Builder, combos []Variant, format formats.For
 
 // writeComboDetails writes everything needed to play a combo.
 func writeComboDetails(out *strings.Builder, number int, combo *Variant) {
-	_, _ = fmt.Fprintf(out, "\n## %d. %s\n\n", number, combo.cardNames())
+	_, _ = fmt.Fprintf(out, "\n## %d. [%s](%s)\n\n", number, combo.cardNames(), combo.link())
 	_, _ = fmt.Fprintf(out, "**Result:** %s\n", combo.results())
 
 	out.WriteString("**Needs:**\n")
@@ -143,13 +143,13 @@ func (v *Variant) link() string {
 	return comboPageURL + v.ID + "/"
 }
 
-// facts renders the combo's metadata and link on one line.
+// facts renders the combo's metadata on one line.
 func (v *Variant) facts() string {
 	facts := []string{"Color identity: " + v.Identity}
 	if v.Popularity > 0 {
 		facts = append(facts, fmt.Sprintf("In %d EDHREC decks", v.Popularity))
 	}
-	facts = append(facts, "Spellbook tag: "+v.BracketTag.Label(), v.link())
+	facts = append(facts, "Spellbook tag: "+v.BracketTag.Label())
 	return strings.Join(facts, " · ")
 }
 

@@ -520,8 +520,9 @@ func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
 		mcp.WithDescription(
 			"Find combos in Commander Spellbook by any mix of cards, result, color identity and format, for example all infinite "+
 				"combos legal in Pauper (format 'pauper', result 'infinite'). The named cards of every combo found are "+
-				"legal in the format, so do not check them again. Shows result, prerequisites, mana, steps, popularity in Commander decks and Spellbook's own power tag (not an "+
-				"official bracket). For a compact ranking of the most popular Commander combos of a color combination, use "+
+				"legal in the format, so do not check them again. Shows result, prerequisites, mana, steps, popularity in "+
+				"Commander decks, Spellbook's own power tag (not an official bracket) and a link to the combo's page: keep "+
+				"that link on the name of each combo you show the user. For a compact ranking of the most popular Commander combos of a color combination, use "+
 				"get_edhrec_combos.",
 		),
 		mcp.WithString(spellbookCardsArg,

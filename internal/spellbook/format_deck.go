@@ -54,7 +54,7 @@ func (d *DeckCombos) writeGroup(out *strings.Builder, title string, group []Deck
 		if combo.Missing == "" && !identityWithin(combo.Identity, d.Identity) {
 			out.WriteString("   - ⚠️ Uses cards outside the commander's color identity\n")
 		}
-		_, _ = fmt.Fprintf(out, "   - %s\n", combo.facts())
+		_, _ = fmt.Fprintf(out, "   - %s · %s\n", combo.facts(), combo.link())
 	}
 	if rest := len(group) - limit; rest > 0 {
 		_, _ = fmt.Fprintf(out, "\n%d more not shown (raise limit, max %d per group).\n", rest, MaxDeckLimit)

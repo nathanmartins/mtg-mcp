@@ -259,11 +259,12 @@ func TestFormatSearchResult(t *testing.T) {
 		SearchParams{Cards: []string{testOracle}, Colors: "UB"},
 	)
 	for _, want := range []string{
-		"Showing 1 of 24", "Demonic Consultation + Thassa's Oracle", "**Result:** Win the game",
+		"Showing 1 of 24",
+		"## 1. [Demonic Consultation + Thassa's Oracle](https://commanderspellbook.com/combo/742-1295/)\n\n" +
+			"**Result:** Win the game",
 		"Demonic Consultation (hand)", "Thassa's Oracle (hand or command zone)", "Mana: {U}{U}{B}",
 		"- It is your turn.", "1. Cast Demonic Consultation.\n2. Cast Thassa's Oracle.",
 		"Color identity: UB", "In 155393 EDHREC decks", "Spellbook tag: Ruthless",
-		"https://commanderspellbook.com/combo/742-1295/",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("output missing %q:\n%s", want, text)
@@ -279,7 +280,7 @@ func TestFormatSearchResultNotes(t *testing.T) {
 	}
 	withSlot := oracleCombo()
 	withSlot.Requires = []TemplateUse{{Template: NamedRef{Name: "Persist Creature"}, Quantity: 1}}
-	const slotNote, popularityNote = "Names in [brackets]", "Popularity counts Commander decks on EDHREC"
+	const slotNote, popularityNote = "are open slots", "Popularity counts Commander decks on EDHREC"
 	for name, tt := range map[string]struct {
 		combo         Variant
 		format        formats.Format
