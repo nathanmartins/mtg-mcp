@@ -42,7 +42,7 @@ func (d *DeckCombos) writeGroup(out *strings.Builder, title string, group []Deck
 	}
 	for i := range group[:min(limit, len(group))] {
 		combo := &group[i]
-		_, _ = fmt.Fprintf(out, "%d. **%s**\n", i+1, combo.cardNames())
+		_, _ = fmt.Fprintf(out, "%d. **%s**\n", i+1, combo.linkedName())
 		if combo.Missing != "" {
 			_, _ = fmt.Fprintf(out, "   - Missing: **%s**\n", combo.Missing)
 		}
@@ -54,7 +54,7 @@ func (d *DeckCombos) writeGroup(out *strings.Builder, title string, group []Deck
 		if combo.Missing == "" && !identityWithin(combo.Identity, d.Identity) {
 			out.WriteString("   - ⚠️ Uses cards outside the commander's color identity\n")
 		}
-		_, _ = fmt.Fprintf(out, "   - %s · %s\n", combo.facts(), combo.link())
+		_, _ = fmt.Fprintf(out, "   - %s\n", combo.facts())
 	}
 	if rest := len(group) - limit; rest > 0 {
 		_, _ = fmt.Fprintf(out, "\n%d more not shown (raise limit, max %d per group).\n", rest, MaxDeckLimit)

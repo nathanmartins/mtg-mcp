@@ -92,7 +92,7 @@ func writeFormatNotes(out *strings.Builder, combos []Variant, format formats.For
 
 // writeComboDetails writes everything needed to play a combo.
 func writeComboDetails(out *strings.Builder, number int, combo *Variant) {
-	_, _ = fmt.Fprintf(out, "\n## %d. [%s](%s)\n\n", number, combo.cardNames(), combo.link())
+	_, _ = fmt.Fprintf(out, "\n## %d. %s\n\n", number, combo.linkedName())
 	_, _ = fmt.Fprintf(out, "**Result:** %s\n", combo.results())
 
 	out.WriteString("**Needs:**\n")
@@ -139,8 +139,9 @@ func (v *Variant) results() string {
 	return strings.Join(names, ", ")
 }
 
-func (v *Variant) link() string {
-	return comboPageURL + v.ID + "/"
+// linkedName renders the card names as a Markdown link to the combo's page.
+func (v *Variant) linkedName() string {
+	return fmt.Sprintf("[%s](%s%s/)", v.cardNames(), comboPageURL, v.ID)
 }
 
 // facts renders the combo's metadata on one line.

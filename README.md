@@ -200,11 +200,11 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
 
 Unlike `get_edhrec_combos`, which ranks the popular Commander combos of a color combination, these tools show
 how each combo works and can search by card, result and format.
+The name of each combo links to its Commander Spellbook page.
 
 1. **search_combos** – Find combos by any mix of cards, result, color identity and format
     - Needs at least one of `cards`, `result`, `color_identity` and `format`
     - Cards, result, prerequisites, mana needed and steps of each combo
-    - The name of each combo links to its Commander Spellbook page
     - Color identity, number of EDHREC decks and Spellbook's own power tag
     - Optional `color_identity` filter (e.g. `UB`, or `C` for colorless)
     - Optional `result`: words the result must contain (e.g. `infinite`, `infinite mana`)

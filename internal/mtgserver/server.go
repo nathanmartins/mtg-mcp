@@ -563,7 +563,7 @@ func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
 			mcp.WithDescription(
 				"Find the combos in a Commander deck (a decklist, or a Moxfield or Archidekt link) with Commander "+
 					"Spellbook: combos the deck already contains, "+
-					"and combos it is one card short of, naming the missing card",
+					"and combos it is one card short of, naming the missing card. Keep the link on the name of each combo you show the user.",
 			),
 			mcp.WithNumber("limit",
 				mcp.Description(fmt.Sprintf("Maximum combos to show per group (default: %d, max: %d)",
@@ -580,7 +580,8 @@ func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
 			mcp.WithDescription(
 				"Estimate the lowest official Commander bracket (limits of December 14, 2026) a deck (a decklist, or a "+
 					"Moxfield or Archidekt link) fits, from Commander Spellbook data, and explain it: Game Changers, mass land denial, extra turns, banned cards and "+
-					"two-card combos. Permanent fast mana is not checked. This is an estimate, not a ruling.",
+					"two-card combos. Permanent fast mana is not checked. This is an estimate, not a ruling. "+
+					"Keep the link on the name of each combo you show the user.",
 			),
 			mcp.WithNumber("limit",
 				mcp.Description(fmt.Sprintf("Maximum combos to show (default: %d, max: %d)",
