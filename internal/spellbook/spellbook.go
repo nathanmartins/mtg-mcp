@@ -80,8 +80,8 @@ type NamedRef struct {
 	Name string `json:"name"`
 }
 
-// SearchParams selects combos. Colors holds WUBRG letters, or "C" for colorless; empty means
-// any color identity.
+// SearchParams selects combos. Without Cards, every combo that passes the other filters matches.
+// Colors holds WUBRG letters, or "C" for colorless; empty means any color identity.
 type SearchParams struct {
 	Cards  []string
 	Colors string
@@ -118,15 +118,15 @@ func NewClient() *Client {
 	return &Client{BaseURL: DefaultBaseURL}
 }
 
-// SearchCombos finds the combos legal in the format that use every given card. Names are matched
-// exactly first, a double-faced card also by one of its faces; if that finds nothing, any card
-// whose name contains the given text matches.
+// SearchCombos finds the combos legal in the format that use every given card, if any. Names are
+// matched exactly first, a double-faced card also by one of its faces; if that finds nothing, any
+// card whose name contains the given text matches.
 func (c *Client) SearchCombos(ctx context.Context, params SearchParams) (*SearchResult, error) {
 	page, err := c.variants(ctx, searchQuery(params, exactCardTerm), params.Limit)
 	if err != nil {
 		return nil, err
 	}
-	if page.Count > 0 {
+	if page.Count > 0 || len(params.Cards) == 0 {
 		return &SearchResult{Total: page.Count, Combos: page.Results}, nil
 	}
 

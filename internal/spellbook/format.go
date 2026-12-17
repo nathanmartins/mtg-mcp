@@ -11,7 +11,11 @@ import (
 func FormatSearchResult(result *SearchResult, params SearchParams) string {
 	format := params.Format.OrCommander()
 	var out strings.Builder
-	_, _ = fmt.Fprintf(&out, "# Combos with %s\n\n", strings.Join(params.Cards, " + "))
+	if len(params.Cards) > 0 {
+		_, _ = fmt.Fprintf(&out, "# Combos with %s\n\n", strings.Join(params.Cards, " + "))
+	} else {
+		_, _ = fmt.Fprintf(&out, "# %s combos\n\n", format.Label)
+	}
 	if params.Colors != "" {
 		_, _ = fmt.Fprintf(&out, "**Within color identity:** %s\n\n", params.Colors)
 	}

@@ -474,7 +474,10 @@ func (s *Server) registerEDHRECTools(mcpServer *server.MCPServer) {
 
 	// Tool 12: Get EDHREC Combos
 	edhrecCombosTool := mcp.NewTool("get_edhrec_combos",
-		mcp.WithDescription("Get popular card combos for a color combination from EDHREC"),
+		mcp.WithDescription(
+			"Get a compact ranking of the most popular Commander combos of a color combination from EDHREC. Commander only: "+
+				"for combos legal in another format, or that use given cards, use search_combos.",
+		),
 		mcp.WithString(
 			"colors",
 			mcp.Required(),
@@ -515,14 +518,15 @@ func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
 	searchCombosTool := mcp.NewTool(
 		"search_combos",
 		mcp.WithDescription(
-			"Find combos legal in Commander or another format that use one or more given cards, from Commander Spellbook: result, "+
-				"prerequisites, mana, steps, popularity and Spellbook's own power tag (not an official bracket). To browse popular combos of a color "+
-				"combination without naming a card, use get_edhrec_combos.",
+			"Find combos in Commander Spellbook by any mix of cards, color identity and format. Every combo found is legal in the "+
+				"format. Shows result, prerequisites, mana, steps, popularity in Commander decks and Spellbook's own power tag (not an "+
+				"official bracket). For a compact ranking of the most popular Commander combos of a color combination, use "+
+				"get_edhrec_combos.",
 		),
 		mcp.WithString(spellbookCardsArg,
-			mcp.Required(),
 			mcp.Description(fmt.Sprintf(
-				"Card names as a JSON array or one per line (max: %d). Only combos using all of them are returned.",
+				"Card names as a JSON array or one per line (max: %d). Only combos using all of them are returned. "+
+					"Leave out to browse by the other filters.",
 				spellbook.MaxSearchCards,
 			)),
 		),

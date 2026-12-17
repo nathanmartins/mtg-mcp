@@ -20,6 +20,8 @@ const (
 )
 
 var (
+	errNoComboCriterion = errors.New("nothing to search for: give at least one of cards, color_identity " +
+		"or format (for example format 'commander' to browse all Commander combos)")
 	errEmptyDecklist    = errors.New("the decklist contains no card names")
 	errUnknownCommander = errors.New("commander not recognized by Commander Spellbook (check the spelling)")
 )
@@ -54,39 +56,51 @@ func distinctNames(names []string) []string {
 	return distinct
 }
 
+// comboSearchParams reads the arguments of search_combos. Every filter is optional, but one must be
+// given: a call without any is more likely a mistake than a wish to browse every Commander combo.
+func comboSearchParams(args map[string]any) (spellbook.SearchParams, error) {
+	var params spellbook.SearchParams
+	rawCards, err := optionalStringArg(args, spellbookCardsArg)
+	if err != nil {
+		return params, err
+	}
+	params.Cards = distinctNames(parseDecklistString(rawCards))
+	if len(params.Cards) > spellbook.MaxSearchCards {
+		return params, fmt.Errorf("%w %s: expected at most %d card names, got %d",
+			errInvalid, spellbookCardsArg, spellbook.MaxSearchCards, len(params.Cards))
+	}
+	if params.Colors, err = spellbookColors(args); err != nil {
+		return params, err
+	}
+	params.Limit, err = cappedIntArg(args, "limit", spellbook.DefaultSearchLimit, 1, spellbook.MaxSearchLimit)
+	if err != nil {
+		return params, err
+	}
+	if params.Format, err = formatArg(args, formats.OnSpellbook); err != nil {
+		return params, err
+	}
+	if _, formatGiven := args[paramFormat]; !formatGiven && len(params.Cards) == 0 && params.Colors == "" {
+		return params, errNoComboCriterion
+	}
+	return params, nil
+}
+
 func (s *Server) handleSearchCombos(
 	ctx context.Context,
 	request mcp.CallToolRequest,
 ) (*mcp.CallToolResult, error) {
-	rawCards, err := request.RequireString(spellbookCardsArg)
+	params, err := comboSearchParams(request.GetArguments())
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	cards := distinctNames(parseDecklistString(rawCards))
-	if len(cards) == 0 || len(cards) > spellbook.MaxSearchCards {
-		return mcp.NewToolResultError(fmt.Sprintf("invalid %s: expected 1 to %d card names, got %d",
-			spellbookCardsArg, spellbook.MaxSearchCards, len(cards))), nil
-	}
-
-	colors, err := spellbookColors(request.GetArguments())
-	if err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
-	}
-	limit, err := cappedIntArg(request.GetArguments(), "limit",
-		spellbook.DefaultSearchLimit, 1, spellbook.MaxSearchLimit)
-	if err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
-	}
-
-	format, err := formatArg(request.GetArguments(), formats.OnSpellbook)
-	if err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
-	}
-
-	params := spellbook.SearchParams{Cards: cards, Colors: colors, Limit: limit, Format: format}
 	result, err := s.spellbook.SearchCombos(ctx, params)
 	if err != nil {
-		logging.Get().Error().Err(err).Str("tool", "search_combos").Strs("cards", cards).Msg("Combo search failed")
+		logging.Get().
+			Error().
+			Err(err).
+			Str("tool", "search_combos").
+			Strs("cards", params.Cards).
+			Msg("Combo search failed")
 		return mcp.NewToolResultError(fmt.Sprintf("Failed to search combos: %v", err)), nil
 	}
 	return mcp.NewToolResultText(spellbook.FormatSearchResult(result, params)), nil
