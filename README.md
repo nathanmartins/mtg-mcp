@@ -184,7 +184,7 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
     - Optional `price_tier` (`budget` or `expensive`)
 
 2. **get_edhrec_combos** – Get popular combos for color combinations
-    - Works by color only; to look up combos by card, use `search_combos`
+    - Commander combos by color only; to search by card, result or another format, use `search_combos`
     - Combo cards and prerequisites
     - Combo results (e.g., "Infinite mana", "Win the game")
     - Usage statistics and percentages
@@ -198,15 +198,21 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
 
 #### Commander Spellbook Combos (3 tools)
 
-Unlike `get_edhrec_combos`, which lists the popular combos of a color combination, these tools start from cards.
+Unlike `get_edhrec_combos`, which ranks the popular Commander combos of a color combination, these tools show
+how each combo works and can search by card, result and format.
 
-1. **search_combos** – Find combos that use one or more given cards
+1. **search_combos** – Find combos by any mix of cards, result, color identity and format
+    - Needs at least one of `cards`, `result`, `color_identity` and `format`
     - Cards, result, prerequisites, mana needed and steps of each combo
     - Color identity, number of EDHREC decks, Spellbook's own power tag and a link to the combo
     - Optional `color_identity` filter (e.g. `UB`, or `C` for colorless)
-    - Optional `limit` (default 5, max 20); the output states how many combos matched in total
+    - Optional `result`: words the result must contain (e.g. `infinite`, `infinite mana`)
+    - Optional `max_cards` (e.g. `2` for two-card combos)
+    - Optional `limit` (default 5, max 20) and `offset` for the next page; the output states how many combos matched
     - Matches exact names first (either face of a double-faced card), then partial names, and says which it did
-    - Only lists combos legal in the `format` (default `commander`; see [Formats](#formats))
+    - Only lists combos whose named cards are legal in the `format` (default `commander`; see [Formats](#formats))
+    - Says when a combo has an open slot such as "Persist Creature", where the chosen card must be checked
+    - Popularity always counts Commander decks, whatever the `format`
 
 2. **find_deck_combos** – Find the combos in a deck
     - `commander` and `decklist` (same formats as `validate_deck`), optional `partner` for a second commander
@@ -499,6 +505,7 @@ Once connected to Claude Desktop, you can ask questions like:
 
 - "Which combos use Thassa's Oracle in Dimir?"
 - "Which Pauper combos use Ivy Lane Denizen?"
+- "Find infinite combos that are legal in Pauper"
 - "Which combos are in my deck, and which am I one card short of?"
 - "Which Commander bracket is my deck, and why?"
 
