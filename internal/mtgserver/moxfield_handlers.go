@@ -188,7 +188,7 @@ func (s *Server) handleSearchMoxfieldDecks(
 	verifyCtx, cancel := context.WithTimeout(ctx, moxfield.VerifyBudget)
 	defer cancel()
 	outcome := s.moxfield.VerifyCommanderDecks(
-		verifyCtx, results.Data, commander,
+		verifyCtx, results.Data, commander, "",
 		wanted, moxfield.VerifyMaxChecks,
 	)
 
