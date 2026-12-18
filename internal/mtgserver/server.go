@@ -188,7 +188,8 @@ func (s *Server) registerTools(mcpServer *server.MCPServer) {
 			deckOptions(),
 			mcp.WithDescription(
 				"Validate a deck for format legality, given as a decklist or as a Moxfield or Archidekt link. "+
-					"Commander: 100 cards, singleton, color identity, banned cards. Formats without a commander, "+
+					"Commander: 100 cards, singleton, color identity, banned cards. Pauper Commander: the same, "+
+					"with a commander printed at uncommon and commons in the rest. Formats without a commander, "+
 					"such as Pauper or Modern: at least 60 cards, a sideboard of at most 15, at most four copies "+
 					"(one if restricted), card legality",
 			),
