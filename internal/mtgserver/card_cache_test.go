@@ -86,7 +86,7 @@ func (u *cardCacheUpstream) client(t *testing.T) *cardClient {
 				data = append(data, card(name))
 			}
 		}
-		writeJSON(t, w, map[string]any{"object": "list", "data": data})
+		writeJSON(t, w, scryfallList(data, nil))
 	}))
 	t.Cleanup(ts.Close)
 

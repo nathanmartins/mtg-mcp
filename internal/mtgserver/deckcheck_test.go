@@ -89,7 +89,7 @@ func (f *deckCheckFixture) server(t *testing.T) *Server {
 					notFound = append(notFound, map[string]string{"name": id.Name})
 				}
 			}
-			writeJSON(t, w, map[string]any{"object": "list", "data": data, "not_found": notFound})
+			writeJSON(t, w, scryfallList(data, map[string]any{"not_found": notFound}))
 		default:
 			t.Errorf("unexpected Scryfall request %s %s", r.Method, r.URL.Path)
 		}
