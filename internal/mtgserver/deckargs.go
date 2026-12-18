@@ -14,14 +14,17 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/nathanmartins/mtg-mcp/internal/archidekt"
 	"github.com/nathanmartins/mtg-mcp/internal/decklist"
+	"github.com/nathanmartins/mtg-mcp/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/internal/httpx"
 	"github.com/nathanmartins/mtg-mcp/internal/moxfield"
 )
 
-// Argument names of the tools that take a whole deck, besides commander and partner.
+// Argument names of the tools that take a whole deck, besides commander and partner. Only
+// validate_deck takes a sideboard, for formats without a commander.
 const (
-	paramDecklist = "decklist"
-	paramDeckURL  = "deck_url"
+	paramDecklist  = "decklist"
+	paramDeckURL   = "deck_url"
+	paramSideboard = "sideboard"
 )
 
 // Names of the supported deck sites, as shown in the output.
@@ -40,7 +43,15 @@ var (
 	errDeckRefused        = errors.New("access refused (the deck may be private, or the site may be blocking requests)")
 	errDeckRateLimited    = errors.New("too many requests, wait a minute and try again")
 	errLinkedDeck         = errors.New("cannot check the linked deck")
+	errNoCommander        = errors.New("the format has no commander")
+	errNoSideboard        = errors.New(
+		"pass " + paramSideboard + " only for a pasted deck in a format without a commander")
+	errSideboardHeading = errors.New("the decklist has a sideboard heading; pass those cards in " + paramSideboard)
 )
+
+// sideboardHeadingPattern matches the line that starts the sideboard in exported decklists, such as
+// "Sideboard", "SIDEBOARD:" or "Sideboard (15)".
+var sideboardHeadingPattern = regexp.MustCompile(`(?i)^sideboard\s*(:|\(\d+\))?$`)
 
 // moxfieldIDPattern matches the public deck IDs in Moxfield links.
 var moxfieldIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
@@ -79,8 +90,12 @@ func deckOptions() []mcp.ToolOption {
 // deckArgs is the deck a tool was asked to check.
 type deckArgs struct {
 	// commanders holds one or two names, and main the other cards with a repeated name per copy.
+	// A deck in a format without a commander has none, and may have a sideboard.
 	commanders []string
 	main       []string
+	sideboard  []string
+	// format is the format the deck is checked by.
+	format formats.Format
 	// linked describes the deck behind deck_url; it is nil for a pasted decklist.
 	linked *linkedDeck
 }
@@ -94,8 +109,24 @@ type linkedDeck struct {
 	separated bool
 }
 
-// readDeckArgs resolves the arguments declared by deckOptions, fetching the deck behind deck_url.
+// deckFormatChooser picks the format a deck is checked by, given the deck behind deck_url, or nil for
+// a pasted deck. Its error refuses the deck.
+type deckFormatChooser func(linked *decklist.Deck) (formats.Format, error)
+
+// readDeckArgs resolves the arguments declared by deckOptions for a Commander deck, fetching the deck
+// behind deck_url.
 func (s *Server) readDeckArgs(ctx context.Context, request mcp.CallToolRequest) (*deckArgs, error) {
+	return s.readDeckArgsIn(ctx, request, func(*decklist.Deck) (formats.Format, error) {
+		return formats.Commander(), nil
+	})
+}
+
+// readDeckArgsIn resolves the deck arguments for the format that choose picks.
+func (s *Server) readDeckArgsIn(
+	ctx context.Context,
+	request mcp.CallToolRequest,
+	choose deckFormatChooser,
+) (*deckArgs, error) {
 	args := request.GetArguments()
 	partner, err := optionalStringArg(args, paramPartner)
 	if err != nil {
@@ -105,8 +136,27 @@ func (s *Server) readDeckArgs(ctx context.Context, request mcp.CallToolRequest) 
 	if err != nil {
 		return nil, err
 	}
+	sideboard, err := optionalStringArg(args, paramSideboard)
+	if err != nil {
+		return nil, err
+	}
 	if deckURL == "" {
-		return pastedDeck(request, partner)
+		format, chooseErr := choose(nil)
+		if chooseErr != nil {
+			return nil, chooseErr
+		}
+		if !format.HasCommander {
+			return pastedMainDeck(request, format, sideboard)
+		}
+		if sideboard != "" {
+			return nil, errNoSideboard
+		}
+		deck, pastedErr := pastedDeck(request, partner)
+		if pastedErr != nil {
+			return nil, pastedErr
+		}
+		deck.format = format
+		return deck, nil
 	}
 
 	commander, err := optionalStringArg(args, paramCommander)
@@ -120,6 +170,9 @@ func (s *Server) readDeckArgs(ctx context.Context, request mcp.CallToolRequest) 
 	if pasted != "" {
 		return nil, errDeckURLAndDecklist
 	}
+	if sideboard != "" {
+		return nil, errNoSideboard
+	}
 	link, err := parseDeckLink(deckURL)
 	if err != nil {
 		return nil, err
@@ -128,7 +181,19 @@ func (s *Server) readDeckArgs(ctx context.Context, request mcp.CallToolRequest) 
 	if err != nil {
 		return nil, fmt.Errorf("could not read %s from %s: %w", link.url, link.site, err)
 	}
-	return newLinkedDeckArgs(link, deck, commander, partner)
+	format, err := choose(&deck)
+	if err != nil {
+		return nil, err
+	}
+	if !format.HasCommander {
+		return newLinkedMainDeckArgs(link, deck, format, commander, partner)
+	}
+	linked, err := newLinkedDeckArgs(link, deck, commander, partner)
+	if err != nil {
+		return nil, err
+	}
+	linked.format = format
+	return linked, nil
 }
 
 // pastedDeck reads a deck given by commander, partner and decklist.
@@ -146,6 +211,40 @@ func pastedDeck(request mcp.CallToolRequest, partner string) (*deckArgs, error) 
 		deck.commanders = append(deck.commanders, partner)
 	}
 	return deck, nil
+}
+
+// pastedMainDeck reads a deck of a format without a commander, given by decklist and sideboard.
+func pastedMainDeck(request mcp.CallToolRequest, format formats.Format, sideboard string) (*deckArgs, error) {
+	if err := refuseCommanders(request.GetArguments(), format); err != nil {
+		return nil, err
+	}
+	pasted, err := request.RequireString(paramDecklist)
+	if err != nil {
+		return nil, fmt.Errorf("%w (a %s deck needs a %s)", err, format.Label, paramDecklist)
+	}
+	deck := &deckArgs{main: parseDecklistString(pasted), format: format}
+	if slices.ContainsFunc(deck.main, sideboardHeadingPattern.MatchString) {
+		return nil, errSideboardHeading
+	}
+	if sideboard != "" {
+		deck.sideboard = parseDecklistString(sideboard)
+	}
+	return deck, nil
+}
+
+// refuseCommanders rejects commander and partner for a format that has no commander.
+func refuseCommanders(args map[string]any, format formats.Format) error {
+	for _, name := range []string{paramCommander, paramPartner} {
+		value, err := optionalStringArg(args, name)
+		if err != nil {
+			return err
+		}
+		if value != "" {
+			return fmt.Errorf("%w: %s decks have none, so omit %s and %s and list every card in the deck",
+				errNoCommander, format.Label, paramCommander, paramPartner)
+		}
+	}
+	return nil
 }
 
 // deckLink identifies a deck on one of the supported sites.
@@ -270,6 +369,32 @@ func newLinkedDeckArgs(link deckLink, deck decklist.Deck, commander, partner str
 	return args, nil
 }
 
+// newLinkedMainDeckArgs reads a linked deck for a format without a commander. Cards the site marks
+// as commanders are part of the main deck then.
+func newLinkedMainDeckArgs(
+	link deckLink,
+	deck decklist.Deck,
+	format formats.Format,
+	commander, partner string,
+) (*deckArgs, error) {
+	if commander != "" || partner != "" {
+		return nil, fmt.Errorf("%w: %s decks have none, so omit %s and %s",
+			errNoCommander, format.Label, paramCommander, paramPartner)
+	}
+	args := &deckArgs{format: format, linked: &linkedDeck{link: link, deck: deck, separated: true}}
+	var err error
+	if args.main, err = expandCards(slices.Concat(deck.Commanders, deck.Main)); err != nil {
+		return nil, err
+	}
+	if len(args.main) == 0 {
+		return nil, fmt.Errorf("%w: %s has no cards in its main deck", errLinkedDeck, link.url)
+	}
+	if args.sideboard, err = expandCards(deck.Sideboard); err != nil {
+		return nil, err
+	}
+	return args, nil
+}
+
 // takeOutCommanders makes the named cards the commanders and removes one copy of each from main,
 // where they are listed when the deck does not mark them.
 func (d *deckArgs) takeOutCommanders(names []string) {
@@ -310,11 +435,6 @@ func sameCard(a, b string) bool {
 	return cardKey(frontName(a)) == cardKey(frontName(b))
 }
 
-// isCommanderDeck reports whether the deck site lists the deck as a Commander deck.
-func isCommanderDeck(deck decklist.Deck) bool {
-	return strings.EqualFold(deck.Format, defaultFormat)
-}
-
 func formatLabel(deck decklist.Deck) string {
 	return cmp.Or(deck.Format, "not given")
 }
@@ -330,14 +450,19 @@ func (d *deckArgs) describe(output string) string {
 	// Fields drops line breaks, so a deck name cannot pose as another part of the output.
 	_, _ = fmt.Fprintf(&about, "**Deck:** %s — %s, %s\n",
 		strings.Join(strings.Fields(deck.Name), " "), d.linked.link.site, d.linked.link.url)
-	if !isCommanderDeck(deck) {
-		_, _ = fmt.Fprintf(&about, "⚠️ **Not a Commander deck:** its format on %s is %s. "+
-			"It is checked by the Commander rules all the same.\n", d.linked.link.site, formatLabel(deck))
+	checked := d.format.OrCommander()
+	if deck.FormatName != checked.Name {
+		_, _ = fmt.Fprintf(&about, "⚠️ **Not a %s deck:** its format on %s is %s. "+
+			"It is checked by the %s rules all the same.\n", checked.Label, d.linked.link.site, formatLabel(deck),
+			checked.Label)
 	}
 	for _, zone := range []struct {
 		title string
 		cards []decklist.Card
 	}{{"Companion", deck.Companions}, {"Signature spell", deck.SignatureSpells}} {
+		if !checked.HasCommander { // the companion is checked as a card of the sideboard
+			break
+		}
 		for _, card := range zone.cards {
 			_, _ = fmt.Fprintf(&about, "ℹ️ **%s:** %s (outside the main deck, not checked)\n", zone.title, card.Name)
 		}

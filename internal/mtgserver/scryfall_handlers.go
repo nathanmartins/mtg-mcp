@@ -13,6 +13,7 @@ import (
 
 	"github.com/BlueMonday/go-scryfall"
 	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/nathanmartins/mtg-mcp/internal/decklist"
 	"github.com/nathanmartins/mtg-mcp/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/internal/httpx"
 	"github.com/nathanmartins/mtg-mcp/internal/logging"
@@ -27,6 +28,16 @@ var (
 
 // pauperCommanderFormat is the canonical name of the Pauper Commander format.
 const pauperCommanderFormat = "paupercommander"
+
+// gladiatorFormat is the format of 100-card singleton decks without a commander.
+const gladiatorFormat = "gladiator"
+
+// Deck rules of the formats without a commander (Comprehensive Rules 100.2a, 100.4a).
+const (
+	minMainDeckSize  = 60
+	maxSideboardSize = 15
+	maxCopies        = 4
+)
 
 func (s *Server) handleSearchCards(
 	ctx context.Context,
@@ -797,10 +808,27 @@ func (s *Server) handleValidateDeck(
 	if _, err := enumArg(request.GetArguments(), paramPartner, ""); err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	deck, err := s.readDeckArgs(ctx, request)
+	given, err := validateFormatArg(request.GetArguments())
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	deck, err := s.readDeckArgsIn(ctx, request, func(linked *decklist.Deck) (formats.Format, error) {
+		if given != (formats.Format{}) {
+			return given, nil
+		}
+		if linked != nil {
+			if own, findErr := formats.Find(linked.FormatName, validatable); findErr == nil {
+				return own, nil
+			}
+		}
+		return formats.Commander(), nil
+	})
 	if err != nil {
 		logging.Get().Error().Err(err).Str("tool", "validate_deck").Msg("Reading the deck failed")
 		return mcp.NewToolResultError(err.Error()), nil
+	}
+	if !deck.format.HasCommander {
+		return s.validateMainDeck(ctx, deck, given == (formats.Format{})), nil
 	}
 	separated := deck.linked != nil && deck.linked.separated
 
@@ -834,7 +862,7 @@ func (s *Server) handleValidateDeck(
 		logging.Get().Warn().Err(lookupErr).Str("tool", "validate_deck").Msg("Card lookup failed")
 		report.problem(fmt.Sprintf("\n⚠️ **Could not check color identity or card legality:** %v\n", lookupErr))
 	} else {
-		report.cardChecks(deck.main, cards, unknown, identity)
+		report.cardChecks(deck.main, cards, unknown, identity, deck.format)
 	}
 
 	report.verdict()
@@ -842,6 +870,87 @@ func (s *Server) handleValidateDeck(
 		report.printf("\n%s\n", showDeckHint())
 	}
 	return mcp.NewToolResultText(deck.describe(report.String())), nil
+}
+
+// validateMainDeck checks a deck of a format without a commander, by the rules for constructed decks in
+// Comprehensive Rules 100.2a and 100.4a and Magic Tournament Rules 6.1 and 6.2: at least 60 cards, a
+// sideboard of at most 15, at most four copies of a card in both together, one of a restricted card,
+// and every card legal in the format. ownFormat tells that the format was not given but taken from
+// the linked deck.
+func (s *Server) validateMainDeck(ctx context.Context, deck *deckArgs, ownFormat bool) *mcp.CallToolResult {
+	format := deck.format
+	report := &deckReport{}
+	report.printf("# %s Deck Validation\n\n", format.Label)
+	switch {
+	case deck.linked == nil:
+		report.printf("**Format:** %s\n", format.Label)
+	case ownFormat:
+		report.printf("**Format:** %s, the linked deck's format\n", format.Label)
+	default:
+		report.printf("**Format:** %s, as given\n", format.Label)
+	}
+
+	report.printf("**Main Deck:** %d cards ", len(deck.main))
+	if len(deck.main) >= minMainDeckSize {
+		report.out.WriteString("✅\n")
+	} else {
+		report.problem(fmt.Sprintf("❌ (should be at least %d)\n", minMainDeckSize))
+	}
+	report.printf("**Sideboard:** %d cards ", len(deck.sideboard))
+	if len(deck.sideboard) <= maxSideboardSize {
+		report.out.WriteString("✅\n")
+	} else {
+		report.problem(fmt.Sprintf("❌ (should be at most %d)\n", maxSideboardSize))
+	}
+
+	// The copy limit counts the deck and the sideboard together (rule 100.4a).
+	names := slices.Concat(deck.main, deck.sideboard)
+	cards, unknown, lookupErr := s.lookupCards(ctx, names)
+	limit := func(card scryfall.Card) int {
+		if legalitiesByFormat(card.Legalities)[format.Name] == scryfall.LegalityRestricted {
+			return 1
+		}
+		return allowedCopies(card, maxCopies)
+	}
+	var tooMany []string
+	for _, excess := range excessCopies(names, cards, limit, maxCopies) {
+		tooMany = append(tooMany, fmt.Sprintf("%s (x%d, at most %d)", excess.name, excess.count, excess.limit))
+	}
+	report.list("Copy Limit", fmt.Sprintf("No card has more than %d copies, or one if restricted", maxCopies), tooMany)
+
+	if lookupErr != nil {
+		logging.Get().Warn().Err(lookupErr).Str("tool", "validate_deck").Msg("Card lookup failed")
+		report.problem(fmt.Sprintf("\n⚠️ **Could not check card legality:** %v\n", lookupErr))
+	} else {
+		report.list("Banned List", "No banned or illegal cards", illegalCards(names, cards, format))
+		report.list("Card Names", "Every card was found on Scryfall", unknown)
+	}
+	report.verdict()
+	return mcp.NewToolResultText(deck.describe(report.String()))
+}
+
+// validateFormatArg reads validate_deck's format argument. It returns the zero Format when the argument
+// is absent, so that a linked deck can be checked by its own format.
+func validateFormatArg(args map[string]any) (formats.Format, error) {
+	if _, given := args[paramFormat]; !given {
+		return formats.Format{}, nil
+	}
+	format, err := formatArg(args, formats.OnScryfall)
+	if err != nil {
+		return formats.Format{}, err
+	}
+	if !validatable(format) {
+		return formats.Format{}, fmt.Errorf("%w %s %s: validate_deck cannot check %s decks yet, whose rules differ "+
+			"from Commander and from the formats with 60-card decks (accepted: %s)",
+			errInvalid, paramFormat, format.Name, format.Label, formats.Names(validatable))
+	}
+	return format, nil
+}
+
+// validatable reports whether validate_deck knows the deck rules of format: Commander's, or those of
+// constructed decks of at least 60 cards. Gladiator has 100-card singleton decks without a commander.
+func validatable(format formats.Format) bool {
+	return format.Name == defaultFormat || !format.HasCommander && format.Name != gladiatorFormat
 }
 
 // deckReport accumulates validate_deck output and counts the problems it reports.
@@ -922,14 +1031,36 @@ func (r *deckReport) pairDeckSize(total int, separated bool) {
 // singleton flags cards present more often than allowed. With card data it honours the Basic
 // supertype and cards whose text permits more copies; otherwise it falls back to basic names.
 func (r *deckReport) singleton(names []string, cards map[string]scryfall.Card) {
+	limit := func(card scryfall.Card) int { return allowedCopies(card, 1) }
+	var duplicates []string
+	for _, excess := range excessCopies(names, cards, limit, 1) {
+		duplicates = append(duplicates, fmt.Sprintf("%s (x%d)", excess.name, excess.count))
+	}
+	r.list("Singleton Rule", "No duplicates", duplicates)
+}
+
+// excess is a card that a deck holds more copies of than allowed.
+type excess struct {
+	name         string
+	count, limit int
+}
+
+// excessCopies counts the copies of each card in names and returns those over the limit that limitOf
+// sets. A name without card data gets fallback as its limit, or no limit if it is a basic land's.
+func excessCopies(
+	names []string,
+	cards map[string]scryfall.Card,
+	limitOf func(scryfall.Card) int,
+	fallback int,
+) []excess {
 	counts := make(map[string]int)
 	display := make(map[string]string)
 	limits := make(map[string]int)
 	for _, name := range names {
 		key := cardKey(name)
-		limit := 1
+		limit := fallback
 		if card, ok := cards[key]; ok {
-			key, limit = cardKey(card.Name), allowedCopies(card)
+			key, limit = cardKey(card.Name), limitOf(card)
 			display[key] = card.Name
 		} else if slices.Contains(basicLandNames(), key) {
 			limit = unlimitedCopies
@@ -941,24 +1072,25 @@ func (r *deckReport) singleton(names []string, cards map[string]scryfall.Card) {
 		limits[key] = limit
 	}
 
-	var duplicates []string
+	var over []excess
 	for key, count := range counts {
 		if limit := limits[key]; limit != unlimitedCopies && count > limit {
-			duplicates = append(duplicates, fmt.Sprintf("%s (x%d)", display[key], count))
+			over = append(over, excess{name: display[key], count: count, limit: limit})
 		}
 	}
-	r.list("Singleton Rule", "No duplicates", duplicates)
+	return over
 }
 
 // cardChecks reports unknown names, cards outside the commander's color identity, and cards
-// that are banned or not legal in Commander.
+// that are banned or not legal in format.
 func (r *deckReport) cardChecks(
 	names []string,
 	cards map[string]scryfall.Card,
 	unknown []string,
 	identity []scryfall.Color,
+	format formats.Format,
 ) {
-	var offColor, banned []string
+	var offColor []string
 	checked := make(map[string]bool)
 	for _, name := range names {
 		card, ok := cards[cardKey(name)]
@@ -969,18 +1101,33 @@ func (r *deckReport) cardChecks(
 		if !colorIdentityWithin(card, identity) {
 			offColor = append(offColor, fmt.Sprintf("%s (%s)", card.Name, formatColorIdentity(card.ColorIdentity)))
 		}
-		switch card.Legalities.Commander {
-		case scryfall.LegalityBanned:
-			banned = append(banned, card.Name+" (banned)")
-		case scryfall.LegalityNotLegal:
-			banned = append(banned, card.Name+" (not legal in Commander)")
-		case scryfall.LegalityLegal, scryfall.LegalityRestricted:
-		}
 	}
 
 	r.list("Color Identity", "Every card is within the commander's color identity", offColor)
-	r.list("Banned List", "No banned or illegal cards", banned)
+	r.list("Banned List", "No banned or illegal cards", illegalCards(names, cards, format))
 	r.list("Card Names", "Every card was found on Scryfall", unknown)
+}
+
+// illegalCards lists the cards in names that are banned or not legal in format, once each. A
+// restricted card is legal; its copies are counted apart.
+func illegalCards(names []string, cards map[string]scryfall.Card, format formats.Format) []string {
+	var illegal []string
+	checked := make(map[string]bool)
+	for _, name := range names {
+		card, ok := cards[cardKey(name)]
+		if !ok || checked[card.Name] {
+			continue
+		}
+		checked[card.Name] = true
+		switch legalitiesByFormat(card.Legalities)[format.Name] {
+		case scryfall.LegalityBanned:
+			illegal = append(illegal, card.Name+" (banned)")
+		case scryfall.LegalityNotLegal:
+			illegal = append(illegal, fmt.Sprintf("%s (not legal in %s)", card.Name, format.Label))
+		case scryfall.LegalityLegal, scryfall.LegalityRestricted:
+		}
+	}
+	return illegal
 }
 
 // verdict ends the report with a one-line summary.

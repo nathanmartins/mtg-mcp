@@ -12,6 +12,7 @@ import (
 
 	"github.com/nathanmartins/mtg-mcp/internal/archidekt"
 	"github.com/nathanmartins/mtg-mcp/internal/decklist"
+	"github.com/nathanmartins/mtg-mcp/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/internal/moxfield"
 )
 
@@ -453,7 +454,9 @@ func TestDescribeLinkedDeck(t *testing.T) {
 	}{
 		"pasted decklist": {nil, output},
 		"commander deck": {
-			&linkedDeck{link: link, deck: decklist.Deck{Name: " Two\n## Lines ", Format: testCommanderCat}},
+			&linkedDeck{link: link, deck: decklist.Deck{
+				Name: " Two\n## Lines ", Format: testCommanderCat, FormatName: defaultFormat,
+			}},
 			"# Title\n\n**Deck:** Two ## Lines — Moxfield, " + testMoxfieldURL + "\n\nBody\n\nMore\n",
 		},
 		"oathbreaker deck with a companion": {
@@ -472,6 +475,44 @@ func TestDescribeLinkedDeck(t *testing.T) {
 			t.Errorf("%s: describe() = %q\nwant %q", name, got, tt.want)
 		}
 	}
+}
+
+func TestDescribeDeckOfAnotherFormat(t *testing.T) {
+	t.Parallel()
+	const output = "# Title\n\nBody\n"
+	link := deckLink{site: siteArchidekt, url: testArchidektURL}
+	pauper := decklist.Deck{
+		Name: "Elves", Format: "Pauper", FormatName: testPauper, Companions: cards("Jegantha, the Wellspring"),
+	}
+	for name, tt := range map[string]struct {
+		format formats.Format
+		want   string
+	}{
+		"checked by its own format": {
+			mustFormat(t, testPauper),
+			"# Title\n\n**Deck:** Elves — Archidekt, " + testArchidektURL + "\n\nBody\n",
+		},
+		"checked by another format": {
+			mustFormat(t, "modern"),
+			"# Title\n\n**Deck:** Elves — Archidekt, " + testArchidektURL + "\n" +
+				"⚠️ **Not a Modern deck:** its format on Archidekt is Pauper. " +
+				"It is checked by the Modern rules all the same.\n\nBody\n",
+		},
+	} {
+		deck := &deckArgs{format: tt.format, linked: &linkedDeck{link: link, deck: pauper}}
+		if got := deck.describe(output); got != tt.want {
+			t.Errorf("%s: describe() = %q\nwant %q", name, got, tt.want)
+		}
+	}
+}
+
+func mustFormat(t *testing.T, name string) formats.Format {
+	t.Helper()
+	format, err := formats.Find(name, formats.OnScryfall)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return format
 }
 
 // TestDeckToolsShareTheirArguments checks that no tool declares an argument as required that is not
