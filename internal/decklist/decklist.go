@@ -9,11 +9,13 @@ type Card struct {
 }
 
 // Deck is a published deck, split into the parts that deck checks tell apart. Cards that are not
-// part of the deck, such as a sideboard, a maybeboard or tokens, are left out.
+// part of the deck, such as a maybeboard or tokens, are left out.
 type Deck struct {
 	Name string
 	// Format is the deck site's name for the format, such as "commander" or "Modern".
-	Format     string
+	Format string
+	// FormatName is the format's name in package formats, or "" if the site's format is not one of them.
+	FormatName string
 	Commanders []Card
 	// Main is the main deck without the commanders.
 	Main []Card
@@ -21,4 +23,6 @@ type Deck struct {
 	// them apart from other cards.
 	Companions      []Card
 	SignatureSpells []Card
+	// Sideboard holds the cards a player may swap in between games. A companion is in it as well.
+	Sideboard []Card
 }

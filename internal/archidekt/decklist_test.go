@@ -2,6 +2,7 @@ package archidekt
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/nathanmartins/mtg-mcp/internal/decklist"
@@ -14,6 +15,7 @@ func TestDecklistPlacesCardsByPrimaryCategory(t *testing.T) {
 		commanders = "commanders"
 		mainDeck   = "main"
 		companions = "companions"
+		sideboard  = "sideboard"
 		leftOut    = "left out"
 	)
 	categories := []Category{
@@ -38,10 +40,10 @@ func TestDecklistPlacesCardsByPrimaryCategory(t *testing.T) {
 		"commander with more categories":  {[]string{archidektCommanderCategory, testCreature}, false, commanders},
 		"commander candidate":             {[]string{archidektMaybeboardZone, archidektCommanderCategory}, false, leftOut},
 		"commander as second category":    {[]string{testCreature, archidektCommanderCategory}, false, mainDeck},
-		"sideboard marked as included":    {[]string{archidektSideboardZone, testCreature}, false, leftOut},
+		"sideboard marked as included":    {[]string{archidektSideboardZone, testCreature}, false, sideboard},
 		"maybeboard marked as premier":    {[]string{archidektMaybeboardZone, testCreature}, false, leftOut},
 		"token":                           {[]string{"Tokens & Extras"}, false, leftOut},
-		"companion in the sideboard":      {[]string{archidektSideboardZone, testCreature}, true, companions},
+		"companion in the sideboard":      {[]string{archidektSideboardZone, testCreature}, true, companions + sideboard},
 		"companion beside the commander":  {[]string{archidektCommanderCategory}, true, companions},
 		"companion in the maybeboard":     {[]string{archidektMaybeboardZone}, true, leftOut},
 	} {
@@ -52,14 +54,16 @@ func TestDecklistPlacesCardsByPrimaryCategory(t *testing.T) {
 				Card: Card{OracleCard: OracleCard{Name: testSolRing}},
 			}}}
 			list := deck.Decklist()
-			if list.Name != "Test" || list.Format != archidektCommanderCategory {
-				t.Errorf("name %q and format %q, want Test and Commander", list.Name, list.Format)
+			if list.Name != "Test" || list.Format != archidektCommanderCategory || list.FormatName != "commander" {
+				t.Errorf("name %q and format %q (%q), want Test and Commander", list.Name, list.Format, list.FormatName)
 			}
 			want := []decklist.Card{{Name: testSolRing, Quantity: 2}}
 			for zone, cards := range map[string][]decklist.Card{
-				commanders: list.Commanders, mainDeck: list.Main, companions: list.Companions,
+				commanders: list.Commanders, mainDeck: list.Main, companions: list.Companions, sideboard: list.Sideboard,
 			} {
-				if zone == tt.want && !slices.Equal(cards, want) || zone != tt.want && len(cards) > 0 {
+				// A companion in the sideboard is in both zones, so want names them together.
+				wanted := strings.Contains(tt.want, zone)
+				if wanted && !slices.Equal(cards, want) || !wanted && len(cards) > 0 {
 					t.Errorf("%s = %v, want the card in %s", zone, cards, tt.want)
 				}
 			}
