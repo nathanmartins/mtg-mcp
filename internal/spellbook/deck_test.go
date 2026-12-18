@@ -163,7 +163,7 @@ func TestFindDeckCombosGroupsAcrossPages(t *testing.T) {
 	for _, want := range []string{
 		"# Combos in the Thrasios, Triton Hero deck", "identity:** GU", "- Notacard",
 		"Complete in this deck (1)", "outside the commander's color identity",
-		"within the color identity (2)", "Missing: **Food Chain**", "1 more not shown",
+		"within the color identity (2)", "Missing: **Food Chain**", "](https://commanderspellbook.com/combo/high/)**\n", "1 more not shown",
 		"1 combos missing one card that are not legal", "1 combos that need a different commander",
 	} {
 		if !strings.Contains(text, want) {

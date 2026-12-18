@@ -165,6 +165,36 @@ func TestSearchCombosByFormat(t *testing.T) {
 	}
 }
 
+// TestSearchCombosPages checks the offset sent to the API and how the output describes each page.
+func TestSearchCombosPages(t *testing.T) {
+	t.Parallel()
+	const total = 3
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		page := variantPage{Count: total}
+		if r.URL.Query().Get("offset") != "3" {
+			page.Results = []Variant{oracleCombo()}
+		}
+		encodeJSON(t, w, page)
+	}))
+	t.Cleanup(server.Close)
+	for offset, tt := range []struct{ want, notWant string }{
+		{"Showing 1 of 3 ", "offset 0"},
+		{"1 more combos match: repeat the search with offset 2.", "Showing 1 of"},
+		{"Showing 3 to 3 of 3 ", "more combos match"},
+		{"No combos left at offset 3: the search matches 3.", "No Commander-legal combo found"},
+	} {
+		params := SearchParams{Colors: "UB", Limit: 1, Offset: offset}
+		result, err := (&Client{BaseURL: server.URL}).SearchCombos(t.Context(), params)
+		if err != nil {
+			t.Fatalf("SearchCombos() error = %v", err)
+		}
+		text := FormatSearchResult(result, params)
+		if !strings.Contains(text, tt.want) || strings.Contains(text, tt.notWant) {
+			t.Errorf("offset %d: output lacks %q or has %q:\n%s", offset, tt.want, tt.notWant, text)
+		}
+	}
+}
+
 func TestSearchCombosReportsStatus(t *testing.T) {
 	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -229,15 +259,61 @@ func TestFormatSearchResult(t *testing.T) {
 		SearchParams{Cards: []string{testOracle}, Colors: "UB"},
 	)
 	for _, want := range []string{
-		"Showing 1 of 24", "Demonic Consultation + Thassa's Oracle", "**Result:** Win the game",
+		"Showing 1 of 24",
+		"## 1. [Demonic Consultation + Thassa's Oracle](https://commanderspellbook.com/combo/742-1295/)\n\n" +
+			"**Result:** Win the game",
 		"Demonic Consultation (hand)", "Thassa's Oracle (hand or command zone)", "Mana: {U}{U}{B}",
 		"- It is your turn.", "1. Cast Demonic Consultation.\n2. Cast Thassa's Oracle.",
 		"Color identity: UB", "In 155393 EDHREC decks", "Spellbook tag: Ruthless",
-		"https://commanderspellbook.com/combo/742-1295/",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("output missing %q:\n%s", want, text)
 		}
+	}
+}
+
+func TestFormatSearchResultNotes(t *testing.T) {
+	t.Parallel()
+	pauper, err := formats.Find("pauper", formats.OnSpellbook)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withSlot := oracleCombo()
+	withSlot.Requires = []TemplateUse{{Template: NamedRef{Name: "Persist Creature"}, Quantity: 1}}
+	const slotNote, popularityNote = "are open slots", "Popularity counts Commander decks on EDHREC"
+	for name, tt := range map[string]struct {
+		combo         Variant
+		format        formats.Format
+		want, notWant []string
+	}{
+		"commander": {
+			oracleCombo(), formats.Commander(),
+			[]string{"Every named card is legal in Commander"}, []string{slotNote, popularityNote},
+		},
+		"pauper with an open slot": {
+			withSlot, pauper,
+			[]string{
+				"Every named card is legal in Pauper", slotNote, "make sure the card you pick is legal in Pauper", popularityNote,
+			}, nil,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			text := FormatSearchResult(
+				&SearchResult{Total: 1, Combos: []Variant{tt.combo}},
+				SearchParams{Format: tt.format},
+			)
+			for _, want := range tt.want {
+				if !strings.Contains(text, want) {
+					t.Errorf("output missing %q:\n%s", want, text)
+				}
+			}
+			for _, notWant := range tt.notWant {
+				if strings.Contains(text, notWant) {
+					t.Errorf("output must not contain %q:\n%s", notWant, text)
+				}
+			}
+		})
 	}
 }
 

@@ -249,9 +249,9 @@ func (e *Estimate) writeCombos(out *strings.Builder, limit int) {
 		if bracket, reason := combo.officialBracket(); bracket > bracketExhibition {
 			official = fmt.Sprintf("lowest bracket %d, %s", bracket, reason)
 		}
-		_, _ = fmt.Fprintf(out, "%d. **%s**\n   - Official: %s\n   - Spellbook: %s (%s)\n   - Result: %s\n   - %s\n",
-			i+1, combo.Combo.cardNames(), official, combo.pushesTo().Label(), combo.traits(),
-			combo.Combo.results(), combo.Combo.link())
+		_, _ = fmt.Fprintf(out, "%d. **%s**\n   - Official: %s\n   - Spellbook: %s (%s)\n   - Result: %s\n",
+			i+1, combo.Combo.linkedName(), official, combo.pushesTo().Label(), combo.traits(),
+			combo.Combo.results())
 	}
 	if rest := len(relevant) - limit; rest > 0 {
 		_, _ = fmt.Fprintf(out, "\n%d more not shown (raise limit, max %d).\n", rest, MaxDeckLimit)

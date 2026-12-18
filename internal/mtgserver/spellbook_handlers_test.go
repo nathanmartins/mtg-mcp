@@ -61,6 +61,66 @@ func TestHandleSearchCombosByFormat(t *testing.T) {
 	}
 }
 
+// TestHandleSearchCombosWithoutCards checks that any filter is enough for a search, and that the
+// query then holds only that filter and the format.
+func TestHandleSearchCombosWithoutCards(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		args      map[string]any
+		wantQuery string
+		wantTitle string
+	}{
+		"format": {
+			map[string]any{paramFormat: testPauper, spellbookCardsArg: ""}, "legal:pauper", "# Pauper combos\n",
+		},
+		"default format named": {
+			map[string]any{paramFormat: defaultFormat}, "legal:commander", "# Commander combos\n",
+		},
+		"colors": {
+			map[string]any{spellbookColorsArg: "ub"}, "ci<=UB legal:commander", "# Commander combos\n",
+		},
+		"result": {
+			map[string]any{spellbookResultArg: " infinite  mana "},
+			`result:"infinite" result:"mana" legal:commander`,
+			"# Commander combos\n\n**Result contains:** infinite  mana\n",
+		},
+		"all filters": {
+			map[string]any{
+				paramFormat: testPauper, spellbookResultArg: "infinite", spellbookMaxCardsArg: 2.0, spellbookColorsArg: "g",
+			},
+			`result:"infinite" cards<=2 ci<=G legal:pauper`,
+			"# Pauper combos\n\n**Result contains:** infinite\n\n**Cards needed:** at most 2\n\n**Within color identity:** G\n",
+		},
+		"result cannot add query terms": {
+			map[string]any{paramFormat: testPauper, spellbookResultArg: `x" or legal:vintage`},
+			`result:"x\"" result:"or" result:"legal:vintage" legal:pauper`,
+			"# Pauper combos\n",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var queries []string
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				queries = append(queries, r.URL.Query().Get("q"))
+				jsonResponse(w, `{"count":0,"results":[]}`)
+			}))
+			t.Cleanup(ts.Close)
+			s := &Server{spellbook: &spellbook.Client{BaseURL: ts.URL}}
+			res, err := s.handleSearchCombos(t.Context(), toolRequest(tt.args))
+			if err != nil || res.IsError {
+				t.Fatalf("unexpected failure: %v %s", err, resultText(t, res))
+			}
+			// Without cards there are no names to retry more loosely, so one query is enough.
+			if !slices.Equal(queries, []string{tt.wantQuery}) {
+				t.Errorf("queries = %q, want only %q", queries, tt.wantQuery)
+			}
+			if text := resultText(t, res); !strings.HasPrefix(text, tt.wantTitle) {
+				t.Errorf("output does not start with %q:\n%s", tt.wantTitle, text)
+			}
+		})
+	}
+}
+
 func TestHandleSearchCombosRejectsBadArguments(t *testing.T) {
 	t.Parallel()
 	s := &Server{spellbook: &spellbook.Client{BaseURL: unreachableURL}}
@@ -68,14 +128,18 @@ func TestHandleSearchCombosRejectsBadArguments(t *testing.T) {
 		args map[string]any
 		want string
 	}{
-		"missing cards": {map[string]any{}, spellbookCardsArg},
-		"blank cards":   {map[string]any{spellbookCardsArg: " \n "}, "got 0"},
+		"no criterion": {map[string]any{argLimit: 3.0, spellbookMaxCardsArg: 2.0}, "at least one of cards"},
+		"wrong result": {map[string]any{spellbookResultArg: 1.0}, spellbookResultArg},
+		"negative max": {map[string]any{spellbookResultArg: "win", spellbookMaxCardsArg: -1.0}, spellbookMaxCardsArg},
+		"blank cards":  {map[string]any{spellbookCardsArg: " \n "}, "at least one of cards"},
+		"wrong cards":  {map[string]any{spellbookCardsArg: 1.0}, spellbookCardsArg},
 		"too many cards": {
 			map[string]any{spellbookCardsArg: "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk"}, "got 11",
 		},
 		"bad colors":    {map[string]any{spellbookCardsArg: testSolRing, spellbookColorsArg: "UX"}, "WUBRG"},
 		"wrong type":    {map[string]any{spellbookCardsArg: testSolRing, spellbookColorsArg: 3.0}, "string"},
 		"zero limit":    {map[string]any{spellbookCardsArg: testSolRing, argLimit: 0.0}, argLimit},
+		"bad offset":    {map[string]any{spellbookCardsArg: testSolRing, "offset": -1.0}, "offset"},
 		"upstream down": {map[string]any{spellbookCardsArg: testSolRing}, "Failed to search combos"},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -80,12 +80,18 @@ type NamedRef struct {
 	Name string `json:"name"`
 }
 
-// SearchParams selects combos. Colors holds WUBRG letters, or "C" for colorless; empty means
-// any color identity.
+// SearchParams selects combos. Without Cards, every combo that passes the other filters matches.
+// Colors holds WUBRG letters, or "C" for colorless; empty means any color identity.
 type SearchParams struct {
 	Cards  []string
 	Colors string
-	Limit  int
+	// Result holds words the results of a combo must contain, such as "infinite mana".
+	Result string
+	// MaxCards is the most cards a combo may need, open card slots included; 0 means any number.
+	MaxCards int
+	Limit    int
+	// Offset is the number of matches to skip, to continue an earlier search.
+	Offset int
 	// Format is the format the combos must be legal in; the zero value means Commander.
 	Format formats.Format
 }
@@ -118,19 +124,19 @@ func NewClient() *Client {
 	return &Client{BaseURL: DefaultBaseURL}
 }
 
-// SearchCombos finds the combos legal in the format that use every given card. Names are matched
-// exactly first, a double-faced card also by one of its faces; if that finds nothing, any card
-// whose name contains the given text matches.
+// SearchCombos finds the combos legal in the format that use every given card, if any. Names are
+// matched exactly first, a double-faced card also by one of its faces; if that finds nothing, any
+// card whose name contains the given text matches.
 func (c *Client) SearchCombos(ctx context.Context, params SearchParams) (*SearchResult, error) {
-	page, err := c.variants(ctx, searchQuery(params, exactCardTerm), params.Limit)
+	page, err := c.variants(ctx, searchQuery(params, exactCardTerm), params.Limit, params.Offset)
 	if err != nil {
 		return nil, err
 	}
-	if page.Count > 0 {
+	if page.Count > 0 || len(params.Cards) == 0 {
 		return &SearchResult{Total: page.Count, Combos: page.Results}, nil
 	}
 
-	page, err = c.variants(ctx, searchQuery(params, partialCardTerm), params.Limit)
+	page, err = c.variants(ctx, searchQuery(params, partialCardTerm), params.Limit, params.Offset)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +147,7 @@ func (c *Client) SearchCombos(ctx context.Context, params SearchParams) (*Search
 	result := &SearchResult{}
 	for _, card := range params.Cards {
 		single := SearchParams{Cards: []string{card}, Format: params.Format}
-		page, err = c.variants(ctx, searchQuery(single, partialCardTerm), 1)
+		page, err = c.variants(ctx, searchQuery(single, partialCardTerm), 1, 0)
 		if err != nil {
 			return nil, err
 		}
@@ -152,13 +158,16 @@ func (c *Client) SearchCombos(ctx context.Context, params SearchParams) (*Search
 	return result, nil
 }
 
-// variants fetches the first limit combos matching a Commander Spellbook search query. The
-// API's default order is by descending popularity.
-func (c *Client) variants(ctx context.Context, query string, limit int) (*variantPage, error) {
+// variants fetches up to limit combos matching a Commander Spellbook search query, after skipping
+// offset of them. The API's default order is by descending popularity.
+func (c *Client) variants(ctx context.Context, query string, limit, offset int) (*variantPage, error) {
 	values := url.Values{
 		"q":     {query},
 		"limit": {strconv.Itoa(limit)},
 		"count": {"true"}, // otherwise the API leaves the total out
+	}
+	if offset > 0 {
+		values.Set("offset", strconv.Itoa(offset))
 	}
 	var page variantPage
 	err := httpx.GetJSON(ctx, httpx.APIClient(), c.BaseURL+"/variants/?"+values.Encode(), sourceName, &page)
@@ -170,9 +179,16 @@ func (c *Client) variants(ctx context.Context, query string, limit int) (*varian
 
 // searchQuery renders params in Commander Spellbook's search syntax.
 func searchQuery(params SearchParams, cardTerm func(name string) string) string {
-	terms := make([]string, 0, len(params.Cards)+2) //nolint:mnd // the legality and color terms
+	var terms []string
 	for _, card := range params.Cards {
 		terms = append(terms, cardTerm(card))
+	}
+	// One term per word: the phrase "infinite mana" would miss "Infinite green mana".
+	for word := range strings.FieldsSeq(params.Result) {
+		terms = append(terms, "result:"+quoteTerm(word))
+	}
+	if params.MaxCards > 0 {
+		terms = append(terms, "cards<="+strconv.Itoa(params.MaxCards))
 	}
 	if params.Colors != "" {
 		terms = append(terms, "ci<="+params.Colors)

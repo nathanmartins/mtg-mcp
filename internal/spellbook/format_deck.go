@@ -42,7 +42,7 @@ func (d *DeckCombos) writeGroup(out *strings.Builder, title string, group []Deck
 	}
 	for i := range group[:min(limit, len(group))] {
 		combo := &group[i]
-		_, _ = fmt.Fprintf(out, "%d. **%s**\n", i+1, combo.cardNames())
+		_, _ = fmt.Fprintf(out, "%d. **%s**\n", i+1, combo.linkedName())
 		if combo.Missing != "" {
 			_, _ = fmt.Fprintf(out, "   - Missing: **%s**\n", combo.Missing)
 		}

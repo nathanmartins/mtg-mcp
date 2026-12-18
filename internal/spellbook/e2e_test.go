@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/nathanmartins/mtg-mcp/internal/formats"
 )
 
 // TestSpellbookSearchCombosE2E checks the search query syntax against the real API: exact
@@ -38,6 +40,27 @@ func TestSpellbookSearchCombosE2E(t *testing.T) {
 	result, err = client.SearchCombos(ctx, SearchParams{Cards: []string{`No "Such" Card\`}, Limit: 1})
 	if err != nil || len(result.UnmatchedCards) != 1 {
 		t.Errorf("unknown name: result %+v, error %v; want it reported as unmatched", result, err)
+	}
+}
+
+// TestSpellbookBrowseCombosE2E checks the syntax of every filter except cards, and paging.
+func TestSpellbookBrowseCombosE2E(t *testing.T) {
+	pauper, err := formats.Find("pauper", formats.OnSpellbook)
+	if err != nil {
+		t.Fatal(err)
+	}
+	params := SearchParams{Result: "infinite mana", MaxCards: 2, Colors: "UG", Format: pauper, Limit: 1, Offset: 1}
+	result, err := NewClient().SearchCombos(t.Context(), params)
+	if err != nil {
+		t.Fatalf("SearchCombos() failed: %v", err)
+	}
+	if result.Total < 2 || len(result.Combos) != 1 {
+		t.Fatalf("got %d of %d combos, want the second of at least two", len(result.Combos), result.Total)
+	}
+	combo := result.Combos[0]
+	if cards := len(combo.Uses) + len(combo.Requires); cards > 2 || strings.Trim(combo.Identity, "UG") != "" ||
+		!strings.Contains(strings.ToLower(combo.results()), "mana") {
+		t.Errorf("combo breaks a filter: %d cards, identity %s, result %s", cards, combo.Identity, combo.results())
 	}
 }
 

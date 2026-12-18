@@ -474,7 +474,10 @@ func (s *Server) registerEDHRECTools(mcpServer *server.MCPServer) {
 
 	// Tool 12: Get EDHREC Combos
 	edhrecCombosTool := mcp.NewTool("get_edhrec_combos",
-		mcp.WithDescription("Get popular card combos for a color combination from EDHREC"),
+		mcp.WithDescription(
+			"Get a compact ranking of the most popular Commander combos of a color combination from EDHREC. Commander only: "+
+				"for combos legal in another format, with a given result or using given cards, use search_combos.",
+		),
 		mcp.WithString(
 			"colors",
 			mcp.Required(),
@@ -515,14 +518,17 @@ func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
 	searchCombosTool := mcp.NewTool(
 		"search_combos",
 		mcp.WithDescription(
-			"Find combos legal in Commander or another format that use one or more given cards, from Commander Spellbook: result, "+
-				"prerequisites, mana, steps, popularity and Spellbook's own power tag (not an official bracket). To browse popular combos of a color "+
-				"combination without naming a card, use get_edhrec_combos.",
+			"Find combos in Commander Spellbook by any mix of cards, result, color identity and format, for example all infinite "+
+				"combos legal in Pauper (format 'pauper', result 'infinite'). The named cards of every combo found are "+
+				"legal in the format, so do not check them again. Shows result, prerequisites, mana, steps, popularity in "+
+				"Commander decks, Spellbook's own power tag (not an official bracket) and a link to the combo's page: keep "+
+				"that link on the name of each combo you show the user. For a compact ranking of the most popular Commander combos of a color combination, use "+
+				"get_edhrec_combos.",
 		),
 		mcp.WithString(spellbookCardsArg,
-			mcp.Required(),
 			mcp.Description(fmt.Sprintf(
-				"Card names as a JSON array or one per line (max: %d). Only combos using all of them are returned.",
+				"Card names as a JSON array or one per line (max: %d). Only combos using all of them are returned. "+
+					"Leave out to browse by the other filters.",
 				spellbook.MaxSearchCards,
 			)),
 		),
@@ -531,9 +537,20 @@ func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
 				"Only combos playable within this color identity, as WUBRG letters (e.g., 'UB'; 'C' for colorless)",
 			),
 		),
+		mcp.WithString(spellbookResultArg,
+			mcp.Description(
+				"Words that must all appear in what the combo produces (e.g., 'infinite', 'infinite mana', 'win the game')",
+			),
+		),
+		mcp.WithNumber(spellbookMaxCardsArg,
+			mcp.Description("Most cards the combo may need, e.g. 2 for two-card combos (default: 0 for no limit)"),
+		),
 		mcp.WithNumber("limit",
 			mcp.Description(fmt.Sprintf("Maximum combos to show (default: %d, max: %d)",
 				spellbook.DefaultSearchLimit, spellbook.MaxSearchLimit)),
+		),
+		mcp.WithNumber("offset",
+			mcp.Description("Combos to skip, to continue an earlier search (default: 0)"),
 		),
 		formatOption(formats.OnSpellbook, "Only combos legal in this format are returned."),
 	)
@@ -546,7 +563,7 @@ func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
 			mcp.WithDescription(
 				"Find the combos in a Commander deck (a decklist, or a Moxfield or Archidekt link) with Commander "+
 					"Spellbook: combos the deck already contains, "+
-					"and combos it is one card short of, naming the missing card",
+					"and combos it is one card short of, naming the missing card. Keep the link on the name of each combo you show the user.",
 			),
 			mcp.WithNumber("limit",
 				mcp.Description(fmt.Sprintf("Maximum combos to show per group (default: %d, max: %d)",
@@ -563,7 +580,8 @@ func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
 			mcp.WithDescription(
 				"Estimate the lowest official Commander bracket (limits of December 14, 2026) a deck (a decklist, or a "+
 					"Moxfield or Archidekt link) fits, from Commander Spellbook data, and explain it: Game Changers, mass land denial, extra turns, banned cards and "+
-					"two-card combos. Permanent fast mana is not checked. This is an estimate, not a ruling.",
+					"two-card combos. Permanent fast mana is not checked. This is an estimate, not a ruling. "+
+					"Keep the link on the name of each combo you show the user.",
 			),
 			mcp.WithNumber("limit",
 				mcp.Description(fmt.Sprintf("Maximum combos to show (default: %d, max: %d)",

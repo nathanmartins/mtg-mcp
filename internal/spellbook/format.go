@@ -2,6 +2,8 @@ package spellbook
 
 import (
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/nathanmartins/mtg-mcp/internal/formats"
@@ -11,11 +13,25 @@ import (
 func FormatSearchResult(result *SearchResult, params SearchParams) string {
 	format := params.Format.OrCommander()
 	var out strings.Builder
-	_, _ = fmt.Fprintf(&out, "# Combos with %s\n\n", strings.Join(params.Cards, " + "))
+	if len(params.Cards) > 0 {
+		_, _ = fmt.Fprintf(&out, "# Combos with %s\n\n", strings.Join(params.Cards, " + "))
+	} else {
+		_, _ = fmt.Fprintf(&out, "# %s combos\n\n", format.Label)
+	}
+	if params.Result != "" {
+		_, _ = fmt.Fprintf(&out, "**Result contains:** %s\n\n", params.Result)
+	}
+	if params.MaxCards > 0 {
+		_, _ = fmt.Fprintf(&out, "**Cards needed:** at most %d\n\n", params.MaxCards)
+	}
 	if params.Colors != "" {
 		_, _ = fmt.Fprintf(&out, "**Within color identity:** %s\n\n", params.Colors)
 	}
 
+	if len(result.Combos) == 0 && result.Total > 0 {
+		_, _ = fmt.Fprintf(&out, "No combos left at offset %d: the search matches %d.\n", params.Offset, result.Total)
+		return out.String()
+	}
 	if len(result.Combos) == 0 {
 		_, _ = fmt.Fprintf(&out, "No %s-legal combo found.\n", format.Label)
 		scope, reason := "known", "no combos yet"
@@ -34,20 +50,49 @@ func FormatSearchResult(result *SearchResult, params SearchParams) string {
 		out.WriteString("⚠️ No combo uses cards with exactly these names. " +
 			"These combos use cards whose names contain the given text.\n\n")
 	}
-	_, _ = fmt.Fprintf(&out, "Showing %d of %d %s-legal combos, most popular first.\n",
-		len(result.Combos), result.Total, format.Label)
+	shown, last := strconv.Itoa(len(result.Combos)), params.Offset+len(result.Combos)
+	if params.Offset > 0 {
+		shown = fmt.Sprintf("%d to %d", params.Offset+1, last)
+	}
+	_, _ = fmt.Fprintf(&out, "Showing %s of %d %s-legal combos, most popular first.\n",
+		shown, result.Total, format.Label)
+	writeFormatNotes(&out, result.Combos, format)
 
 	for i := range result.Combos {
 		writeComboDetails(&out, i+1, &result.Combos[i])
+	}
+	if last < result.Total {
+		_, _ = fmt.Fprintf(&out, "\n%d more combos match: repeat the search with offset %d.\n", result.Total-last, last)
 	}
 	out.WriteString("\n*Source: Commander Spellbook. Spellbook tags are its own power scale, " +
 		"not official Commander brackets.*\n")
 	return out.String()
 }
 
+// writeFormatNotes says what the legality of the combos covers and where their popularity comes from.
+// Commander Spellbook derives a combo's legality from its named cards and ignores its open card slots.
+func writeFormatNotes(out *strings.Builder, combos []Variant, format formats.Format) {
+	_, _ = fmt.Fprintf(
+		out,
+		"Every named card is legal in %s, so there is no need to check them one by one.\n",
+		format.Label,
+	)
+	if slices.ContainsFunc(combos, func(combo Variant) bool { return len(combo.Requires) > 0 }) {
+		_, _ = fmt.Fprintf(out, "Entries marked \"any card of this kind\" are open slots. "+
+			"Their legality is not checked: make sure the card you pick is legal in %s.\n", format.Label)
+	}
+	if format != formats.Commander() {
+		_, _ = fmt.Fprintf(
+			out,
+			"Popularity counts Commander decks on EDHREC and says nothing about %s.\n",
+			format.Label,
+		)
+	}
+}
+
 // writeComboDetails writes everything needed to play a combo.
 func writeComboDetails(out *strings.Builder, number int, combo *Variant) {
-	_, _ = fmt.Fprintf(out, "\n## %d. %s\n\n", number, combo.cardNames())
+	_, _ = fmt.Fprintf(out, "\n## %d. %s\n\n", number, combo.linkedName())
 	_, _ = fmt.Fprintf(out, "**Result:** %s\n", combo.results())
 
 	out.WriteString("**Needs:**\n")
@@ -94,17 +139,18 @@ func (v *Variant) results() string {
 	return strings.Join(names, ", ")
 }
 
-func (v *Variant) link() string {
-	return comboPageURL + v.ID + "/"
+// linkedName renders the card names as a Markdown link to the combo's page.
+func (v *Variant) linkedName() string {
+	return fmt.Sprintf("[%s](%s%s/)", v.cardNames(), comboPageURL, v.ID)
 }
 
-// facts renders the combo's metadata and link on one line.
+// facts renders the combo's metadata on one line.
 func (v *Variant) facts() string {
 	facts := []string{"Color identity: " + v.Identity}
 	if v.Popularity > 0 {
 		facts = append(facts, fmt.Sprintf("In %d EDHREC decks", v.Popularity))
 	}
-	facts = append(facts, "Spellbook tag: "+v.BracketTag.Label(), v.link())
+	facts = append(facts, "Spellbook tag: "+v.BracketTag.Label())
 	return strings.Join(facts, " · ")
 }
 

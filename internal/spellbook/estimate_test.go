@@ -75,7 +75,7 @@ func TestFormatEstimate(t *testing.T) {
 		"Game Changers (2):** Demonic Consultation; Thassa's Oracle\n  - lowest bracket 3;",
 		"Mass land denial (1):** Armageddon\n  - only bracket 5",
 		"Extra turns (1):** Time Warp\n  - lowest bracket 1;",
-		"matter (2 of 3 in the deck)", "1. **Demonic Consultation + Thassa's Oracle**",
+		"matter (2 of 3 in the deck)", "1. **[Demonic Consultation + Thassa's Oracle](https://commanderspellbook.com/combo/",
 		"Official: lowest bracket 4, two-card combo",
 		"Spellbook: Ruthless (fast, two cards besides any commander, ends the game)",
 		"combo/win/", "1 more not shown", "not an official rating",
