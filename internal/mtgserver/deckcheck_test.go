@@ -99,7 +99,7 @@ func (f *deckCheckFixture) server(t *testing.T) *Server {
 	if err != nil {
 		t.Fatalf("failed to create scryfall test client: %v", err)
 	}
-	return &Server{scryfallClient: client}
+	return &Server{scryfallClient: newCardClient(client)}
 }
 
 func writeJSON(t *testing.T, w http.ResponseWriter, v any) {

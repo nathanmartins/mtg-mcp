@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/BlueMonday/go-scryfall"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 	"github.com/nathanmartins/mtg-mcp/internal/archidekt"
@@ -45,7 +44,7 @@ const (
 // Server wraps the MCP server with MTG-specific functionality.
 // New wires it to the production API clients; tests swap in clients pointed at httptest servers.
 type Server struct {
-	scryfallClient *scryfall.Client
+	scryfallClient *cardClient
 	moxfield       *moxfield.Client
 	archidekt      *archidekt.Client
 	edhrec         *edhrec.Client
@@ -65,7 +64,7 @@ func New() (*Server, error) {
 	}
 
 	return &Server{
-		scryfallClient: client,
+		scryfallClient: newCardClient(client),
 		moxfield:       moxfield.NewClient(),
 		archidekt:      archidekt.NewClient(),
 		edhrec:         edhrec.NewClient(),
