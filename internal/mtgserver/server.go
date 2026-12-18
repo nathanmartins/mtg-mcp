@@ -9,6 +9,7 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 	"github.com/nathanmartins/mtg-mcp/internal/archidekt"
+	"github.com/nathanmartins/mtg-mcp/internal/cardtags"
 	"github.com/nathanmartins/mtg-mcp/internal/edhrec"
 	"github.com/nathanmartins/mtg-mcp/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/internal/moxfield"
@@ -51,6 +52,7 @@ type Server struct {
 	edhrec         *edhrec.Client
 	rules          *rules.Cache
 	spellbook      *spellbook.Client
+	cardTags       *cardtags.Cache
 	// fetchExchangeRate and fetchImage reach the currency API and the card image CDN. New
 	// wires the live implementations; tests substitute stubs.
 	fetchExchangeRate func(ctx context.Context) (float64, error)
@@ -71,6 +73,7 @@ func New() (*Server, error) {
 		edhrec:         edhrec.NewClient(),
 		rules:          &rules.Cache{},
 		spellbook:      spellbook.NewClient(),
+		cardTags:       &cardtags.Cache{},
 
 		fetchExchangeRate: getUSDToBRLRate,
 		fetchImage:        fetchCardImageBytes,
@@ -94,7 +97,10 @@ func (s *Server) registerTools(mcpServer *server.MCPServer) {
 		),
 		mcp.WithString("query",
 			mcp.Required(),
-			mcp.Description("Search query (e.g., 'sol ring', 'c:blue type:creature', 'commander')"),
+			mcp.Description(
+				"Search query (e.g., 'sol ring', 'c:blue type:creature', 'commander'). 'otag:<tag>' finds cards by "+
+					"function (e.g., 'otag:counter-doubler'); tag names come from find_card_tags.",
+			),
 		),
 		mcp.WithNumber("limit",
 			mcp.Description("Maximum number of results to return (default: 10, max: 50)"),
@@ -252,6 +258,7 @@ func (s *Server) registerTools(mcpServer *server.MCPServer) {
 	s.registerRulesTools(mcpServer)
 	s.registerEDHRECTools(mcpServer)
 	s.registerSpellbookTools(mcpServer)
+	s.registerCardTagTools(mcpServer)
 }
 
 // registerCardImageTool registers the get_card_image tool and binds it to the

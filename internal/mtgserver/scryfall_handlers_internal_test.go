@@ -64,6 +64,13 @@ func resultText(t *testing.T, res *mcp.CallToolResult) string {
 	return tc.Text
 }
 
+// scryfallList is a Scryfall list holding data, with further fields from extra.
+func scryfallList(data any, extra map[string]any) map[string]any {
+	list := map[string]any{"object": "list", "data": data}
+	maps.Copy(list, extra)
+	return list
+}
+
 // jsonResponse writes a 200 JSON body.
 func jsonResponse(w http.ResponseWriter, body string) {
 	w.Header().Set("Content-Type", "application/json")
@@ -698,7 +705,7 @@ func TestHandleGetBannedListByFormat(t *testing.T) {
 				for i, cardName := range names {
 					data[i] = map[string]string{paramName: cardName}
 				}
-				encodeJSON(t, w, map[string]any{"object": "list", "total_cards": len(names), "data": data})
+				encodeJSON(t, w, scryfallList(data, map[string]any{"total_cards": len(names)}))
 			})
 			res, err := s.handleGetBannedList(t.Context(), toolRequest(tt.args))
 			if err != nil || res.IsError {
