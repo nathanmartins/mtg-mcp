@@ -42,11 +42,11 @@ func (d *DeckCombos) writeGroup(out *strings.Builder, title string, group []Deck
 	}
 	for i := range group[:min(limit, len(group))] {
 		combo := &group[i]
-		_, _ = fmt.Fprintf(out, "%d. **%s**\n", i+1, combo.linkedName())
+		_, _ = fmt.Fprintf(out, "%d. **%s**\n", i+1, combo.LinkedName())
 		if combo.Missing != "" {
 			_, _ = fmt.Fprintf(out, "   - Missing: **%s**\n", combo.Missing)
 		}
-		_, _ = fmt.Fprintf(out, "   - Result: %s\n", combo.results())
+		_, _ = fmt.Fprintf(out, "   - Result: %s\n", combo.Results())
 		// Only complete combos can break these rules: the other groups are filtered by them.
 		if combo.Missing == "" && !combo.Legalities.Commander {
 			out.WriteString("   - ⚠️ Not legal in Commander\n")

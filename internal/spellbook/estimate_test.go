@@ -1,6 +1,8 @@
 package spellbook
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -177,5 +179,70 @@ func TestFormatEstimateOfficialBracket(t *testing.T) {
 		if !strings.Contains(text, tt.want) || strings.Contains(text, fastManaWarning) != tt.wantWarning {
 			t.Errorf("%s: want %q and fast mana warning %v:\n%s", name, tt.want, tt.wantWarning, text)
 		}
+	}
+}
+
+func TestExcess(t *testing.T) {
+	t.Parallel()
+	card := func(name string, set func(*ClassifiedCard)) ClassifiedCard {
+		classified := ClassifiedCard{Card: NamedRef{Name: name}, Quantity: 1}
+		set(&classified)
+		return classified
+	}
+	gameChanger := func(c *ClassifiedCard) { c.GameChanger = true }
+	pair := ClassifiedCombo{Combo: deckCombo("pair", "U", 1, testOracle, testConsultation), BorderlineRelevant: true}
+	estimate := &Estimate{
+		Cards: []ClassifiedCard{
+			card("Mana Crypt", func(c *ClassifiedCard) { c.Banned = true }),
+			card("Rhystic Study", gameChanger), card("Cyclonic Rift", gameChanger),
+			card("Smothering Tithe", gameChanger), card("Demonic Tutor", gameChanger),
+			card("Armageddon", func(c *ClassifiedCard) { c.MassLandDenial = true }),
+			card("Time Warp", func(c *ClassifiedCard) { c.ExtraTurn = true }),
+			card("Temporal Manipulation", func(c *ClassifiedCard) { c.ExtraTurn = true }),
+		},
+		Combos: []ClassifiedCombo{pair},
+	}
+	const banned, landDenial = "1 of 1: Mana Crypt", "1 of 1: Armageddon"
+	describe := func(excess []Excess) []string {
+		var parts []string
+		for _, e := range excess {
+			parts = append(parts, fmt.Sprintf("%d of %d: %s", e.Remove, len(e.Cards), strings.Join(e.Cards, ", ")))
+		}
+		return parts
+	}
+	tests := map[int][]string{
+		2: {
+			banned, "4 of 4: Cyclonic Rift, Demonic Tutor, Rhystic Study, Smothering Tithe",
+			landDenial, "1 of 2: Temporal Manipulation, Time Warp",
+			"1 of 2: " + testOracle + ", " + testConsultation,
+		},
+		3: {
+			banned, "1 of 4: Cyclonic Rift, Demonic Tutor, Rhystic Study, Smothering Tithe",
+			landDenial, "1 of 2: Temporal Manipulation, Time Warp",
+			"1 of 2: " + testOracle + ", " + testConsultation,
+		},
+		4: {banned, landDenial},
+		5: {banned},
+	}
+	for target, want := range tests {
+		if got := describe(estimate.Excess(target)); !slices.Equal(got, want) {
+			t.Errorf("Excess(%d) = %q\nwant %q", target, got, want)
+		}
+	}
+	if got := estimate.LowestBracket(); got != 5 {
+		t.Errorf("LowestBracket() = %d, want 5", got)
+	}
+	if got := (&Estimate{}).Excess(1); len(got) != 0 {
+		t.Errorf("an empty deck exceeds nothing, got %v", got)
+	}
+}
+
+func TestPieces(t *testing.T) {
+	t.Parallel()
+	combo := deckCombo("x", "U", 1, testOracle, testConsultation)
+	combo.Uses[0].Quantity = 2
+	combo.Requires = []TemplateUse{{Template: NamedRef{Name: "Persist creature"}, Quantity: 1}}
+	if got := combo.Pieces(); got != 4 {
+		t.Errorf("Pieces() = %d, want 4", got)
 	}
 }
