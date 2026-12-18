@@ -290,12 +290,12 @@ func TestSearchDecksSendsOrderByAndBracket(t *testing.T) {
 	defer server.Close()
 
 	_, err := (&Client{BaseURL: server.URL}).SearchDecks(t.Context(), SearchParams{
-		Commander: testAtraxaShort, Bracket: 4, Sort: "updated", Ascending: true, Page: 1, Limit: 5,
+		Commander: testAtraxaShort, Bracket: 5, Sort: "updated", Ascending: true, Page: 1, Limit: 5,
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	for _, want := range []string{"orderBy=updatedAt", "edhBracket=4", "deckFormat=3", "commanderName=Atraxa"} {
+	for _, want := range []string{"orderBy=updatedAt", "edhBracket=5", "deckFormat=3", "commanderName=Atraxa"} {
 		if !strings.Contains(gotQuery, want) {
 			t.Errorf("query %q missing %q", gotQuery, want)
 		}

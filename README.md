@@ -127,7 +127,7 @@ information, rulings, pricing, deck validation tools, and multi-platform deck im
 
 3. **search_archidekt_decks** – Search public Commander decks by commander name
     - Required `commander` parameter (card name, e.g. `"Atraxa, Praetors' Voice"`)
-    - Optional `bracket` filter (1–4; omit to search all brackets)
+    - Optional `bracket` filter (1–5; omit to search all brackets)
     - Optional `sort` (`views`, `updated`, `created`, `price`, `size`; default `views`)
       and `sort_direction` (`asc`/`desc`; default `desc`)
     - Optional filters: `colors` (e.g. `WU`), `deck_size` (exact card count),
