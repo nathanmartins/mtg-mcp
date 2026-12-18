@@ -63,6 +63,7 @@ func TestRegisterToolsAndResources(t *testing.T) {
 	s.Register(mcpServer)
 
 	wantTools := []string{
+		"analyze_deck",
 		"check_commander_legality",
 		"estimate_bracket",
 		"find_card_tags",
