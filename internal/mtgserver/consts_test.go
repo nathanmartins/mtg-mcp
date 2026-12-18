@@ -15,6 +15,13 @@ const (
 	argSortDirection = "sort_direction"
 )
 
+// Names of the tools that take a whole deck.
+const (
+	testToolValidateDeck    = "validate_deck"
+	testToolFindDeckCombos  = "find_deck_combos"
+	testToolEstimateBracket = "estimate_bracket"
+)
+
 // Test fixture values shared across this package's tests.
 const (
 	testAtraxa              = "Atraxa, Praetors' Voice"

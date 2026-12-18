@@ -66,6 +66,7 @@ type CardEntry struct {
 	Quantity   int      `json:"quantity"`
 	Modifier   string   `json:"modifier"`
 	Categories []string `json:"categories"`
+	Companion  bool     `json:"companion"`
 	Card       Card     `json:"card"`
 }
 

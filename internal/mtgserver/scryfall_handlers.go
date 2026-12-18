@@ -707,24 +707,17 @@ func (s *Server) handleValidateDeck(
 	ctx context.Context,
 	request mcp.CallToolRequest,
 ) (*mcp.CallToolResult, error) {
-	commanderName, err := request.RequireString(paramCommander)
-	if err != nil {
+	if _, err := enumArg(request.GetArguments(), paramPartner, ""); err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-
-	partnerName, err := enumArg(request.GetArguments(), paramPartner, "")
+	deck, err := s.readDeckArgs(ctx, request)
 	if err != nil {
+		logging.Get().Error().Err(err).Str("tool", "validate_deck").Msg("Reading the deck failed")
 		return mcp.NewToolResultError(err.Error()), nil
 	}
+	separated := deck.linked != nil && deck.linked.separated
 
-	decklistStr, err := request.RequireString("decklist")
-	if err != nil {
-		return mcp.NewToolResultError(err.Error()), nil
-	}
-
-	cardNames := parseDecklistString(decklistStr)
-
-	commander, err := s.scryfallClient.GetCardByName(ctx, commanderName, false, scryfall.GetCardByNameOptions{})
+	commander, err := s.scryfallClient.GetCardByName(ctx, deck.commanders[0], false, scryfall.GetCardByNameOptions{})
 	if err != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("Commander card not found: %v", err)), nil
 	}
@@ -732,30 +725,34 @@ func (s *Server) handleValidateDeck(
 	report := &deckReport{}
 	report.printf("# Commander Deck Validation\n\n")
 	var identity []scryfall.Color
-	if partnerName == "" {
+	if len(deck.commanders) == 1 {
 		identity = report.singleCommander(commander)
-		report.deckSize(len(cardNames))
+		report.deckSize(len(deck.main), separated)
 	} else {
 		partner, partnerErr := s.scryfallClient.GetCardByName(
-			ctx, partnerName, false, scryfall.GetCardByNameOptions{})
+			ctx, deck.commanders[1], false, scryfall.GetCardByNameOptions{})
 		if partnerErr != nil {
 			return mcp.NewToolResultError(fmt.Sprintf("Second commander card not found: %v", partnerErr)), nil
 		}
 		identity = report.commanderPair(commander, partner)
-		report.pairDeckSize(len(cardNames))
+		report.pairDeckSize(len(deck.main), separated)
 	}
 
-	cards, unknown, lookupErr := s.lookupCards(ctx, cardNames)
-	report.singleton(cardNames, cards)
+	cards, unknown, lookupErr := s.lookupCards(ctx, deck.main)
+	if separated { // a commander in the main deck as well is a second copy, not a slip
+		report.singleton(slices.Concat(deck.commanders, deck.main), cards)
+	} else {
+		report.singleton(deck.main, cards)
+	}
 	if lookupErr != nil {
 		logging.Get().Warn().Err(lookupErr).Str("tool", "validate_deck").Msg("Card lookup failed")
 		report.problem(fmt.Sprintf("\n⚠️ **Could not check color identity or card legality:** %v\n", lookupErr))
 	} else {
-		report.cardChecks(cardNames, cards, unknown, identity)
+		report.cardChecks(deck.main, cards, unknown, identity)
 	}
 
 	report.verdict()
-	return mcp.NewToolResultText(report.String()), nil
+	return mcp.NewToolResultText(deck.describe(report.String())), nil
 }
 
 // deckReport accumulates validate_deck output and counts the problems it reports.
@@ -806,12 +803,14 @@ func (r *deckReport) singleCommander(commander scryfall.Card) []scryfall.Color {
 	return commander.ColorIdentity
 }
 
-func (r *deckReport) deckSize(total int) {
+// deckSize checks the number of cards besides the commander. Unless the two are known to be
+// separated, a list of 100 is taken to include the commander.
+func (r *deckReport) deckSize(total int, separated bool) {
 	r.printf("**Deck Size:** %d cards ", total)
-	switch total {
-	case deckValidationBasicCardCount:
+	switch {
+	case total == deckValidationBasicCardCount:
 		r.out.WriteString("✅\n")
-	case deckValidationCommanderCount:
+	case total == deckValidationCommanderCount && !separated:
 		r.out.WriteString("(Note: 100 cards including commander, should be 99 in decklist)\n")
 	default:
 		r.problem("❌ (should be 99 cards plus commander)\n")
@@ -819,12 +818,12 @@ func (r *deckReport) deckSize(total int) {
 }
 
 // pairDeckSize is deckSize for a deck with two commanders (rule 702.124b).
-func (r *deckReport) pairDeckSize(total int) {
+func (r *deckReport) pairDeckSize(total int, separated bool) {
 	r.printf("**Deck Size:** %d cards ", total)
-	switch total {
-	case deckValidationCommanderCount - commanderPairSize:
+	switch {
+	case total == deckValidationCommanderCount-commanderPairSize:
 		r.out.WriteString("✅\n")
-	case deckValidationCommanderCount:
+	case total == deckValidationCommanderCount && !separated:
 		r.out.WriteString("(Note: 100 cards including both commanders, should be 98 in decklist)\n")
 	default:
 		r.problem("❌ (should be 98 cards plus two commanders)\n")

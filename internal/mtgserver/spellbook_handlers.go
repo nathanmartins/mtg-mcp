@@ -14,10 +14,8 @@ import (
 
 // Argument names of the Commander Spellbook tools.
 const (
-	spellbookCardsArg    = "cards"
-	spellbookColorsArg   = "color_identity"
-	spellbookPartnerArg  = "partner"
-	spellbookDecklistArg = "decklist"
+	spellbookCardsArg  = "cards"
+	spellbookColorsArg = "color_identity"
 )
 
 var (
@@ -90,37 +88,30 @@ func (s *Server) handleSearchCombos(
 
 // spellbookDeck is a decklist whose names were checked against Commander Spellbook.
 type spellbookDeck struct {
+	args     *deckArgs
 	deck     spellbook.Deck
 	estimate *spellbook.Estimate
 	// unknown lists the names Commander Spellbook does not know and therefore ignores.
 	unknown []string
 }
 
-// resolveSpellbookDeck reads the commander, partner and decklist arguments and checks every
-// name. Commander Spellbook silently drops names it does not know, and knows double-faced cards
-// only by their full "Front // Back" name, while decklists usually give the front face. Dropped
-// names are therefore looked up on Scryfall and sent again in full.
+// resolveSpellbookDeck reads the deck arguments and checks every name. Commander Spellbook silently
+// drops names it does not know, and knows double-faced cards only by their full "Front // Back"
+// name, while decklists usually give the front face. Dropped names are therefore looked up on
+// Scryfall and sent again in full.
 func (s *Server) resolveSpellbookDeck(ctx context.Context, request mcp.CallToolRequest) (*spellbookDeck, error) {
-	commander, err := request.RequireString(paramCommander)
-	if err != nil {
-		return nil, fmt.Errorf("read arguments: %w", err)
-	}
-	partner, err := optionalStringArg(request.GetArguments(), spellbookPartnerArg)
+	args, err := s.readDeckArgs(ctx, request)
 	if err != nil {
 		return nil, err
 	}
-	decklist, err := request.RequireString(spellbookDecklistArg)
-	if err != nil {
-		return nil, fmt.Errorf("read arguments: %w", err)
-	}
-	commanders, main := []string{commander, partner}, parseDecklistString(decklist)
 
-	resolved, err := s.checkSpellbookDeck(ctx, commanders, main)
+	resolved, err := s.checkSpellbookDeck(ctx, args.commanders, args.main)
 	if err != nil {
 		return nil, err
 	}
 	if fullNames := s.doubleFacedNames(ctx, resolved.unknown); len(fullNames) > 0 {
-		resolved, err = s.checkSpellbookDeck(ctx, renameCards(commanders, fullNames), renameCards(main, fullNames))
+		resolved, err = s.checkSpellbookDeck(
+			ctx, renameCards(args.commanders, fullNames), renameCards(args.main, fullNames))
 		if err != nil {
 			return nil, err
 		}
@@ -131,6 +122,7 @@ func (s *Server) resolveSpellbookDeck(ctx context.Context, request mcp.CallToolR
 			return nil, fmt.Errorf("%w: %s", errUnknownCommander, card.Card)
 		}
 	}
+	resolved.args = args
 	return resolved, nil
 }
 
@@ -202,7 +194,9 @@ func (s *Server) handleFindDeckCombos(
 		logging.Get().Error().Err(err).Str("tool", "find_deck_combos").Msg("Finding deck combos failed")
 		return mcp.NewToolResultError(fmt.Sprintf("Failed to find deck combos: %v", err)), nil
 	}
-	return mcp.NewToolResultText(spellbook.FormatDeckCombos(combos, resolved.deck, resolved.unknown, limit)), nil
+	return mcp.NewToolResultText(resolved.args.describe(
+		spellbook.FormatDeckCombos(combos, resolved.deck, resolved.unknown, limit),
+	)), nil
 }
 
 func (s *Server) handleEstimateBracket(
@@ -218,7 +212,7 @@ func (s *Server) handleEstimateBracket(
 		logging.Get().Error().Err(err).Str("tool", "estimate_bracket").Msg("Estimating the bracket failed")
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	return mcp.NewToolResultText(
+	return mcp.NewToolResultText(resolved.args.describe(
 		spellbook.FormatEstimate(resolved.estimate, resolved.deck, resolved.unknown, limit),
-	), nil
+	)), nil
 }

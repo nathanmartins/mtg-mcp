@@ -49,21 +49,23 @@ func isRateLimited(err error) bool {
 
 // Deck represents a deck from Moxfield.
 type Deck struct {
-	ID           string               `json:"id"`
-	PublicID     string               `json:"publicId"`
-	Name         string               `json:"name"`
-	Format       string               `json:"format"`
-	Description  string               `json:"description"`
-	Mainboard    map[string]CardEntry `json:"mainboard"`
-	Sideboard    map[string]CardEntry `json:"sideboard"`
-	Commanders   map[string]CardEntry `json:"commanders"`
-	Maybeboard   map[string]CardEntry `json:"maybeboard"`
-	CreatedAt    string               `json:"createdAtUtc"`
-	LastUpdated  string               `json:"lastUpdatedAtUtc"`
-	ViewCount    int                  `json:"viewCount"`
-	LikeCount    int                  `json:"likeCount"`
-	CommentCount int                  `json:"commentCount"`
-	Authors      any                  `json:"authors,omitempty"` // Usually user objects; see authorNames
+	ID              string               `json:"id"`
+	PublicID        string               `json:"publicId"`
+	Name            string               `json:"name"`
+	Format          string               `json:"format"`
+	Description     string               `json:"description"`
+	Mainboard       map[string]CardEntry `json:"mainboard"`
+	Sideboard       map[string]CardEntry `json:"sideboard"`
+	Commanders      map[string]CardEntry `json:"commanders"`
+	Maybeboard      map[string]CardEntry `json:"maybeboard"`
+	Companions      map[string]CardEntry `json:"companions"`
+	SignatureSpells map[string]CardEntry `json:"signatureSpells"`
+	CreatedAt       string               `json:"createdAtUtc"`
+	LastUpdated     string               `json:"lastUpdatedAtUtc"`
+	ViewCount       int                  `json:"viewCount"`
+	LikeCount       int                  `json:"likeCount"`
+	CommentCount    int                  `json:"commentCount"`
+	Authors         any                  `json:"authors,omitempty"` // Usually user objects; see authorNames
 }
 
 // CardEntry represents a card in a Moxfield deck.
