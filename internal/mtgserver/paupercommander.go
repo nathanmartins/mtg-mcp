@@ -48,6 +48,24 @@ func commanderRule(format formats.Format) (func(scryfall.Card) bool, string) {
 	return commanderEligible, commanderRequirement
 }
 
+// pauperCommanderVerdict says whether card can be the commander of a Pauper Commander deck, which
+// Scryfall's legality does not tell.
+func (s *Server) pauperCommanderVerdict(ctx context.Context, card scryfall.Card) string {
+	const heading = "**As the commander:** "
+	if !pauperCommanderEligible(card) {
+		return heading + "❌ It cannot be the commander: " + pauperCommanderRequirement + "\n\n"
+	}
+	uncommon, err := s.uncommonCards(ctx, card)
+	switch {
+	case err != nil:
+		return heading + fmt.Sprintf("⚠️ Could not check whether it was printed at uncommon: %v\n\n", err)
+	case uncommon[card.OracleID]:
+		return heading + "✅ It can be the commander: it was " + uncommonRequirement + ".\n\n"
+	default:
+		return heading + "❌ It cannot be the commander: it must be " + uncommonRequirement + ".\n\n"
+	}
+}
+
 // uncommonCards returns the Oracle IDs of the cards that have a printing at uncommon in paper or
 // on Magic Online, with one search for all of them.
 func (s *Server) uncommonCards(ctx context.Context, cards ...scryfall.Card) (map[string]bool, error) {

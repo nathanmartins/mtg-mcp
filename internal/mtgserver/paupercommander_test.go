@@ -1,6 +1,7 @@
 package mtgserver
 
 import (
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -151,5 +152,42 @@ func TestValidateLinkedPauperCommanderDeck(t *testing.T) {
 	assertContainsAll(t, text, testPDHDeck, "**Deck:** Landfall — Archidekt", "**Rarity:** ✅", testPassesEveryCheck)
 	if strings.Contains(text, "Not a") {
 		t.Errorf("a warning about the format is shown:\n%s", text)
+	}
+}
+
+func TestCheckLegalityPauperCommander(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		card     *scryfallCardJSON
+		uncommon bool
+		want     string
+	}{
+		"uncommon creature": {tatyova(), true, "**As the commander:** ✅ It can be the commander: it was printed at uncommon"},
+		"common creature": {
+			pdhCard("Grizzly Bears", "Creature — Bear", "", nil, testLegal), false,
+			"**As the commander:** ❌ It cannot be the commander: " + testPDHUncommn,
+		},
+		"banned card": {
+			pdhCard("Rhystic Study", "Enchantment", "", nil, testBanned), false, "**BANNED** in Pauper Commander",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fixture := &deckCheckFixture{commander: tt.card}
+			if tt.uncommon {
+				fixture.uncommon = append(fixture.uncommon, tt.card)
+			}
+			args := map[string]any{paramName: tt.card.Name}
+			maps.Copy(args, map[string]any{paramFormat: pauperCommanderFormat})
+			res, err := fixture.server(t).handleCheckLegality(t.Context(), toolRequest(args))
+			if err != nil || res.IsError {
+				t.Fatalf("unexpected failure: %v %s", err, resultText(t, res))
+			}
+			text := resultText(t, res)
+			assertContainsAll(t, text, tt.want)
+			if tt.card.Legalities[pauperCommanderFormat] == testBanned && strings.Contains(text, "As the commander") {
+				t.Errorf("a banned card is judged as commander:\n%s", text)
+			}
+		})
 	}
 }
