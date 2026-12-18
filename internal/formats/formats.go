@@ -2,10 +2,15 @@
 package formats
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 )
+
+// brawl is the name of Brawl on Scryfall and Commander Spellbook, and of Standard Brawl on Moxfield.
+const brawl = "brawl"
 
 // errUnsupported reports a format that is unknown, or that the requested data source lacks.
 var errUnsupported = errors.New("unsupported format")
@@ -25,6 +30,8 @@ type Format struct {
 	Archidekt string
 	// Spellbook is the name in Commander Spellbook's "legal:" search, or "" if it has none.
 	Spellbook string
+	// Moxfield is Moxfield's name for the format in its decks, if it differs from Name.
+	Moxfield string
 }
 
 // All returns every known format, the most common ones first.
@@ -38,21 +45,41 @@ func All() []Format {
 		{Name: "pauper", Label: "Pauper", Archidekt: "6", Spellbook: "pauper"},
 		Commander(),
 		// Commander Spellbook knows Pauper Commander legality but cannot search by it.
-		{Name: "paupercommander", Label: "Pauper Commander", HasCommander: true, Archidekt: "17"},
-		{Name: "duel", Label: "Duel Commander", HasCommander: true, HasRestricted: true, Archidekt: "12"},
+		{
+			Name:         "paupercommander",
+			Label:        "Pauper Commander",
+			HasCommander: true,
+			Archidekt:    "17",
+			Moxfield:     "pauperEdh",
+		},
+		{
+			Name: "duel", Label: "Duel Commander", HasCommander: true, HasRestricted: true, Archidekt: "12",
+			Moxfield: "duelCommander",
+		},
 		{Name: "predh", Label: "PreDH", HasCommander: true, Archidekt: "23", Spellbook: "predh"},
 		{Name: "oathbreaker", Label: "Oathbreaker", HasCommander: true, Archidekt: "14", Spellbook: "oathbreaker"},
-		{Name: "tlr", Label: "Tiny Leaders", HasCommander: true, HasRestricted: true, Archidekt: "27"},
-		{Name: "brawl", Label: "Brawl", HasCommander: true, Archidekt: "20", Spellbook: "brawl"},
-		{Name: "standardbrawl", Label: "Standard Brawl", HasCommander: true, Archidekt: "13"},
+		{
+			Name: "tlr", Label: "Tiny Leaders", HasCommander: true, HasRestricted: true, Archidekt: "27",
+			Moxfield: "tinyLeaders",
+		},
+		// Moxfield's "brawl" is Standard Brawl; Scryfall's is the format once called Historic Brawl.
+		{
+			Name:         brawl,
+			Label:        "Brawl",
+			HasCommander: true,
+			Archidekt:    "20",
+			Spellbook:    brawl,
+			Moxfield:     "historicBrawl",
+		},
+		{Name: "standardbrawl", Label: "Standard Brawl", HasCommander: true, Archidekt: "13", Moxfield: brawl},
 		{Name: "historic", Label: "Historic", Archidekt: "16"},
 		{Name: "timeless", Label: "Timeless", HasRestricted: true, Archidekt: "24"},
 		{Name: "alchemy", Label: "Alchemy", Archidekt: "18", Spellbook: "alchemy"},
 		{Name: "gladiator", Label: "Gladiator", Archidekt: "21"},
 		{Name: "premodern", Label: "Premodern", Archidekt: "22", Spellbook: "premodern"},
-		{Name: "oldschool", Label: "Old School", HasRestricted: true},
-		{Name: "penny", Label: "Penny Dreadful", Archidekt: "10"},
-		{Name: "future", Label: "Future Standard", Archidekt: "9"},
+		{Name: "oldschool", Label: "Old School", HasRestricted: true, Moxfield: "oldSchool"},
+		{Name: "penny", Label: "Penny Dreadful", Archidekt: "10", Moxfield: "pennyDreadful"},
+		{Name: "future", Label: "Future Standard", Archidekt: "9", Moxfield: "futureStandard"},
 	}
 }
 
@@ -79,6 +106,25 @@ func OnArchidekt(f Format) bool { return f.Archidekt != "" }
 
 // OnSpellbook reports whether Commander Spellbook can search combos legal in the format.
 func OnSpellbook(f Format) bool { return f.Spellbook != "" }
+
+// FromArchidekt returns the format with Archidekt's deckFormat id, if it is one of All.
+func FromArchidekt(id int) (Format, bool) {
+	return lookup(func(f Format) bool { return f.Archidekt != "" && f.Archidekt == strconv.Itoa(id) })
+}
+
+// FromMoxfield returns the format Moxfield calls name in its decks, if it is one of All.
+func FromMoxfield(name string) (Format, bool) {
+	return lookup(func(f Format) bool { return cmp.Or(f.Moxfield, f.Name) == name })
+}
+
+func lookup(match func(Format) bool) (Format, bool) {
+	for _, format := range All() {
+		if match(format) {
+			return format, true
+		}
+	}
+	return Format{}, false
+}
 
 // Find returns the format called name, ignoring case, if the data source described by supported
 // has it. The error of any other name lists the accepted ones.
