@@ -53,10 +53,9 @@ type Server struct {
 	rules          *rules.Cache
 	spellbook      *spellbook.Client
 	cardTags       *cardtags.Cache
-	// fetchExchangeRate and fetchImage reach the currency API and the card image CDN. New
-	// wires the live implementations; tests substitute stubs.
+	// fetchExchangeRate reaches the currency API. New wires the live implementation; tests
+	// substitute a stub.
 	fetchExchangeRate func(ctx context.Context) (float64, error)
-	fetchImage        func(ctx context.Context, rawURL string) ([]byte, error)
 }
 
 // New creates a new MTG Commander MCP server.
@@ -76,7 +75,6 @@ func New() (*Server, error) {
 		cardTags:       &cardtags.Cache{},
 
 		fetchExchangeRate: getUSDToBRLRate,
-		fetchImage:        fetchCardImageBytes,
 	}, nil
 }
 
@@ -254,6 +252,7 @@ func (s *Server) registerTools(mcpServer *server.MCPServer) {
 	mcpServer.AddTool(searchMoxfieldDecksTool, s.handleSearchMoxfieldDecks)
 
 	s.registerCardImageTool(mcpServer)
+	s.registerCardView(mcpServer)
 	s.registerArchidektTools(mcpServer)
 	s.registerRulesTools(mcpServer)
 	s.registerEDHRECTools(mcpServer)
@@ -270,7 +269,7 @@ func (s *Server) registerCardImageTool(mcpServer *server.MCPServer) {
 		"get_card_image",
 		mcp.WithDescription(
 			"Get the image of a Magic: The Gathering card, preferring the requested language and "+
-				"falling back to English. Returns the image inline plus its direct URL.",
+				"falling back to English. Returns links to the image; apps with interactive views also show it.",
 		),
 		mcp.WithString(paramName,
 			mcp.Required(),

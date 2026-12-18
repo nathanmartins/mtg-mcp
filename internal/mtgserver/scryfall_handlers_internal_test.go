@@ -29,12 +29,11 @@ func newTestScryfallServer(t *testing.T, handler http.HandlerFunc) *Server {
 		t.Fatalf("failed to create scryfall test client: %v", err)
 	}
 
-	// Stub the currency API and image CDN so handler tests never reach them; tests of the
-	// failure paths override these fields on their own server.
+	// Stub the currency API so handler tests never reach it; tests of the failure path
+	// override the field on their own server.
 	return &Server{
 		scryfallClient:    newCardClient(client),
 		fetchExchangeRate: func(context.Context) (float64, error) { return 5.0, nil },
-		fetchImage:        func(_ context.Context, rawURL string) ([]byte, error) { return []byte("IMG:" + rawURL), nil },
 	}
 }
 

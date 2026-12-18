@@ -50,6 +50,23 @@ func toolE2ECases() map[string]toolE2ECase {
 			[]string{"Lightning Bolt (R)", "Mana Crypt (banned)", "Every card was found", "No duplicates"},
 		},
 		"get_card_image": {map[string]any{paramName: testSolRing, paramSize: "small"}, []string{testSolRing}},
+		// Krark-Clan Ironworks; the view depends on searching by oracle ID.
+		cardPrintingsTool: {
+			map[string]any{paramOracleID: "68e1f7e0-a9b3-437f-8086-0c0cb85f2880"},
+			[]string{"Printings found: "},
+		},
+		// The full name of a double-faced card must resolve, and both faces must have a picture.
+		"show_cards": {
+			map[string]any{
+				paramCards:       "1 Sol Ring\n1 Delver of Secrets // Insectile Aberration\n9 Island",
+				paramGroupByType: true,
+			},
+			[]string{
+				"**Creatures (1):**", "**Artifacts (1):**", "**Lands (9):**", "{1}",
+				"[picture of Sol Ring](" + scryfallImageOrigin + "/grid/front/",
+				"[picture of Insectile Aberration](" + scryfallImageOrigin + "/grid/back/",
+			},
+		},
 		"search_moxfield_decks": {
 			map[string]any{paramCommander: testAtraxa, argLimit: 1.0},
 			[]string{testAtraxaShort},
@@ -302,6 +319,7 @@ func TestResourcesE2E(t *testing.T) {
 		"commander://banned-list": testManaCrypt,
 		"rules://comprehensive":   "Comprehensive Rules",
 		cardImageWidgetURI:        "<html",
+		cardViewURI:               "<html",
 	}
 	resources := mcpServer.ListResources()
 	if got := slices.Sorted(maps.Keys(resources)); !slices.Equal(got, slices.Sorted(maps.Keys(want))) {

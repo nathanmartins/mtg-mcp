@@ -28,7 +28,7 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
 `predh`, `oathbreaker`, `tlr` (Tiny Leaders), `brawl`, `standardbrawl`, `historic`, `timeless`, `alchemy`, `gladiator`,
 `premodern`, `oldschool`, `penny` and `future`.
 
-#### Scryfall Card Data (9 tools)
+#### Scryfall Card Data (11 tools)
 
 1. **search_cards** – Search for MTG cards using Scryfall search syntax
     - Supports advanced queries (colors, types, abilities, community tags such as `otag:counter-doubler`, etc.)
@@ -82,11 +82,24 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
     - Language-specific printing with English fallback
     - Selectable size (small, normal, large, png, art_crop, border_crop)
     - Renders inline in MCP Apps hosts via a `ui://mtg-card` widget
-    - Text summary with a Scryfall link as a fallback
+    - Returns the printing and the image links as text and as structured data, never the image data itself
 
 9. **get_game_changers** – Get the current Commander Game Changers list
     - Real-time data from Scryfall, with the total count
     - Optional color identity filter (e.g. `WU`, or `C` for colorless)
+
+10. **show_cards** – Show pictures of one or more cards, such as a combo, a list of suggestions or a deck
+    - Takes up to 100 different cards by exact name, with quantities such as `9 Island`
+    - Shows the mana costs; optionally groups the cards by type, sorted by mana value, with the commander on top
+    - MCP Apps hosts draw one view: hovering, focusing or tapping a name shows the complete card
+    - Double-faced cards show both faces
+    - Beside the card, the view lists its other printings and artworks with set, year and foil
+    - A button copies the card as `Name (SET) number`, the notation of decklists
+    - Other clients get links to the card pages and pictures
+
+11. **get_card_printings** – List the printings of one card, those with the same artwork side by side
+    - Called by the `show_cards` view when a card is selected; marked as hidden from the model
+    - Takes a Scryfall oracle ID; returns at most the 175 newest printings
 
 #### Moxfield Integration (3 tools)
 
@@ -291,7 +304,13 @@ Bare deck IDs are not accepted, because they do not say which site is meant.
 
 4. **ui://mtg-card** - Card image widget for MCP Apps hosts
    - Linked from the `get_card_image` tool, so supporting hosts render the card inline
-   - The tool also returns the image itself and its URL for hosts without MCP Apps support
+   - Loads the image from `cards.scryfall.io`, the only host the widget may contact
+   - Hosts without MCP Apps support get the image link as text
+
+5. **ui://mtg-cards** - Card list view for MCP Apps hosts
+   - Linked from the `show_cards` tool
+   - Contains no external scripts and loads only images, from `cards.scryfall.io`; the mana symbols are built in
+   - Loads the printings of a card with `get_card_printings`, if the host lets views call tools
 
 ### Prompts (Guided Workflows)
 
@@ -476,6 +495,7 @@ Once connected to Claude Desktop, you can ask questions like:
 - "Is Sol Ring legal in Vintage?"
 - "What is banned in Pauper?"
 - "Which Game Changers can I play in an Azorius deck?"
+- "Show me pictures of Thassa's Oracle, Demonic Consultation and Delver of Secrets"
 - "Validate my Commander deck with Atraxa as commander"
 - "Validate my deck with Tymna the Weaver and Kraum, Ludevic's Opus as commanders"
 - "Is this deck legal, and which bracket is it? <https://moxfield.com/decks/abc123>"
@@ -860,7 +880,8 @@ See the [AI Usage Policy](AI_USAGE.md).
 This project is provided as-is for personal use.
 
 **Note:** This project uses data from Scryfall, which is provided under Wizards of the Coast's Fan Content Policy.
-Card data and imagery are property of Wizards of the Coast.
+Card data, imagery and the mana symbols in `internal/mtgserver/symbols` are property of Wizards of the Coast.
+The MIT License does not cover them.
 
 ## Acknowledgments
 
