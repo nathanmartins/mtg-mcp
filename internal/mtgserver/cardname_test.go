@@ -210,3 +210,79 @@ func TestEDHRECCompletesPartialName(t *testing.T) {
 		t.Errorf("EDHREC requests = %q, want %q", paths, want)
 	}
 }
+
+func TestEDHRECCompletesPartnerNamesSeparately(t *testing.T) {
+	t.Parallel()
+	const (
+		tymnaJSON = `{"name":"Tymna the Weaver","type_line":"Legendary Creature — Human Cleric",` +
+			`"legalities":{"commander":"legal"}}`
+		kraumJSON = `{"name":"Kraum, Ludevic's Opus","type_line":"Legendary Creature — Zombie Horror",` +
+			`"legalities":{"commander":"legal"}}`
+		tymna         = "Tymna"
+		kraum         = "Kraum"
+		ambiguousJSON = `{"object":"error","code":"not_found","status":404,"type":"ambiguous","details":"Too many"}`
+	)
+	tests := map[string]struct {
+		named     map[string]string
+		wantPaths []string
+		wantText  string
+	}{
+		"both partial": {
+			named: map[string]string{tymna: tymnaJSON, kraum: kraumJSON},
+			wantPaths: []string{
+				"/commanders/tymna-kraum.json",
+				"/commanders/tymna-the-weaver-kraum-ludevics-opus.json",
+			},
+		},
+		"partner fits several cards": {
+			named:     map[string]string{tymna: tymnaJSON, kraum: ambiguousJSON},
+			wantPaths: []string{"/commanders/tymna-kraum.json"},
+			wantText:  "Kraum, Ludevic's Opus",
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newTestScryfallServer(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/cards/named" {
+					jsonResponse(w, `{"object":"list","total_cards":2,"data":[`+kraumJSON+`,`+
+						`{"name":"Kraum, Violent Cacophony","type_line":"Legendary Creature — Zombie Horror",`+
+						`"legalities":{"commander":"legal"}}]}`)
+					return
+				}
+				body := tt.named[r.URL.Query().Get("fuzzy")]
+				if strings.Contains(body, `"object":"error"`) {
+					notFoundResponse(w, body)
+					return
+				}
+				jsonResponse(w, body)
+			})
+			var paths []string
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				paths = append(paths, r.URL.Path)
+				if len(paths) == 1 {
+					w.WriteHeader(http.StatusForbidden)
+					return
+				}
+				jsonResponse(w, `{"container":{"json_dict":{"card":{"name":"Tymna the Weaver","num_decks":10}}}}`)
+			}))
+			defer ts.Close()
+			s.edhrec = &edhrec.Client{BaseURL: ts.URL}
+			res, err := s.handleGetEDHRECRecommendations(t.Context(),
+				toolRequest(map[string]any{paramCommander: tymna, paramPartner: kraum}))
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if !slices.Equal(paths, tt.wantPaths) {
+				t.Errorf("EDHREC requests = %q, want %q", paths, tt.wantPaths)
+			}
+			text := resultText(t, res)
+			if tt.wantText == "" && res.IsError {
+				t.Errorf("unexpected error result: %s", text)
+			}
+			if tt.wantText != "" && (!res.IsError || !strings.Contains(text, tt.wantText)) {
+				t.Errorf("result does not list %q:\n%s", tt.wantText, text)
+			}
+		})
+	}
+}
