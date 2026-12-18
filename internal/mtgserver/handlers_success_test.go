@@ -11,6 +11,7 @@ import (
 
 	"github.com/nathanmartins/mtg-mcp/internal/archidekt"
 	"github.com/nathanmartins/mtg-mcp/internal/edhrec"
+	"github.com/nathanmartins/mtg-mcp/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/internal/moxfield"
 )
 
@@ -146,7 +147,7 @@ func TestHandleSearchMoxfieldDecks(t *testing.T) {
 			toolRequest(
 				map[string]any{
 					paramCommander:   testAtraxaShort,
-					"format":         "modern",
+					paramFormat:      pauperCommanderFormat,
 					argSort:          testSortViews,
 					argSortDirection: sortDirectionAsc,
 					argLimit:         float64(5),
@@ -162,7 +163,7 @@ func TestHandleSearchMoxfieldDecks(t *testing.T) {
 		// and asking for more would strand the surplus (page 2 resumes past them).
 		want := map[string]string{
 			"cardName":      testAtraxaShort,
-			"fmt":           "modern",
+			"fmt":           testPauperEdh,
 			"sortType":      testSortViews,
 			"sortDirection": "Ascending",
 			"pageSize":      "20",
@@ -399,14 +400,14 @@ func TestFormatMoxfieldCommanderSearchReportsUnfetchableCandidates(t *testing.T)
 	// must be rendered back in the asc/desc vocabulary the caller actually passed.
 	)
 
-	params := moxfield.SearchParams{
+	search := moxfieldSearch{format: formats.Commander(), commander: testAtraxa, params: moxfield.SearchParams{
 		Format: defaultFormat, SortType: testSortViews, SortDirection: moxfield.DirectionDescending,
-	}
+	}}
 	results := &moxfield.SearchResponse{PageNumber: 1, TotalPages: 1, TotalResults: 3}
 
 	t.Run("unreadable decks are named", func(t *testing.T) {
 		t.Parallel()
-		text := formatMoxfieldCommanderSearch(testAtraxa, params, results, moxfield.CommanderSearch{
+		text := formatMoxfieldCommanderSearch(search, results, moxfield.CommanderSearch{
 			Candidates: 3,
 			Checked:    3,
 			Failed:     2,
@@ -423,7 +424,7 @@ func TestFormatMoxfieldCommanderSearchReportsUnfetchableCandidates(t *testing.T)
 
 	t.Run("a clean verification says nothing about fetch failures", func(t *testing.T) {
 		t.Parallel()
-		text := formatMoxfieldCommanderSearch(testAtraxa, params, results, moxfield.CommanderSearch{
+		text := formatMoxfieldCommanderSearch(search, results, moxfield.CommanderSearch{
 			Candidates: 3,
 			Checked:    3,
 		})
@@ -437,15 +438,15 @@ func TestFormatMoxfieldCommanderSearchReportsUnfetchableCandidates(t *testing.T)
 
 	t.Run("the sort direction is echoed in the caller's vocabulary", func(t *testing.T) {
 		t.Parallel()
-		text := formatMoxfieldCommanderSearch(testAtraxa, params, results,
+		text := formatMoxfieldCommanderSearch(search, results,
 			moxfield.CommanderSearch{Candidates: 3, Checked: 3})
 		if !strings.Contains(text, "**Sort:** views (desc)") {
 			t.Errorf("direction must read desc, not Moxfield's wire value\n%s", text)
 		}
 
-		ascending := params
-		ascending.SortDirection = moxfield.DirectionAscending
-		text = formatMoxfieldCommanderSearch(testAtraxa, ascending, results,
+		ascending := search
+		ascending.params.SortDirection = moxfield.DirectionAscending
+		text = formatMoxfieldCommanderSearch(ascending, results,
 			moxfield.CommanderSearch{Candidates: 3, Checked: 3})
 		if !strings.Contains(text, "**Sort:** views (asc)") {
 			t.Errorf("an ascending search must read asc\n%s", text)

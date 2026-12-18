@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/nathanmartins/mtg-mcp/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/internal/logging"
 	"github.com/nathanmartins/mtg-mcp/internal/moxfield"
 )
@@ -85,116 +86,199 @@ func (s *Server) handleGetMoxfieldUserDecks(
 	return mcp.NewToolResultText(output.String()), nil
 }
 
-// moxfieldSearchParamsFromRequest validates MCP arguments into Moxfield search parameters.
-func moxfieldSearchParamsFromRequest(commander string, args map[string]any) (moxfield.SearchParams, error) {
-	params := moxfield.SearchParams{
-		CardName: commander,
-		Format:   stringArg(args, "format", defaultFormat),
+// moxfieldSearch is a validated deck search. Decks of a format with a commander are searched by
+// commander and verified one by one; card then only narrows the search. In a format without a
+// commander Moxfield's own card filter is the whole search, so no deck has to be fetched.
+type moxfieldSearch struct {
+	format    formats.Format
+	commander string
+	card      string
+	// limit is the number of decks wanted; params.PageSize may differ, see handleSearchMoxfieldDecks.
+	limit  int
+	params moxfield.SearchParams
+}
+
+// moxfieldCommanderFormat reports whether Moxfield has the format and its decks have a commander.
+func moxfieldCommanderFormat(format formats.Format) bool {
+	return formats.OnMoxfield(format) && format.HasCommander
+}
+
+// moxfieldFormat returns the format Moxfield calls name, ignoring case as Moxfield's search does.
+func moxfieldFormat(name string) (formats.Format, bool) {
+	for _, format := range formats.All() {
+		if strings.EqualFold(format.MoxfieldName(), strings.TrimSpace(name)) {
+			return format, true
+		}
+	}
+	return formats.Format{}, false
+}
+
+// moxfieldFormatArg reads the format argument. A name that only Moxfield uses, such as pauperEdh,
+// is rejected with the name the tools accept, so callers of the old free-form argument find it.
+func moxfieldFormatArg(args map[string]any) (formats.Format, error) {
+	format, err := formatArg(args, formats.OnMoxfield)
+	if err != nil {
+		name := stringArg(args, paramFormat, "")
+		if known, ok := moxfieldFormat(name); ok {
+			return format, fmt.Errorf("%w; Moxfield's %q is %q here", err, name, known.Name)
+		}
+	}
+	return format, err
+}
+
+// moxfieldSearchTerms reads the commander and card arguments by the rules of the format: in a
+// format with a commander, commander is required and card optional; in the others, card is
+// required and commander rejected. The wording follows search_archidekt_decks.
+func moxfieldSearchTerms(format formats.Format, args map[string]any) (string, string, error) {
+	card, err := optionalStringArg(args, paramCard)
+	if err != nil {
+		return "", "", err
+	}
+	commander, err := optionalStringArg(args, paramCommander)
+	if !format.HasCommander {
+		if err != nil || commander != "" {
+			return "", "", fmt.Errorf("%w %s: %s decks have no commander, use %s instead",
+				errInvalid, paramCommander, format.Label, paramCard)
+		}
+		if card == "" {
+			return "", "", fmt.Errorf("%w %s: %s decks have no commander, so a card name is required",
+				errInvalid, paramCard, format.Label)
+		}
+		return "", card, nil
+	}
+	if err != nil {
+		return "", "", err
+	}
+	if commander == "" {
+		return "", "", fmt.Errorf("%w %s: %s decks are searched by commander, so a commander name is required",
+			errInvalid, paramCommander, format.Label)
+	}
+	return commander, card, nil
+}
+
+// moxfieldSearchFromRequest validates MCP arguments into a deck search.
+func moxfieldSearchFromRequest(args map[string]any) (moxfieldSearch, error) {
+	format, err := moxfieldFormatArg(args)
+	if err != nil {
+		return moxfieldSearch{}, err
+	}
+	commander, card, err := moxfieldSearchTerms(format, args)
+	if err != nil {
+		return moxfieldSearch{}, err
+	}
+	search := moxfieldSearch{format: format, commander: commander, card: card}
+	search.params.Format = format.MoxfieldName()
+	search.params.CardName = card
+	if format.HasCommander {
+		search.params.CardName = commander
 	}
 
-	page, err := intArg(args, "page", 1)
-	if err != nil {
-		return params, err
+	if search.params.PageNumber, err = intArg(args, "page", 1); err != nil {
+		return search, err
 	}
-	params.PageNumber = page
-
-	limit, err := intArg(args, "limit", moxfield.SearchDefaultLimit)
-	if err != nil {
-		return params, err
+	if search.limit, err = intArg(args, "limit", moxfield.SearchDefaultLimit); err != nil {
+		return search, err
 	}
-	params.PageSize = limit
 
 	sortKey, err := enumArg(args, "sort", searchSortDefault)
 	if err != nil {
-		return params, err
+		return search, err
 	}
-	sortType, err := moxfield.ParseSortType(sortKey)
-	if err != nil {
-		return params, err
+	if search.params.SortType, err = moxfield.ParseSortType(sortKey); err != nil {
+		return search, err
 	}
-	params.SortType = sortType
 
 	ascending, err := sortAscendingArg(args)
 	if err != nil {
-		return params, err
+		return search, err
 	}
-	params.SortDirection = moxfield.SortDirection(ascending)
+	search.params.SortDirection = moxfield.SortDirection(ascending)
 
-	if params.PageNumber < 1 {
-		return params, fmt.Errorf("%w page %d (must be 1 or greater)", errInvalid, params.PageNumber)
+	if search.params.PageNumber < 1 {
+		return search, fmt.Errorf("%w page %d (must be 1 or greater)", errInvalid, search.params.PageNumber)
 	}
-	// The limit is bounded by what verification can actually deliver, not by Moxfield's
-	// page size: at most moxfield.VerifyMaxChecks decks are ever fetched and confirmed,
-	// so a larger limit could never be honoured.
-	if params.PageSize < 1 || params.PageSize > moxfield.VerifyMaxChecks {
-		return params, fmt.Errorf("%w limit %d (accepted: 1-%d)", errInvalid, params.PageSize, moxfield.VerifyMaxChecks)
+	// With a commander the limit is bounded by what verification can deliver, not by Moxfield's
+	// page size: at most moxfield.VerifyMaxChecks decks are ever fetched and confirmed, so a
+	// larger limit could never be honoured. Without one, a page of search results is the answer.
+	maxLimit := moxfield.SearchMaxPageSize
+	if format.HasCommander {
+		maxLimit = moxfield.VerifyMaxChecks
 	}
+	if search.limit < 1 || search.limit > maxLimit {
+		return search, fmt.Errorf("%w limit %d (accepted: 1-%d)", errInvalid, search.limit, maxLimit)
+	}
+	search.params.PageSize = search.limit
 
-	return params, nil
+	return search, nil
 }
 
 func (s *Server) handleSearchMoxfieldDecks(
 	ctx context.Context,
 	request mcp.CallToolRequest,
 ) (*mcp.CallToolResult, error) {
-	commander, err := request.RequireString(paramCommander)
-	if err != nil {
-		logging.Get().Error().Err(err).Str("tool", "search_moxfield_decks").Msg("Missing commander parameter")
-		return mcp.NewToolResultError(err.Error()), nil
-	}
-
 	args := request.GetArguments()
-	params, err := moxfieldSearchParamsFromRequest(commander, args)
+	search, err := moxfieldSearchFromRequest(args)
 	if err != nil {
 		logging.Get().Error().
 			Err(err).
 			Str("tool", "search_moxfield_decks").
-			Str(paramCommander, commander).
-			Str("sort", stringArg(args, "sort", searchSortDefault)).
-			Str("sort_direction", stringArg(args, "sort_direction", sortDirectionDesc)).
-			Int("page", params.PageNumber).
-			Int("limit", params.PageSize).
+			Str(paramFormat, stringArg(args, paramFormat, defaultFormat)).
+			Str(paramCommander, stringArg(args, paramCommander, "")).
+			Str(paramCard, stringArg(args, paramCard, "")).
 			Msg("Rejected Moxfield search arguments")
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 
+	if search.format.HasCommander {
+		// The over-fetch is capped by the verification budget: candidates beyond
+		// moxfield.VerifyMaxChecks could never be checked. Verification also stops as soon as
+		// it has the wanted matches, so any candidate left over on this page is skipped for
+		// good — page 2 resumes after the whole requested page. The output discloses how
+		// many candidates were left unexamined.
+		search.params.PageSize = min(search.limit*moxfield.CandidateFactor, moxfield.VerifyMaxChecks)
+	}
+
 	logging.Get().Info().
 		Str("tool", "search_moxfield_decks").
-		Str(paramCommander, commander).
-		Str("format", params.Format).
-		Str("sort", params.SortType).
-		Int("page", params.PageNumber).
-		Int("limit", params.PageSize).
+		Str(paramFormat, search.format.Name).
+		Str(paramCommander, search.commander).
+		Str(paramCard, search.card).
+		Str("sort", search.params.SortType).
+		Int("page", search.params.PageNumber).
+		Int("limit", search.limit).
 		Msg("Searching Moxfield decks")
 
-	wanted := params.PageSize
-	// The over-fetch is capped by the verification budget: candidates beyond
-	// moxfield.VerifyMaxChecks could never be checked. Verification also stops as soon as
-	// it has `wanted` matches, so any candidate left over on this page is skipped for
-	// good — page 2 resumes after the whole requested page. The output discloses how
-	// many candidates were left unexamined.
-	params.PageSize = min(wanted*moxfield.CandidateFactor, moxfield.VerifyMaxChecks)
-
-	results, err := s.moxfield.SearchDecks(ctx, params)
+	results, err := s.moxfield.SearchDecks(ctx, search.params)
 	if err != nil {
 		logging.Get().Error().
 			Err(err).
 			Str("tool", "search_moxfield_decks").
-			Str(paramCommander, commander).
+			Str(paramCommander, search.commander).
+			Str(paramCard, search.card).
 			Msg("Failed to search Moxfield decks")
 		return mcp.NewToolResultError(fmt.Sprintf("Failed to search Moxfield decks: %v", err)), nil
+	}
+
+	if !search.format.HasCommander {
+		logging.Get().Info().
+			Str("tool", "search_moxfield_decks").
+			Str(paramCard, search.card).
+			Int("results_count", len(results.Data)).
+			Msg("Successfully searched Moxfield decks")
+		return mcp.NewToolResultText(formatMoxfieldCardSearch(search, results)), nil
 	}
 
 	verifyCtx, cancel := context.WithTimeout(ctx, moxfield.VerifyBudget)
 	defer cancel()
 	outcome := s.moxfield.VerifyCommanderDecks(
-		verifyCtx, results.Data, commander, "",
-		wanted, moxfield.VerifyMaxChecks,
+		verifyCtx, results.Data, search.commander, search.card,
+		search.limit, moxfield.VerifyMaxChecks,
 	)
 
 	logging.Get().Info().
 		Str("tool", "search_moxfield_decks").
-		Str(paramCommander, commander).
+		Str(paramCommander, search.commander).
+		Str(paramCard, search.card).
 		Int("candidates", outcome.Candidates).
 		Int("checked", outcome.Checked).
 		Int("verified", len(outcome.Decks)).
@@ -202,27 +286,73 @@ func (s *Server) handleSearchMoxfieldDecks(
 		Bool("incomplete", outcome.Incomplete).
 		Msg("Successfully searched Moxfield decks")
 
-	return mcp.NewToolResultText(formatMoxfieldCommanderSearch(commander, params, results, outcome)), nil
+	return mcp.NewToolResultText(formatMoxfieldCommanderSearch(search, results, outcome)), nil
+}
+
+// writeMoxfieldSearchHeader writes the title, format and sort shared by both kinds of search.
+func writeMoxfieldSearchHeader(output *strings.Builder, title string, search moxfieldSearch) {
+	_, _ = fmt.Fprintf(output, "# Moxfield Decks %s\n\n", title)
+	_, _ = fmt.Fprintf(output, "**Format:** %s\n", search.format.Label)
+	_, _ = fmt.Fprintf(output, "**Sort:** %s (%s)\n",
+		search.params.SortType, sortDirectionLabel(search.params.SortDirection == moxfield.DirectionAscending))
+}
+
+// writeMoxfieldDecks lists decks found by a search.
+func writeMoxfieldDecks(output *strings.Builder, decks []moxfield.DeckSummary) {
+	for i, deck := range decks {
+		_, _ = fmt.Fprintf(output, "## %d. %s\n", i+1, deck.Name)
+		_, _ = fmt.Fprintf(output, "- **Format:** %s\n", moxfieldFormatName(deck.Format))
+		_, _ = fmt.Fprintf(output, "- **Deck ID:** %s\n", deck.PublicID)
+		_, _ = fmt.Fprintf(output, "- **Views:** %d | **Likes:** %d\n", deck.ViewCount, deck.LikeCount)
+		_, _ = fmt.Fprintf(output, "- **URL:** %s\n\n", deck.PublicURL)
+	}
+}
+
+// moxfieldFormatName renders a deck's Moxfield format by the name the tools accept, so it can be
+// passed back as the format argument. Formats the table lacks keep Moxfield's name.
+func moxfieldFormatName(name string) string {
+	if format, ok := moxfieldFormat(name); ok {
+		return format.Name
+	}
+	return name
+}
+
+// formatMoxfieldCardSearch renders decks of a format without a commander. Moxfield filters these
+// by the card itself, so every deck listed holds it and none had to be fetched.
+func formatMoxfieldCardSearch(search moxfieldSearch, results *moxfield.SearchResponse) string {
+	var output strings.Builder
+	writeMoxfieldSearchHeader(&output, "with "+search.card, search)
+	_, _ = fmt.Fprintf(&output, "**Decks containing the card:** %d (page %d, %s)\n\n",
+		len(results.Data), results.PageNumber, formatMoxfieldTotal(results))
+	output.WriteString("> Moxfield finds the card in the main deck or sideboard, not in the maybeboard.\n\n")
+
+	if len(results.Data) == 0 {
+		_, _ = fmt.Fprintf(&output, "No %s decks with this card were found on this page.\n", search.format.Label)
+		return output.String()
+	}
+	writeMoxfieldDecks(&output, results.Data)
+	return output.String()
 }
 
 // formatMoxfieldCommanderSearch renders verified commander decks. Moxfield's search API
 // cannot filter by commander, so the output states exactly how many candidates were
 // checked, how many were never looked at, and whether verification was cut short.
 func formatMoxfieldCommanderSearch(
-	commander string,
-	params moxfield.SearchParams,
+	search moxfieldSearch,
 	results *moxfield.SearchResponse,
 	outcome moxfield.CommanderSearch,
 ) string {
 	var output strings.Builder
-	_, _ = fmt.Fprintf(&output, "# Moxfield Decks for %s\n\n", commander)
-	_, _ = fmt.Fprintf(&output, "**Format:** %s\n", params.Format)
-	_, _ = fmt.Fprintf(&output, "**Sort:** %s (%s)\n",
-		params.SortType, sortDirectionLabel(params.SortDirection == moxfield.DirectionAscending))
-	_, _ = fmt.Fprintf(&output, "**Candidates containing the card:** %d (page %d, %s)\n",
+	title, verified := "for "+search.commander, "Verified as commander"
+	if search.card != "" {
+		title += " with " + search.card
+		verified = "Verified as commander, with the card"
+	}
+	writeMoxfieldSearchHeader(&output, title, search)
+	_, _ = fmt.Fprintf(&output, "**Candidates containing the commander:** %d (page %d, %s)\n",
 		outcome.Candidates, results.PageNumber, formatMoxfieldTotal(results))
-	_, _ = fmt.Fprintf(&output, "**Verified as commander:** %d of %d checked%s\n",
-		len(outcome.Decks), outcome.Checked, unfetchableSuffix(outcome.Failed))
+	_, _ = fmt.Fprintf(&output, "**%s:** %d of %d checked%s\n",
+		verified, len(outcome.Decks), outcome.Checked, unfetchableSuffix(outcome.Failed))
 	if outcome.Unexamined > 0 {
 		// Page N+1 resumes after this whole candidate page, so these candidates are not
 		// merely deferred — nothing will ever look at them.
@@ -242,15 +372,7 @@ func formatMoxfieldCommanderSearch(
 		output.WriteString("No decks with this commander were found among the checked candidates.\n")
 		return output.String()
 	}
-
-	for i, deck := range outcome.Decks {
-		_, _ = fmt.Fprintf(&output, "## %d. %s\n", i+1, deck.Name)
-		_, _ = fmt.Fprintf(&output, "- **Format:** %s\n", deck.Format)
-		_, _ = fmt.Fprintf(&output, "- **Deck ID:** %s\n", deck.PublicID)
-		_, _ = fmt.Fprintf(&output, "- **Views:** %d | **Likes:** %d\n", deck.ViewCount, deck.LikeCount)
-		_, _ = fmt.Fprintf(&output, "- **URL:** %s\n\n", deck.PublicURL)
-	}
-
+	writeMoxfieldDecks(&output, outcome.Decks)
 	return output.String()
 }
 
