@@ -234,3 +234,18 @@ func TestIdentityWithin(t *testing.T) {
 		}
 	}
 }
+
+func TestFindDeckCombosWithinSkipsTheIdentityRequest(t *testing.T) {
+	t.Parallel()
+	client := findServer(t, 1, func(int) findResults {
+		return findResults{AlmostIncluded: []Variant{deckCombo("black", "UB", 1, testOracle, "Tainted Pact")}}
+	})
+	deck := mustDeck(t, []string{testCommander}, []string{testOracle})
+	combos, err := client.FindDeckCombosWithin(t.Context(), deck, nil, "UB")
+	if err != nil {
+		t.Fatalf("FindDeckCombosWithin() error = %v", err)
+	}
+	if combos.Identity != "UB" || len(combos.MissingOne) != 1 || len(combos.MissingOneOffColor) != 0 {
+		t.Errorf("combos = %+v, want the black combo within the given identity", combos)
+	}
+}
