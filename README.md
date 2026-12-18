@@ -154,6 +154,7 @@ information, rulings, pricing, deck validation tools, and multi-platform deck im
     - Card categories (creatures, instants, artifacts, etc.)
     - Deck count and meta-statistics
     - Salt scores for controversial cards
+    - Optional `partner` for a second commander; the two names work in either order
     - Optional `theme` (an EDHREC theme slug such as `infect`; the unfiltered response lists them)
     - Optional `price_tier` (`budget` or `expensive`)
 

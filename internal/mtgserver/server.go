@@ -444,6 +444,12 @@ func (s *Server) registerEDHRECTools(mcpServer *server.MCPServer) {
 			mcp.Required(),
 			mcp.Description("Commander card name (e.g., 'Atraxa, Praetors Voice')"),
 		),
+		mcp.WithString(paramPartner,
+			mcp.Description(
+				"Second commander card name, for decks with two commanders, in either order; "+
+					"omit it for a single commander",
+			),
+		),
 		mcp.WithString(paramTheme,
 			mcp.Description(
 				"EDHREC theme slug for this commander (e.g., 'infect', 'plus-1-plus-1-counters'). "+

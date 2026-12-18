@@ -232,6 +232,7 @@ func TestRenderDeckPrompt(t *testing.T) {
 				"- Second commander: " + testThrasios,
 				"Exactly 100 cards: 98 in the main deck plus two commanders",
 				"combined color identity of both commanders",
+				"`get_edhrec_recommendations` with `commander` and `partner`, in either order",
 				"`validate_deck` with `commander`, `partner` and a `decklist` of the 98 main-deck cards",
 				"`estimate_bracket` with `commander`, `partner` and the same `decklist`",
 				"both commanders first",

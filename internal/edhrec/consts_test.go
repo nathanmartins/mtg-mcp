@@ -8,6 +8,7 @@ const (
 	testColorless         = "colorless"
 	testCommander         = "Test Commander"
 	testHighSynergyHeader = "High Synergy Cards"
+	testPair              = "Kraum, Ludevic's Opus // Tymna the Weaver"
 	testRNAName           = "Ravnica Allegiance"
 	testRNAPath           = "/sets/rna.json"
 	testSolRing           = "Sol Ring"

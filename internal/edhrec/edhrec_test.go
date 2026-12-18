@@ -1,10 +1,12 @@
 package edhrec
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -75,6 +77,7 @@ func TestSanitizeCardName(t *testing.T) {
 
 func TestGetCommanderPage(t *testing.T) {
 	t.Parallel()
+	atraxaPage := Response{Container: Container{JSONDict: Data{Card: CardInfo{Name: testAtraxa}}}}
 	tests := []struct {
 		name          string
 		commanderName string
@@ -135,6 +138,7 @@ func TestGetCommanderPage(t *testing.T) {
 			name:          "unfiltered URL",
 			commanderName: testAtraxa,
 			filter:        RecFilter{},
+			mockResponse:  atraxaPage,
 			mockStatus:    http.StatusOK,
 			checkURL:      true,
 			expectedURL:   "/commanders/atraxa-praetors-voice.json",
@@ -143,6 +147,7 @@ func TestGetCommanderPage(t *testing.T) {
 			name:          "theme filter composes URL",
 			commanderName: testAtraxa,
 			filter:        RecFilter{Theme: testThemeInfect},
+			mockResponse:  atraxaPage,
 			mockStatus:    http.StatusOK,
 			checkURL:      true,
 			expectedURL:   "/commanders/atraxa-praetors-voice/infect.json",
@@ -151,6 +156,7 @@ func TestGetCommanderPage(t *testing.T) {
 			name:          "price tier filter composes URL",
 			commanderName: testAtraxa,
 			filter:        RecFilter{PriceTier: PriceTierBudget},
+			mockResponse:  atraxaPage,
 			mockStatus:    http.StatusOK,
 			checkURL:      true,
 			expectedURL:   "/commanders/atraxa-praetors-voice/budget.json",
@@ -159,6 +165,7 @@ func TestGetCommanderPage(t *testing.T) {
 			name:          "theme and price tier compose in theme-then-tier order",
 			commanderName: testAtraxa,
 			filter:        RecFilter{Theme: testThemeInfect, PriceTier: PriceTierBudget},
+			mockResponse:  atraxaPage,
 			mockStatus:    http.StatusOK,
 			checkURL:      true,
 			expectedURL:   "/commanders/atraxa-praetors-voice/infect/budget.json",
@@ -193,6 +200,93 @@ func TestGetCommanderPage(t *testing.T) {
 					t.Errorf("GetCommanderPageWithURL() card name = %v, want %v",
 						got.Container.JSONDict.Card.Name, tt.mockResponse.Container.JSONDict.Card.Name)
 				}
+			}
+		})
+	}
+}
+
+func TestGetCommanderPageRedirects(t *testing.T) {
+	t.Parallel()
+	const (
+		asked = "/commanders/tymna-the-weaver-kraum-ludevics-opus"
+		filed = "/commanders/kraum-ludevics-opus-tymna-the-weaver"
+	)
+	pair := Response{Container: Container{JSONDict: Data{Card: CardInfo{Name: testPair, NumDecks: 12981}}}}
+
+	tests := map[string]struct {
+		filter       RecFilter
+		pages        map[string]Response // by path without ".json"; any other path answers 403
+		wantErr      error
+		wantRequests int32
+	}{
+		"swapped pair": {
+			pages:        map[string]Response{asked: {Redirect: filed}, filed: pair},
+			wantRequests: 2,
+		},
+		"swapped pair with filters": {
+			filter: RecFilter{Theme: testThemeInfect, PriceTier: PriceTierBudget},
+			pages: map[string]Response{
+				asked + "/infect/budget": {Redirect: filed + "/infect/budget"}, filed + "/infect/budget": pair,
+			},
+			wantRequests: 2,
+		},
+		"loop": {
+			pages:        map[string]Response{asked: {Redirect: filed}, filed: {Redirect: asked}},
+			wantErr:      errTooManyRedirects,
+			wantRequests: maxRedirects + 1,
+		},
+		"page without commander data": {
+			pages:        map[string]Response{asked: {}},
+			wantErr:      errNoCommanderData,
+			wantRequests: 1,
+		},
+		"full URL": {
+			pages:        map[string]Response{asked: {Redirect: "https://example.com/commanders/x"}},
+			wantErr:      errBadRedirect,
+			wantRequests: 1,
+		},
+		"other host": {
+			pages:        map[string]Response{asked: {Redirect: "//example.com/commanders/x"}},
+			wantErr:      errBadRedirect,
+			wantRequests: 1,
+		},
+		"other section": {
+			pages:        map[string]Response{asked: {Redirect: "/sets/rna"}},
+			wantErr:      errBadRedirect,
+			wantRequests: 1,
+		},
+		"parent directory": {
+			pages:        map[string]Response{asked: {Redirect: "/commanders/../sets/rna"}},
+			wantErr:      errBadRedirect,
+			wantRequests: 1,
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var requests atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				page, ok := tt.pages[strings.TrimSuffix(r.URL.Path, ".json")]
+				if !ok {
+					w.WriteHeader(http.StatusForbidden)
+					return
+				}
+				encodeJSON(t, w, page)
+			}))
+			defer server.Close()
+
+			got, err := (&Client{BaseURL: server.URL}).GetCommanderPage(
+				t.Context(), "Tymna the Weaver Kraum, Ludevic's Opus", tt.filter,
+			)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("GetCommanderPage() error = %v, want %v", err, tt.wantErr)
+			}
+			if err == nil && got.Container.JSONDict.Card.Name != testPair {
+				t.Errorf("card name = %q, want %q", got.Container.JSONDict.Card.Name, testPair)
+			}
+			if got := requests.Load(); got != tt.wantRequests {
+				t.Errorf("made %d requests, want %d", got, tt.wantRequests)
 			}
 		})
 	}

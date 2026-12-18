@@ -16,6 +16,13 @@ import (
 // errInvalidColors reports a combo color string that is neither WUBRG letters nor a page name.
 var errInvalidColors = errors.New("invalid colors")
 
+// Errors for commander pages that answer 200 without usable data.
+var (
+	errBadRedirect      = errors.New("unexpected EDHREC redirect")
+	errTooManyRedirects = errors.New("too many EDHREC redirects")
+	errNoCommanderData  = errors.New("EDHREC has no data for this commander")
+)
+
 const (
 	// DefaultBaseURL is the live EDHREC JSON pages endpoint.
 	DefaultBaseURL       = "https://json.edhrec.com/pages"
@@ -29,6 +36,8 @@ const (
 	DefaultLimit = 10
 	// DefaultSetCardsLimit is the default number of cards shown per set-cards list.
 	DefaultSetCardsLimit = 25
+	// maxRedirects bounds how many redirects GetCommanderPage follows for one request.
+	maxRedirects = 3
 )
 
 // Response represents the top-level response structure.
@@ -36,6 +45,9 @@ type Response struct {
 	Header    string     `json:"header"`
 	Container Container  `json:"container"`
 	TagCounts []TagCount `json:"tag_counts"`
+	// Redirect is the only field of a commander pair's page when the pair is named in the order
+	// EDHREC does not use. It is the path of the real page, without the ".json" suffix.
+	Redirect string `json:"redirect,omitempty"`
 }
 
 // TagCount is one theme EDHREC tracks for a commander, as listed on the commander page.
@@ -176,17 +188,39 @@ func NewClient() *Client {
 	return &Client{BaseURL: DefaultBaseURL}
 }
 
-// GetCommanderPage fetches a commander page, optionally narrowed by filter.
+// commanderRedirect matches the redirect targets GetCommanderPage follows: a commander slug with
+// up to two filter segments. Anything else, such as a full URL or "..", could leave the
+// commander pages.
+var commanderRedirect = regexp.MustCompile("^/commanders/[a-z0-9-]+(/[a-z0-9-]+){0,2}$")
+
+// GetCommanderPage fetches a commander page, optionally narrowed by filter. A commander pair is
+// both names separated by a space, in either order: EDHREC files each pair under one order and
+// answers the other with HTTP 200 and a redirect in the JSON body, which keeps the filter segments.
 func (c *Client) GetCommanderPage(ctx context.Context, commanderName string, filter RecFilter) (*Response, error) {
 	sanitized := SanitizeCardName(commanderName)
-	reqURL := fmt.Sprintf("%s/commanders/%s%s.json", c.BaseURL, url.PathEscape(sanitized), filter.segments())
+	path := "/commanders/" + url.PathEscape(sanitized) + filter.segments()
 
-	var page Response
-	if err := fetchEDHRECPage(ctx, reqURL, "commander page", &page); err != nil {
-		return nil, err
+	for range maxRedirects + 1 {
+		var page Response
+		if err := fetchEDHRECPage(ctx, c.BaseURL+path+".json", "commander page", &page); err != nil {
+			return nil, err
+		}
+
+		if page.Redirect == "" {
+			data := page.Container.JSONDict
+			if data.Card.Name == "" && len(data.CardLists) == 0 {
+				return nil, fmt.Errorf("%w: %q", errNoCommanderData, commanderName)
+			}
+			return &page, nil
+		}
+
+		if !commanderRedirect.MatchString(page.Redirect) {
+			return nil, fmt.Errorf("%w: %q", errBadRedirect, page.Redirect)
+		}
+		path = page.Redirect
 	}
 
-	return &page, nil
+	return nil, fmt.Errorf("%w for %q", errTooManyRedirects, commanderName)
 }
 
 // wubrgOrder is the canonical color order combo page keys are written in.

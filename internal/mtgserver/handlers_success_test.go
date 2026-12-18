@@ -852,6 +852,70 @@ func TestHandleGetEDHRECSetCards(t *testing.T) {
 	})
 }
 
+func TestHandleGetEDHRECRecommendationsPartner(t *testing.T) {
+	t.Parallel()
+	const (
+		asked = "/commanders/tymna-the-weaver-thrasios-triton-hero"
+		filed = "/commanders/thrasios-triton-hero-tymna-the-weaver"
+
+		header = "Thrasios // Tymna (Commander)"
+	)
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case asked + ".json":
+			encodeJSON(t, w, edhrec.Response{Redirect: filed})
+		case filed + ".json":
+			encodeJSON(t, w, edhrec.Response{
+				Header:    header,
+				Container: edhrec.Container{JSONDict: edhrec.Data{Card: edhrec.CardInfo{Name: testThrasios}}},
+				TagCounts: []edhrec.TagCount{{Slug: testThemeInfect, Value: "Infect", Count: 4066}},
+			})
+		default:
+			w.WriteHeader(http.StatusForbidden)
+		}
+	}))
+	t.Cleanup(ts.Close)
+	s := &Server{edhrec: &edhrec.Client{BaseURL: ts.URL}}
+
+	tests := map[string]struct {
+		args      map[string]any
+		want      string
+		wantError bool
+	}{
+		"partner parameter": {
+			args: map[string]any{paramCommander: testTymna, paramPartner: " " + testThrasios + " "},
+			want: header,
+		},
+		"both names in commander": {
+			args: map[string]any{paramCommander: testTymna + " " + testThrasios, paramPartner: ""},
+			want: header,
+		},
+		"unknown theme still lists the themes of the pair": {
+			args:      map[string]any{paramCommander: testTymna, paramPartner: testThrasios, paramTheme: "infekt"},
+			want:      "infect (4066 decks)",
+			wantError: true,
+		},
+		"wrong-typed partner": {
+			args:      map[string]any{paramCommander: testTymna, paramPartner: 42},
+			want:      "invalid partner",
+			wantError: true,
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			res, err := s.handleGetEDHRECRecommendations(t.Context(), toolRequest(tt.args))
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if res.IsError != tt.wantError || !strings.Contains(resultText(t, res), tt.want) {
+				t.Errorf("IsError = %v, want %v; text should contain %q, got:\n%s",
+					res.IsError, tt.wantError, tt.want, resultText(t, res))
+			}
+		})
+	}
+}
+
 func TestHandleGetEDHRECRecommendationsThemeHint(t *testing.T) {
 	t.Parallel()
 	t.Run("invalid theme suggests the real slug", func(t *testing.T) {
@@ -863,6 +927,7 @@ func TestHandleGetEDHRECRecommendationsThemeHint(t *testing.T) {
 			case strings.HasSuffix(r.URL.Path, "/commanders/atraxa-praetors-voice.json"):
 				w.WriteHeader(http.StatusOK)
 				encodeJSON(t, w, edhrec.Response{
+					Container: edhrec.Container{JSONDict: edhrec.Data{Card: edhrec.CardInfo{Name: testAtraxa}}},
 					TagCounts: []edhrec.TagCount{{Slug: testThemeInfect, Value: "Infect", Count: 4066}},
 				})
 			default:
