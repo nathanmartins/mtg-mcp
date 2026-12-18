@@ -23,6 +23,7 @@ A different value is rejected with the list of accepted ones.
 | `check_commander_legality`, `get_banned_list` | All known formats (Scryfall) |
 | `search_combos` | `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `commander`, `predh`, `oathbreaker`, `brawl`, `alchemy`, `premodern` |
 | `search_archidekt_decks` | All known formats except `oldschool` |
+| `validate_deck` | `commander` and every format without a commander except `gladiator` |
 
 Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `commander`, `paupercommander`, `duel`,
 `predh`, `oathbreaker`, `tlr` (Tiny Leaders), `brawl`, `standardbrawl`, `historic`, `timeless`, `alchemy`, `gladiator`,
@@ -68,7 +69,9 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
       not allowed as the commander in Duel Commander and Tiny Leaders
     - Shows Scryfall's data unfiltered, so some lists include stickers, conspiracies and similar cards
 
-7. **validate_deck** – Validate a Commander deck
+7. **validate_deck** – Validate a Commander deck, or a deck of a format without a commander such as Pauper
+    - Optional `format` (default `commander`; see [Formats](#formats) and [Other formats](#other-formats)).
+      Without it, a linked deck is checked by its own format on the site
     - 100-card deck size check
     - Commander eligibility (rule 903.3) and ban check
     - Two commanders via the optional `partner` parameter (98 cards plus both, in either order): Partner,
@@ -291,11 +294,35 @@ Bare deck IDs are not accepted, because they do not say which site is meant.
 - The commanders and the main deck are read from the site. `deck_url` together with `decklist` is an error
 - If the deck has no commander marked, pass `commander` (and `partner`); one copy of each is taken out of the main deck.
   If it has, they can be omitted, and naming a different commander is an error
-- Sideboard, maybeboard, tokens, attractions and stickers are left out
-- On Archidekt, a card's first category decides: it is left out if that is the sideboard or a category not included
-  in the deck
+- Maybeboard, tokens, attractions and stickers are left out.
+  The sideboard is only read by `validate_deck` for formats without a commander
+- On Archidekt, a card's first category decides: it is in the sideboard if that is the sideboard, and left out if that
+  is a category not included in the deck
 - A companion, or an Oathbreaker signature spell on Moxfield, is named in the output but not checked
-- Decks in another format are checked by the Commander rules, and the output says so
+- `validate_deck` checks a deck by its format on the site, unless `format` is given; see [Other formats](#other-formats)
+- `find_deck_combos` and `estimate_bracket` are for Commander decks only, and brackets exist only in Commander.
+  They refuse a deck of a format without a commander, and check decks in other Commander-like formats by the
+  Commander rules, saying so in the output
+
+#### Other formats
+
+For formats without a commander, `validate_deck` checks the rules for constructed decks
+(Comprehensive Rules 100.2a and 100.4a, Magic Tournament Rules 6.1 and 6.2 of February 27, 2026):
+
+- At least 60 cards in the main deck, and at most 15 in the sideboard
+- At most four copies of a card in the main deck and sideboard together.
+  Basic lands are exempt; cards like Relentless Rats or Seven Dwarves set their own limit
+- At most one copy of a restricted card, such as in Vintage
+- Every card legal in the format by Scryfall's legality data; for Pauper, a card printed at common in paper or on MTGO
+- No commander and no color identity: `commander` and `partner` are rejected
+- A pasted deck gives its sideboard in `sideboard`, in the same form as `decklist`.
+  A "Sideboard" heading inside `decklist` is rejected, so no card is counted in the wrong part
+- A linked deck brings its sideboard; a companion counts as a sideboard card
+
+Not checked: rules of a single event, such as a different sideboard size, and the companion's own deck condition.
+Commander-like formats other than Commander (`paupercommander`, `duel`, `brawl`, `oathbreaker` and others) and
+`gladiator` have their own deck rules and are rejected.
+A linked deck in one of them is checked by the Commander rules, as before, and the output says so.
 
 ### Resources (Data Sources)
 
