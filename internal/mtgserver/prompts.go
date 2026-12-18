@@ -110,6 +110,7 @@ func (s *Server) registerPrompts(mcpServer *server.MCPServer) {
 		),
 	)
 	mcpServer.AddPrompt(deckPrompt, s.handleBuildCommanderDeck)
+	s.registerConstructedPrompt(mcpServer)
 }
 
 func (s *Server) handleBuildCommanderDeck(
