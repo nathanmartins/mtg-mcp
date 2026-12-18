@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mark3labs/mcp-go/server"
+
 	"github.com/nathanmartins/mtg-mcp/internal/spellbook"
 )
 
@@ -293,5 +295,39 @@ func TestHandleEstimateBracket(t *testing.T) {
 		if res, err = s.handleEstimateBracket(t.Context(), toolRequest(args)); err != nil || !res.IsError {
 			t.Errorf("%s: want an error result, got %v", name, err)
 		}
+	}
+}
+
+func TestCommanderToolsRefuseOtherFormats(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		handler func(*Server) server.ToolHandlerFunc
+		want    string
+	}{
+		testToolFindDeckCombos: {
+			func(s *Server) server.ToolHandlerFunc { return s.handleFindDeckCombos },
+			"find_deck_combos looks for combos in Commander decks only",
+		},
+		testToolEstimateBracket: {
+			func(s *Server) server.ToolHandlerFunc { return s.handleEstimateBracket },
+			"brackets exist only in Commander",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := &Server{}
+			sites := &deckSites{status: http.StatusOK, archidekt: pauperArchidektDeck()}
+			sites.connect(t, s)
+			res, err := tt.handler(s)(t.Context(), toolRequest(map[string]any{paramDeckURL: testArchidektURL}))
+			if err != nil {
+				t.Fatalf("handler error = %v", err)
+			}
+			text := resultText(t, res)
+			if !res.IsError {
+				t.Fatalf("want an error, got:\n%s", text)
+			}
+			assertContainsAll(t, text, tt.want,
+				`"Burn" is a Pauper deck`, "validate_deck checks it by the Pauper rules")
+		})
 	}
 }

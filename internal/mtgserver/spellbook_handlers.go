@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/nathanmartins/mtg-mcp/internal/decklist"
 	"github.com/nathanmartins/mtg-mcp/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/internal/logging"
 	"github.com/nathanmartins/mtg-mcp/internal/spellbook"
@@ -27,6 +28,7 @@ var (
 		"or format (for example format 'commander' to browse all Commander combos)")
 	errEmptyDecklist    = errors.New("the decklist contains no card names")
 	errUnknownCommander = errors.New("commander not recognized by Commander Spellbook (check the spelling)")
+	errNotCommanderDeck = errors.New("not a Commander deck")
 )
 
 // spellbookColors reads the optional color identity filter as upper-case WUBRG letters, or "C"
@@ -131,9 +133,13 @@ type spellbookDeck struct {
 // resolveSpellbookDeck reads the deck arguments and checks every name. Commander Spellbook silently
 // drops names it does not know, and knows double-faced cards only by their full "Front // Back"
 // name, while decklists usually give the front face. Dropped names are therefore looked up on
-// Scryfall and sent again in full.
-func (s *Server) resolveSpellbookDeck(ctx context.Context, request mcp.CallToolRequest) (*spellbookDeck, error) {
-	args, err := s.readDeckArgs(ctx, request)
+// Scryfall and sent again in full. purpose says why the tool takes Commander decks only.
+func (s *Server) resolveSpellbookDeck(
+	ctx context.Context,
+	request mcp.CallToolRequest,
+	purpose string,
+) (*spellbookDeck, error) {
+	args, err := s.readDeckArgsIn(ctx, request, commanderDeckOnly(purpose))
 	if err != nil {
 		return nil, err
 	}
@@ -157,6 +163,29 @@ func (s *Server) resolveSpellbookDeck(ctx context.Context, request mcp.CallToolR
 	}
 	resolved.args = args
 	return resolved, nil
+}
+
+// commanderDeckOnly checks decks by the Commander rules, as before there was a format parameter. It
+// refuses a linked deck of a format without a commander, with purpose as the reason. Commander-like
+// formats pass, and the output warns about them.
+func commanderDeckOnly(purpose string) deckFormatChooser {
+	return func(linked *decklist.Deck) (formats.Format, error) {
+		if linked == nil {
+			return formats.Commander(), nil
+		}
+		format, err := formats.Find(linked.FormatName, formats.OnScryfall)
+		if err == nil && !format.HasCommander {
+			return formats.Format{}, fmt.Errorf(
+				"%w: %q is a %s deck, and %s. validate_deck checks it by the %s rules",
+				errNotCommanderDeck,
+				strings.Join(strings.Fields(linked.Name), " "),
+				format.Label,
+				purpose,
+				format.Label,
+			)
+		}
+		return formats.Commander(), nil
+	}
 }
 
 func (s *Server) checkSpellbookDeck(ctx context.Context, commanders, main []string) (*spellbookDeck, error) {
@@ -216,7 +245,9 @@ func (s *Server) handleFindDeckCombos(
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	resolved, err := s.resolveSpellbookDeck(ctx, request)
+	resolved, err := s.resolveSpellbookDeck(ctx, request,
+		"find_deck_combos looks for combos in Commander decks only (search_combos with a format "+
+			"finds combos legal in other formats)")
 	if err != nil {
 		logging.Get().Error().Err(err).Str("tool", "find_deck_combos").Msg("Reading the deck failed")
 		return mcp.NewToolResultError(err.Error()), nil
@@ -240,7 +271,7 @@ func (s *Server) handleEstimateBracket(
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	resolved, err := s.resolveSpellbookDeck(ctx, request)
+	resolved, err := s.resolveSpellbookDeck(ctx, request, "brackets exist only in Commander")
 	if err != nil {
 		logging.Get().Error().Err(err).Str("tool", "estimate_bracket").Msg("Estimating the bracket failed")
 		return mcp.NewToolResultError(err.Error()), nil
