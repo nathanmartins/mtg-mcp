@@ -2,12 +2,15 @@ package mtgserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/nathanmartins/mtg-mcp/internal/edhrec"
+	"github.com/nathanmartins/mtg-mcp/internal/httpx"
 	"github.com/nathanmartins/mtg-mcp/internal/logging"
 )
 
@@ -70,9 +73,6 @@ func (s *Server) handleGetEDHRECRecommendations(
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	if partner != "" {
-		commander += " " + partner
-	}
 
 	filter, err := recFilterFromArgs(request.GetArguments())
 	if err != nil {
@@ -89,12 +89,16 @@ func (s *Server) handleGetEDHRECRecommendations(
 	logging.Get().Info().
 		Str("tool", "get_edhrec_recommendations").
 		Str(paramCommander, commander).
+		Str(paramPartner, partner).
 		Str(paramTheme, filter.Theme).
 		Str(paramPriceTier, filter.PriceTier).
 		Int("limit", limit).
 		Msg("Fetching EDHREC recommendations")
 
-	page, err := s.edhrec.GetCommanderPage(ctx, commander, filter)
+	page, err := s.commanderPage(ctx, commander, partner, filter)
+	if partner != "" {
+		commander += " " + partner
+	}
 	if err != nil {
 		logging.Get().Error().
 			Err(err).
@@ -110,7 +114,7 @@ func (s *Server) handleGetEDHRECRecommendations(
 			}
 		}
 
-		return mcp.NewToolResultError(fmt.Sprintf("Failed to fetch EDHREC recommendations: %v", err)), nil
+		return mcp.NewToolResultError(nameErrorText("Failed to fetch EDHREC recommendations", err)), nil
 	}
 
 	logging.Get().Info().
@@ -123,7 +127,47 @@ func (s *Server) handleGetEDHRECRecommendations(
 		Msg("Successfully fetched EDHREC recommendations")
 
 	output := edhrec.FormatCommanderRecs(page, filter, limit)
+	if filter == (edhrec.RecFilter{}) { // the first call for a commander; the next ones need no repetition
+		output += bracketNote()
+	}
 	return mcp.NewToolResultText(output), nil
+}
+
+// commanderPage fetches the EDHREC page of a commander, or of a commander and its partner. EDHREC
+// only knows full names, so if it refuses the page, Scryfall completes each partial name on its own,
+// or the error lists the cards one of them could mean. With a theme or a price tier, the filter is
+// the likelier cause, so the error stays as it is.
+func (s *Server) commanderPage(
+	ctx context.Context,
+	commander, partner string,
+	filter edhrec.RecFilter,
+) (*edhrec.Response, error) {
+	names := []string{commander}
+	if partner != "" {
+		names = append(names, partner)
+	}
+	page, err := s.edhrec.GetCommanderPage(ctx, strings.Join(names, " "), filter)
+	unknownPage := httpx.HasStatus(err, http.StatusForbidden) || httpx.HasStatus(err, http.StatusNotFound)
+	if !unknownPage || filter != (edhrec.RecFilter{}) {
+		return page, err
+	}
+	completed := make([]string, 0, len(names))
+	changed := false
+	for _, name := range names {
+		card, nameErr := s.findCard(ctx, name)
+		if ambiguous, ok := errors.AsType[*ambiguousNameError](nameErr); ok {
+			return nil, ambiguous
+		}
+		if nameErr != nil {
+			return nil, err
+		}
+		changed = changed || !sameCard(card.Name, name)
+		completed = append(completed, frontName(card.Name))
+	}
+	if !changed {
+		return nil, err
+	}
+	return s.edhrec.GetCommanderPage(ctx, strings.Join(completed, " "), filter)
 }
 
 func (s *Server) handleGetEDHRECCombos(

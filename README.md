@@ -42,6 +42,7 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
     - Game Changer status
     - Format legalities across all formats
     - Artist and set information
+    - Takes partial names (see [Partial card names](#partial-card-names))
 
 3. **check_commander_legality** – Check if a card is legal in Commander or any other format
     - Optional `format` (default `commander`; see [Formats](#formats))
@@ -195,6 +196,7 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
     - Optional `partner` for a second commander; the two names work in either order
     - Optional `theme` (an EDHREC theme slug such as `infect`; the unfiltered response lists them)
     - Optional `price_tier` (`budget` or `expensive`)
+    - Without `theme` and `price_tier`, it adds the five official brackets and their limits for building a deck
 
 2. **get_edhrec_combos** – Get popular combos for color combinations
     - Commander combos by color only; to search by card, result or another format, use `search_combos`
@@ -267,6 +269,17 @@ Volunteers maintain the tags, so they may be incomplete; the output says so.
     - Optional `limit` (default 10, max 50)
     - Links to the same search on Scryfall
 
+#### Partial card names
+
+`get_card_details`, `check_commander_legality`, `get_card_rulings`, `get_card_price`, `get_card_image`,
+`get_edhrec_recommendations` and the commanders of `validate_deck` accept a part of a card name, such as `Atraxa`.
+
+- If one card fits, it is used, and the output names it
+- If several fit, the answer lists up to ten of them, most played first, and asks the client to let the user choose
+- The list marks possible commanders and also names those beyond the first ten
+- If the name is that of a token or another extra, such as `Jace`, `get_card_details` adds the cards it may stand for
+- Full names cost no additional request
+
 #### Deck links
 
 `validate_deck`, `find_deck_combos` and `estimate_bracket` take either `commander` and `decklist`, or `deck_url`:
@@ -318,11 +331,26 @@ Bare deck IDs are not accepted, because they do not say which site is meant.
     - Arguments: `commander` (required), `partner` for a second commander, `bracket` (1–5),
       `budget` for the whole deck (e.g. `150` or `150 EUR`; USD, EUR or BRL) and `theme`
     - Uses this server's own tools: card details, EDHREC recommendations, card search, `validate_deck`
-      until the deck passes, then `find_deck_combos` and `estimate_bracket`
+      until the deck passes, then `find_deck_combos` and `estimate_bracket`, and `show_cards` for the finished deck
+    - Without `bracket`, the client is told to ask for it; `budget` and `theme` are only mentioned as optional
     - Covers color identity, the singleton rule, card count, rough land/ramp/draw/removal targets and the
       official Commander bracket guidance
     - Asks for one `N Card Name` per line as the result, the format Moxfield and Archidekt import
     - Clients list it in their prompt menu or as a slash command
+
+### Building a Deck in a Conversation
+
+The prompt is optional: "Build me a Commander deck with Atraxa" works too.
+The server's instructions, tool descriptions and results tell the client to:
+
+- show the cards with `show_cards` if a name fits several, and then ask which one is meant
+- ask for the target bracket if none was named, with a short explanation of the five official ones
+- show the finished deck once with `show_cards`, after it passed `validate_deck`
+
+This is guidance, not a guarantee.
+Some clients do not pass the instructions on, and a model may ask from memory before it calls a tool.
+For that case, `get_edhrec_recommendations` also returns the current brackets when called without a filter.
+The prompt is the more reliable way, because its steps are part of the request itself.
 
 ## Installation
 

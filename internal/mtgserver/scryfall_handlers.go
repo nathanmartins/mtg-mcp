@@ -110,9 +110,9 @@ func (s *Server) handleGetCardDetails(
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 
-	card, err := s.scryfallClient.GetCardByName(ctx, name, false, scryfall.GetCardByNameOptions{})
+	card, err := s.findCard(ctx, name)
 	if err != nil {
-		return mcp.NewToolResultError(fmt.Sprintf("Card not found: %v", err)), nil
+		return mcp.NewToolResultError(nameErrorText("Card not found", err)), nil
 	}
 
 	var output strings.Builder
@@ -157,6 +157,7 @@ func (s *Server) handleGetCardDetails(
 	}
 
 	_, _ = fmt.Fprintf(&output, "\n**Scryfall Link:** %s\n", card.ScryfallURI)
+	output.WriteString(s.otherCardsNote(ctx, card))
 
 	return mcp.NewToolResultText(output.String()), nil
 }
@@ -274,7 +275,7 @@ func (s *Server) handleGetCardImage(
 	card, usedLang, err := s.resolveCardForImage(ctx, q)
 	if err != nil {
 		logging.Get().Error().Err(err).Str("tool", "get_card_image").Str(paramName, q.name).Msg("Card not found")
-		return mcp.NewToolResultError(fmt.Sprintf("Card not found: %v", err)), nil
+		return mcp.NewToolResultError(nameErrorText("Card not found", err)), nil
 	}
 
 	images, err := cardImagesForFace(card, q.size, q.face)
@@ -457,9 +458,9 @@ func (s *Server) handleCheckLegality(
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 
-	card, err := s.scryfallClient.GetCardByName(ctx, name, false, scryfall.GetCardByNameOptions{})
+	card, err := s.findCard(ctx, name)
 	if err != nil {
-		return mcp.NewToolResultError(fmt.Sprintf("Card not found: %v", err)), nil
+		return mcp.NewToolResultError(nameErrorText("Card not found", err)), nil
 	}
 
 	var output strings.Builder
@@ -544,9 +545,9 @@ func (s *Server) handleGetRulings(
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 
-	card, err := s.scryfallClient.GetCardByName(ctx, name, false, scryfall.GetCardByNameOptions{})
+	card, err := s.findCard(ctx, name)
 	if err != nil {
-		return mcp.NewToolResultError(fmt.Sprintf("Card not found: %v", err)), nil
+		return mcp.NewToolResultError(nameErrorText("Card not found", err)), nil
 	}
 
 	rulings, err := s.scryfallClient.GetRulings(ctx, card.ID)
@@ -599,9 +600,9 @@ func (s *Server) handleGetPrice(
 		}
 		card = result.Cards[0]
 	} else {
-		c, getErr := s.scryfallClient.GetCardByName(ctx, name, false, scryfall.GetCardByNameOptions{})
+		c, getErr := s.findCard(ctx, name)
 		if getErr != nil {
-			return mcp.NewToolResultError(fmt.Sprintf("Card not found: %v", getErr)), nil
+			return mcp.NewToolResultError(nameErrorText("Card not found", getErr)), nil
 		}
 		card = c
 	}
@@ -803,9 +804,9 @@ func (s *Server) handleValidateDeck(
 	}
 	separated := deck.linked != nil && deck.linked.separated
 
-	commander, err := s.scryfallClient.GetCardByName(ctx, deck.commanders[0], false, scryfall.GetCardByNameOptions{})
+	commander, err := s.findCard(ctx, deck.commanders[0])
 	if err != nil {
-		return mcp.NewToolResultError(fmt.Sprintf("Commander card not found: %v", err)), nil
+		return mcp.NewToolResultError(nameErrorText("Commander card not found", err)), nil
 	}
 
 	report := &deckReport{}
@@ -815,10 +816,9 @@ func (s *Server) handleValidateDeck(
 		identity = report.singleCommander(commander)
 		report.deckSize(len(deck.main), separated)
 	} else {
-		partner, partnerErr := s.scryfallClient.GetCardByName(
-			ctx, deck.commanders[1], false, scryfall.GetCardByNameOptions{})
+		partner, partnerErr := s.findCard(ctx, deck.commanders[1])
 		if partnerErr != nil {
-			return mcp.NewToolResultError(fmt.Sprintf("Second commander card not found: %v", partnerErr)), nil
+			return mcp.NewToolResultError(nameErrorText("Second commander card not found", partnerErr)), nil
 		}
 		identity = report.commanderPair(commander, partner)
 		report.pairDeckSize(len(deck.main), separated)
@@ -838,6 +838,9 @@ func (s *Server) handleValidateDeck(
 	}
 
 	report.verdict()
+	if report.problems == 0 && deck.linked == nil {
+		report.printf("\n%s\n", showDeckHint())
+	}
 	return mcp.NewToolResultText(deck.describe(report.String())), nil
 }
 
@@ -1223,9 +1226,9 @@ func (s *Server) resolveCardForImage(
 		}
 	}
 
-	englishCard, err := s.scryfallClient.GetCardByName(ctx, q.name, false, scryfall.GetCardByNameOptions{})
+	englishCard, err := s.findCard(ctx, q.name)
 	if err != nil {
-		return scryfall.Card{}, "", fmt.Errorf("look up %q on Scryfall: %w", q.name, err)
+		return scryfall.Card{}, "", err
 	}
 
 	if q.language == "" || q.language == string(scryfall.LangEnglish) {

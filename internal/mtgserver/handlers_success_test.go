@@ -857,6 +857,19 @@ func TestHandleGetEDHRECRecommendations(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
+		if !strings.HasSuffix(resultText(t, res), bracketNote()) {
+			t.Errorf("the output does not end with the brackets:\n%s", resultText(t, res))
+		}
+		res, err = s.handleGetEDHRECRecommendations(
+			t.Context(),
+			toolRequest(map[string]any{paramCommander: testAtraxa, paramTheme: testThemeInfect}),
+		)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if strings.Contains(resultText(t, res), bracketNote()) {
+			t.Error("the brackets are repeated for a theme")
+		}
 		if !strings.Contains(resultText(t, res), testDoublingSeason) {
 			t.Errorf("expected recommendation in output:\n%s", resultText(t, res))
 		}
@@ -864,7 +877,8 @@ func TestHandleGetEDHRECRecommendations(t *testing.T) {
 
 	t.Run("failure", func(t *testing.T) {
 		t.Parallel()
-		s := &Server{edhrec: &edhrec.Client{BaseURL: jsonServer(t, http.StatusNotFound, nil)}}
+		s, _ := cardNameServer(t, unknownJSON)
+		s.edhrec = &edhrec.Client{BaseURL: jsonServer(t, http.StatusNotFound, nil)}
 		res, _ := s.handleGetEDHRECRecommendations(
 			t.Context(),
 			toolRequest(map[string]any{paramCommander: "Nobody"}),

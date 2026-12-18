@@ -271,6 +271,9 @@ func renderDeckPrompt(args deckPromptArgs) string {
 	write("- Take card facts from the tools, not from memory.\n")
 
 	write("\n## Bracket\n\n%s", bracketSection(args.bracket))
+	if open := openOptions(args); args.bracket == 0 && open != "" {
+		write("\nIn the same question, mention that the user may also name a %s. Do not ask for more details.\n", open)
+	}
 
 	write("\n## Steps\n\n")
 	for i, step := range deckPromptSteps(args, mainDeck) {
@@ -295,7 +298,8 @@ func bracketSection(bracket int) string {
 		out.WriteString(guidance[bracket] + "\n")
 	} else {
 		out.WriteString(
-			"No target was given. Ask the user, or pick the bracket that suits the request and name it:\n\n",
+			"No target was given. Before the first step, ask the user to choose one, with a short explanation of each, " +
+				"and wait for the answer. If they leave it to you, pick the one that suits the request and name it:\n\n",
 		)
 		for number := minBracket; number <= maxBracket; number++ {
 			out.WriteString("- " + guidance[number] + "\n")
@@ -305,6 +309,18 @@ func bracketSection(bracket int) string {
 		"can play with `get_game_changers` and its `color_identity`. Permanent fast mana means the Game Changer lands and artifacts " +
 		"that speed up your mana.\n")
 	return out.String()
+}
+
+// openOptions names the optional arguments that were not given.
+func openOptions(args deckPromptArgs) string {
+	var open []string
+	if args.budget == "" {
+		open = append(open, "budget")
+	}
+	if args.theme == "" {
+		open = append(open, "theme")
+	}
+	return strings.Join(open, " or a ")
 }
 
 // deckPromptSteps returns the workflow steps in order.
@@ -319,15 +335,20 @@ func deckPromptSteps(args deckPromptArgs, mainDeck int) []string {
 		validateStep(args, mainDeck),
 		"Fix every problem it reports, keep the card count right, and run it again until the deck passes.",
 		bracketCheckStep(args),
+		showDeckStep(args),
 	}
 }
+
+// partialNameHint covers a commander argument that is only part of a card name.
+const partialNameHint = "If it lists several cards instead, show the possible commanders with `show_cards` first, " +
+	"then ask the user which one they mean, and use its full name from then on."
 
 func commanderStep(args deckPromptArgs) string {
 	if args.partner == "" {
 		return "Call `get_card_details` for the commander. Note its color identity, what it rewards, and that it is " +
-			"legal and can be a commander. If not, stop and tell the user."
+			"legal and can be a commander. If not, stop and tell the user. " + partialNameHint
 	}
-	return "Call `get_card_details` for each commander. Note their combined color identity and what they reward. " +
+	return "Call `get_card_details` for each commander. " + partialNameHint + " Note their combined color identity and what they reward. " +
 		"Then check the pair: call `validate_deck` with `commander`, `partner` and any one card as `decklist`, and " +
 		"ignore what it says about deck size. If the two cannot lead a deck together, stop and tell the user."
 }
@@ -380,6 +401,16 @@ func bracketCheckStep(args deckPromptArgs) string {
 		"`decklist`. Judge the combos and the estimated bracket against the bracket above. The estimate does not " +
 		"check permanent fast mana, so count it yourself among the Game Changers it lists. If the deck does not fit, " +
 		"swap cards and go back to `validate_deck`."
+}
+
+// showDeckStep presents the finished deck. One card per line keeps the quantities of basic lands.
+func showDeckStep(args deckPromptArgs) string {
+	commanders := "the commander"
+	if args.partner != "" {
+		commanders = "both commanders, one per line,"
+	}
+	return "When the deck is final, call `show_cards` once with " + commanders + " as `commander`, the main deck as " +
+		"`cards` in lines such as `9 Island`, and `group_by_type` set to true. Do not show drafts."
 }
 
 // commanderParams names the parameters that take the commanders in the deck tools.

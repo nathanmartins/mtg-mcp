@@ -102,6 +102,7 @@ func main() {
 		"MTG Commander Assistant",
 		version,               // the build version, so clients and bug reports see the real release
 		server.WithRecovery(), // Add panic recovery middleware
+		server.WithInstructions(mtgserver.Instructions()),
 	)
 	mtgServer.Register(mcpServer)
 
