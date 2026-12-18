@@ -23,7 +23,7 @@ A different value is rejected with the list of accepted ones.
 | `check_commander_legality`, `get_banned_list` | All known formats (Scryfall) |
 | `search_combos` | `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `commander`, `predh`, `oathbreaker`, `brawl`, `alchemy`, `premodern` |
 | `search_archidekt_decks` | All known formats except `oldschool` |
-| `validate_deck` | `commander` and every format without a commander except `gladiator` |
+| `validate_deck` | `commander`, `paupercommander` and every format without a commander except `gladiator` |
 
 Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `commander`, `paupercommander`, `duel`,
 `predh`, `oathbreaker`, `tlr` (Tiny Leaders), `brawl`, `standardbrawl`, `historic`, `timeless`, `alchemy`, `gladiator`,
@@ -49,6 +49,7 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
     - Optional `format` (default `commander`; see [Formats](#formats))
     - Shows legality status across all formats
     - Clear indication of banned/restricted/legal/not legal status
+    - For `paupercommander`, also whether the card can be the commander (see [Pauper Commander](#pauper-commander))
 
 4. **get_card_rulings** – Get official card rulings and clarifications
     - Official WotC rulings
@@ -320,9 +321,25 @@ For formats without a commander, `validate_deck` checks the rules for constructe
 - A linked deck brings its sideboard; a companion counts as a sideboard card
 
 Not checked: rules of a single event, such as a different sideboard size, and the companion's own deck condition.
-Commander-like formats other than Commander (`paupercommander`, `duel`, `brawl`, `oathbreaker` and others) and
+Commander-like formats other than Commander and Pauper Commander (`duel`, `brawl`, `oathbreaker` and others) and
 `gladiator` have their own deck rules and are rejected.
 A linked deck in one of them is checked by the Commander rules, as before, and the output says so.
+
+#### Pauper Commander
+
+With `format` `paupercommander`, or for a linked Pauper Commander deck, `validate_deck` checks the rules of
+[PDH Home Base](https://pdhhomebase.com/rules/), which the format's community maintains:
+
+- 100 cards including the commander, or both commanders, singleton and within the commander's color identity,
+  as in Commander
+- The commander is a creature that is not a land, a Vehicle, or a Spacecraft with power/toughness; it need not be
+  legendary. It must have been printed at uncommon in paper or on Magic Online; printings on MTG Arena do not count
+- Two commanders need a partner ability, as in Commander; a Background must be printed at uncommon as well
+- Every other card is legal in Pauper Commander by Scryfall's data, which means printed at common and not banned.
+  Scryfall's status covers only these 99 cards and calls most uncommon creatures not legal, so the commander is
+  checked with one extra Scryfall search for its uncommon printings
+
+The rarity comes from the printings Scryfall lists, so a printing it does not know is not seen.
 
 ### Resources (Data Sources)
 
