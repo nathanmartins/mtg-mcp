@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/nathanmartins/mtg-mcp/internal/formats"
 )
 
 // syntheticArchidektPage builds a full 60-deck upstream page whose deck names
@@ -548,7 +550,7 @@ func TestSearchDecksSendsFilters(t *testing.T) {
 		}
 	}
 	// Upstream ignores these, so sending them would be misleading noise.
-	for _, forbidden := range []string{"cardName", "tagName", "tags", testOwner, "pageSize"} {
+	for _, forbidden := range []string{"tagName", "tags", testOwner, "pageSize"} {
 		if gotQuery.Get(forbidden) != "" {
 			t.Errorf("must not send %s (ignored or broken upstream)", forbidden)
 		}
@@ -571,7 +573,7 @@ func TestSearchDecksOmitsUnsetFilters(t *testing.T) {
 	}
 
 	// An empty filter must be absent, not empty: size=0 would filter for zero-card decks.
-	for _, key := range []string{"colors", testSortSize, "ownerUsername", "name"} {
+	for _, key := range []string{"colors", testSortSize, "ownerUsername", "name", testCardNameKey} {
 		if _, present := gotQuery[key]; present {
 			t.Errorf("%s must be omitted when unset, got %q", key, gotQuery.Get(key))
 		}
@@ -634,4 +636,82 @@ func (l *pageLog) list() []string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return slices.Clone(l.pages)
+}
+
+// TestSearchDecksByFormat checks which search keys reach Archidekt for a format with and without a
+// commander, and how the output names the format and the card.
+func TestSearchDecksByFormat(t *testing.T) {
+	t.Parallel()
+	find := func(name string) formats.Format {
+		format, err := formats.Find(name, formats.OnArchidekt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return format
+	}
+	for name, tt := range map[string]struct {
+		params    SearchParams
+		wantQuery url.Values
+		wantText  string
+	}{
+		"default": {
+			SearchParams{Commander: testAtraxaShort},
+			url.Values{testFormatKey: {"3"}, testCommanderKey: {testAtraxaShort}},
+			"# Archidekt Decks: Atraxa\n\n**Sort:** views (desc)\n**Total Results:** 1\n",
+		},
+		"commander and card": {
+			SearchParams{Commander: testAtraxaShort, Card: testSolRing},
+			url.Values{testFormatKey: {"3"}, testCommanderKey: {testAtraxaShort}, testCardNameKey: {testSolRing}},
+			"# Archidekt Decks: Atraxa\n\n**Sort:** views (desc)\n**Filters:** card Sol Ring\n",
+		},
+		"pauper": {
+			SearchParams{Card: testLlanowarElves, Format: find("pauper")},
+			url.Values{testFormatKey: {"6"}, testCardNameKey: {testLlanowarElves}},
+			"# Archidekt Decks: Llanowar Elves\n\n**Format:** Pauper\n**Sort:** views (desc)\n**Total Results:** 1\n",
+		},
+		"pauper commander": {
+			SearchParams{Commander: testAtraxaShort, Format: find("paupercommander")},
+			url.Values{testFormatKey: {"17"}, testCommanderKey: {testAtraxaShort}},
+			"# Archidekt Decks: Atraxa\n\n**Format:** Pauper Commander\n",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var gotQuery url.Values
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotQuery = r.URL.Query()
+				encodeJSON(t, w, archidektPageSlice(1, 1))
+			}))
+			defer server.Close()
+
+			params := tt.params
+			params.Sort, params.Page, params.Limit = archidektSortViews, 1, 5
+			result, err := (&Client{BaseURL: server.URL}).SearchDecks(t.Context(), params)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			gotQuery.Del("orderBy")
+			if gotQuery.Encode() != tt.wantQuery.Encode() {
+				t.Errorf("query = %v, want %v", gotQuery, tt.wantQuery)
+			}
+			if text := FormatSearchResults(params, result); !strings.HasPrefix(text, tt.wantText) {
+				t.Errorf("output does not start with %q:\n%s", tt.wantText, text)
+			}
+		})
+	}
+}
+
+// TestFormatSearchResultsExplainsCardNames covers the empty result of a card named by one face, for
+// which Archidekt reports no error.
+func TestFormatSearchResultsExplainsCardNames(t *testing.T) {
+	t.Parallel()
+	const hint = "full name"
+	params := SearchParams{Commander: testAtraxaShort, Sort: archidektSortViews, Page: 1, Limit: 5}
+	if text := FormatSearchResults(params, &SearchResult{Page: 1}); strings.Contains(text, hint) {
+		t.Errorf("no card was given, so its name needs no hint:\n%s", text)
+	}
+	params.Card = "Delver of Secrets"
+	if text := FormatSearchResults(params, &SearchResult{Page: 1}); !strings.Contains(text, hint) {
+		t.Errorf("output does not explain card names:\n%s", text)
+	}
 }

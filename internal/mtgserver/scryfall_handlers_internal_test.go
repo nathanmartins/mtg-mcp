@@ -2,14 +2,18 @@ package mtgserver
 
 import (
 	"context"
+	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/BlueMonday/go-scryfall"
 	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/nathanmartins/mtg-mcp/internal/formats"
 )
 
 // newTestScryfallServer spins up an httptest server with the given handler and
@@ -71,7 +75,7 @@ func jsonResponse(w http.ResponseWriter, body string) {
 func scryfallError(w http.ResponseWriter, status int) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_, _ = io.WriteString(w, `{"object":"error","code":"not_found","status":404,"details":"not found"}`)
+	_, _ = fmt.Fprintf(w, `{"object":"error","code":"error","status":%d,"details":"test error"}`, status)
 }
 
 const solRingJSON = `{
@@ -306,6 +310,111 @@ func TestHandleCheckLegality(t *testing.T) {
 	})
 }
 
+// TestHandleCheckLegalityByFormat checks the verdict per format against a card whose status differs
+// between formats, and that leaving format out still gives the Commander verdict.
+func TestHandleCheckLegalityByFormat(t *testing.T) {
+	t.Parallel()
+	s := newTestScryfallServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		jsonResponse(w, `{"id":"id","name":"Card X","legalities":{"commander":"legal","vintage":"restricted",`+
+			`"duel":"restricted","legacy":"banned","pauper":"legal","paupercommander":"not_legal","pioneer":"not_legal"}}`)
+	})
+	const commanderVerdict = "# Legality Check: Card X\n\n**Commander Format:** Legal\n\n" +
+		"✅ This card is **LEGAL** in Commander format.\n\n**All Format Legalities:**\n"
+	for name, tt := range map[string]struct {
+		args map[string]any
+		want []string
+	}{
+		"default":   {nil, []string{commanderVerdict, "- Pauper Commander: not_legal\n", "- Vintage: restricted\n"}},
+		"commander": {map[string]any{paramFormat: defaultFormat}, []string{commanderVerdict}},
+		"pauper": {
+			map[string]any{paramFormat: testPauper},
+			[]string{"**Pauper Format:** Legal\n", "**LEGAL** in Pauper format."},
+		},
+		"banned": {map[string]any{paramFormat: "Legacy"}, []string{"**BANNED** in Legacy format."}},
+		"not legal": {
+			map[string]any{paramFormat: "pioneer"},
+			[]string{"**NOT LEGAL** in Pioneer format.\n\n**All Format"},
+		},
+		"restricted to one copy": {
+			map[string]any{paramFormat: testVintage},
+			[]string{"**Vintage Format:** Restricted", "**RESTRICTED** in Vintage format: at most one copy per deck."},
+		},
+		"restricted as commander": {
+			map[string]any{paramFormat: testDuel},
+			[]string{"**RESTRICTED** in Duel Commander format: allowed in the deck, but not as the commander."},
+		},
+		"uncommon commander": {
+			map[string]any{paramFormat: pauperCommanderFormat},
+			[]string{"**NOT LEGAL** in Pauper Commander format.", "uncommon creature can still be the commander"},
+		},
+		"status missing": {map[string]any{paramFormat: "tlr"}, []string{"**Tiny Leaders Format:** Unknown"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			args := map[string]any{paramName: "Card X"}
+			maps.Copy(args, tt.args)
+			res, err := s.handleCheckLegality(t.Context(), toolRequest(args))
+			if err != nil || res.IsError {
+				t.Fatalf("unexpected failure: %v %s", err, resultText(t, res))
+			}
+			assertContainsAll(t, resultText(t, res), tt.want...)
+		})
+	}
+}
+
+// TestFormatArgIsRejectedBeforeAnyRequest covers bad format values in every tool that takes one.
+func TestFormatArgIsRejectedBeforeAnyRequest(t *testing.T) {
+	t.Parallel()
+	s := &Server{} // no clients: reaching for one would panic
+	for name, tt := range map[string]struct {
+		handler func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error)
+		args    map[string]any
+		want    string
+	}{
+		"legality, unknown": {
+			s.handleCheckLegality, map[string]any{paramName: testSolRing, paramFormat: "pdh"},
+			`unsupported format "pdh" (accepted: standard`,
+		},
+		"legality, empty": {
+			s.handleCheckLegality, map[string]any{paramName: testSolRing, paramFormat: ""}, "non-empty",
+		},
+		"legality, wrong type": {
+			s.handleCheckLegality, map[string]any{paramName: testSolRing, paramFormat: 6.0}, "expected a string",
+		},
+		"combos, unsupported": {
+			s.handleSearchCombos,
+			map[string]any{spellbookCardsArg: testSolRing, paramFormat: pauperCommanderFormat}, "accepted: standard",
+		},
+		"banned list, unknown": {s.handleGetBannedList, map[string]any{paramFormat: "pdh"}, "paupercommander"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			res, err := tt.handler(t.Context(), toolRequest(tt.args))
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if !res.IsError {
+				t.Fatalf("expected an error result, got:\n%s", resultText(t, res))
+			}
+			assertContainsAll(t, resultText(t, res), tt.want)
+		})
+	}
+}
+
+// TestLegalitiesByFormatCoversAllFormats fails when a known format has no Scryfall legality.
+func TestLegalitiesByFormatCoversAllFormats(t *testing.T) {
+	t.Parallel()
+	legalities := legalitiesByFormat(scryfall.Legalities{})
+	for _, format := range formats.All() {
+		if _, ok := legalities[format.Name]; !ok {
+			t.Errorf("format %s has no legality", format.Name)
+		}
+	}
+	if len(legalities) != len(formats.All()) {
+		t.Errorf("%d legalities for %d formats", len(legalities), len(formats.All()))
+	}
+}
+
 func TestHandleGetRulings(t *testing.T) {
 	t.Parallel()
 	cardJSON := `{"id":"ruling-card","name":"Doubling Season","legalities":{"commander":"legal"}}`
@@ -528,6 +637,111 @@ func TestHandleGetBannedList(t *testing.T) {
 		res, _ := s.handleGetBannedList(t.Context(), toolRequest(nil))
 		if !res.IsError {
 			t.Error("expected error result")
+		}
+	})
+}
+
+// TestHandleGetBannedListByFormat answers each Scryfall query with its own cards; a query missing
+// from cards gets Scryfall's 404 for "no match".
+func TestHandleGetBannedListByFormat(t *testing.T) {
+	t.Parallel()
+	cards := map[string][]string{
+		"banned:commander":   {testManaCrypt},
+		"banned:pauper":      {"Cranial Plating"},
+		"banned:vintage":     {"Chaos Orb"},
+		"restricted:vintage": {"Black Lotus", testSolRing},
+		"banned:duel":        {testManaCrypt},
+		"restricted:duel":    {"Edgar Markov"},
+	}
+	const footer = "\n*Source: Scryfall (powered by Wizards of the Coast official data)*\n" +
+		"*Last updated: This query fetches real-time data*\n"
+	for name, tt := range map[string]struct {
+		args    map[string]any
+		queries []string
+		want    string
+	}{
+		"default": {
+			nil, []string{"banned:commander"},
+			"# Commander Format Banned List\n\nTotal banned cards: 1\n\n1. Mana Crypt\n",
+		},
+		testPauper: {
+			map[string]any{paramFormat: testPauper}, []string{"banned:pauper"},
+			"# Pauper Format Banned List\n\nTotal banned cards: 1\n\n1. Cranial Plating\n",
+		},
+		testVintage: {
+			map[string]any{paramFormat: testVintage}, []string{"banned:vintage", "restricted:vintage"},
+			"# Vintage Format Banned List\n\nTotal banned cards: 1\n\n1. Chaos Orb\n\n## Restricted Cards\n\n" +
+				"Total restricted cards: 2 (at most one copy per deck)\n\n1. Black Lotus\n2. Sol Ring\n",
+		},
+		testDuel: {
+			map[string]any{paramFormat: testDuel}, []string{"banned:duel", "restricted:duel"},
+			"# Duel Commander Format Banned List\n\nTotal banned cards: 1\n\n1. Mana Crypt\n\n## Restricted Cards\n\n" +
+				"Total restricted cards: 1 (allowed in the deck, but not as the commander)\n\n1. Edgar Markov\n",
+		},
+		"nothing banned": {
+			map[string]any{paramFormat: "penny"}, []string{"banned:penny"},
+			"# Penny Dreadful Format Banned List\n\nTotal banned cards: 0\n\n",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var queries []string
+			s := newTestScryfallServer(t, func(w http.ResponseWriter, r *http.Request) {
+				query := r.URL.Query().Get("q")
+				queries = append(queries, query)
+				names, found := cards[query]
+				if !found {
+					scryfallError(w, http.StatusNotFound)
+					return
+				}
+				data := make([]map[string]string, len(names))
+				for i, cardName := range names {
+					data[i] = map[string]string{paramName: cardName}
+				}
+				encodeJSON(t, w, map[string]any{"object": "list", "total_cards": len(names), "data": data})
+			})
+			res, err := s.handleGetBannedList(t.Context(), toolRequest(tt.args))
+			if err != nil || res.IsError {
+				t.Fatalf("unexpected failure: %v %s", err, resultText(t, res))
+			}
+			if got := resultText(t, res); got != tt.want+footer {
+				t.Errorf("output = %q\nwant %q", got, tt.want+footer)
+			}
+			if !slices.Equal(queries, tt.queries) {
+				t.Errorf("queries = %q, want %q", queries, tt.queries)
+			}
+		})
+	}
+}
+
+// TestHandleGetBannedListNeverCutsOff covers a list longer than one Scryfall page, and a restricted
+// list that fails after the banned list succeeded.
+func TestHandleGetBannedListNeverCutsOff(t *testing.T) {
+	t.Parallel()
+	t.Run("second page", func(t *testing.T) {
+		t.Parallel()
+		s := newTestScryfallServer(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Query().Get("page") == "1" {
+				jsonResponse(w, `{"object":"list","total_cards":2,"has_more":true,"data":[{"id":"1","name":"Card 1"}]}`)
+				return
+			}
+			jsonResponse(w, `{"object":"list","total_cards":2,"has_more":false,"data":[{"id":"2","name":"Card 2"}]}`)
+		})
+		res, _ := s.handleGetBannedList(t.Context(), toolRequest(map[string]any{paramFormat: "oathbreaker"}))
+		assertContainsAll(t, resultText(t, res), "Total banned cards: 2\n\n1. Card 1\n2. Card 2\n")
+	})
+	t.Run("restricted list fails", func(t *testing.T) {
+		t.Parallel()
+		s := newTestScryfallServer(t, func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Query().Get("q"), "restricted:") {
+				scryfallError(w, http.StatusInternalServerError)
+				return
+			}
+			jsonResponse(w, `{"object":"list","total_cards":1,"has_more":false,"data":[{"id":"1","name":"Chaos Orb"}]}`)
+		})
+		res, _ := s.handleGetBannedList(t.Context(), toolRequest(map[string]any{paramFormat: testVintage}))
+		if !res.IsError || !strings.Contains(resultText(t, res), "restricted list") {
+			t.Errorf("expected an error about the restricted list, got:\n%s", resultText(t, res))
 		}
 	})
 }

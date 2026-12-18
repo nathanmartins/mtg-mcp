@@ -3,10 +3,13 @@ package spellbook
 import (
 	"fmt"
 	"strings"
+
+	"github.com/nathanmartins/mtg-mcp/internal/formats"
 )
 
 // FormatSearchResult renders a combo search as Markdown, each combo with its steps.
 func FormatSearchResult(result *SearchResult, params SearchParams) string {
+	format := params.Format.OrCommander()
 	var out strings.Builder
 	_, _ = fmt.Fprintf(&out, "# Combos with %s\n\n", strings.Join(params.Cards, " + "))
 	if params.Colors != "" {
@@ -14,10 +17,15 @@ func FormatSearchResult(result *SearchResult, params SearchParams) string {
 	}
 
 	if len(result.Combos) == 0 {
-		out.WriteString("No Commander-legal combo found.\n")
+		_, _ = fmt.Fprintf(&out, "No %s-legal combo found.\n", format.Label)
+		scope, reason := "known", "no combos yet"
+		if format != formats.Commander() {
+			// The card may well have combos that are legal in other formats.
+			scope, reason = format.Label+"-legal", "no combo legal in this format"
+		}
 		for _, card := range result.UnmatchedCards {
-			_, _ = fmt.Fprintf(&out, "- %q matches no card in any known combo: "+
-				"check the spelling, or the card has no combos yet.\n", card)
+			_, _ = fmt.Fprintf(&out, "- %q matches no card in any %s combo: "+
+				"check the spelling, or the card has %s.\n", card, scope, reason)
 		}
 		return out.String()
 	}
@@ -26,8 +34,8 @@ func FormatSearchResult(result *SearchResult, params SearchParams) string {
 		out.WriteString("⚠️ No combo uses cards with exactly these names. " +
 			"These combos use cards whose names contain the given text.\n\n")
 	}
-	_, _ = fmt.Fprintf(&out, "Showing %d of %d Commander-legal combos, most popular first.\n",
-		len(result.Combos), result.Total)
+	_, _ = fmt.Fprintf(&out, "Showing %d of %d %s-legal combos, most popular first.\n",
+		len(result.Combos), result.Total, format.Label)
 
 	for i := range result.Combos {
 		writeComboDetails(&out, i+1, &result.Combos[i])

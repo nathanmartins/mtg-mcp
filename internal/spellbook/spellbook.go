@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/nathanmartins/mtg-mcp/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/internal/httpx"
 )
 
@@ -85,6 +86,8 @@ type SearchParams struct {
 	Cards  []string
 	Colors string
 	Limit  int
+	// Format is the format the combos must be legal in; the zero value means Commander.
+	Format formats.Format
 }
 
 // SearchResult is one page of combos, most popular first, out of Total matches.
@@ -94,8 +97,8 @@ type SearchResult struct {
 	// PartialNames reports that no combo uses cards with exactly the given names, so Combos
 	// holds combos whose card names merely contain them.
 	PartialNames bool
-	// UnmatchedCards lists the given names that match no card of any Commander-legal combo. It
-	// is only filled when the search found nothing.
+	// UnmatchedCards lists the given names that match no card of any combo legal in the
+	// format. It is only filled when the search found nothing.
 	UnmatchedCards []string
 }
 
@@ -115,7 +118,7 @@ func NewClient() *Client {
 	return &Client{BaseURL: DefaultBaseURL}
 }
 
-// SearchCombos finds the Commander-legal combos that use every given card. Names are matched
+// SearchCombos finds the combos legal in the format that use every given card. Names are matched
 // exactly first, a double-faced card also by one of its faces; if that finds nothing, any card
 // whose name contains the given text matches.
 func (c *Client) SearchCombos(ctx context.Context, params SearchParams) (*SearchResult, error) {
@@ -137,7 +140,8 @@ func (c *Client) SearchCombos(ctx context.Context, params SearchParams) (*Search
 
 	result := &SearchResult{}
 	for _, card := range params.Cards {
-		page, err = c.variants(ctx, searchQuery(SearchParams{Cards: []string{card}}, partialCardTerm), 1)
+		single := SearchParams{Cards: []string{card}, Format: params.Format}
+		page, err = c.variants(ctx, searchQuery(single, partialCardTerm), 1)
 		if err != nil {
 			return nil, err
 		}
@@ -173,7 +177,7 @@ func searchQuery(params SearchParams, cardTerm func(name string) string) string 
 	if params.Colors != "" {
 		terms = append(terms, "ci<="+params.Colors)
 	}
-	return strings.Join(append(terms, "legal:commander"), " ")
+	return strings.Join(append(terms, "legal:"+params.Format.OrCommander().Spellbook), " ")
 }
 
 // exactCardTerm matches a full card name, or one face of a "Front // Back" name, because

@@ -743,6 +743,93 @@ func TestHandleSearchArchidektDecks(t *testing.T) {
 	})
 }
 
+// TestHandleSearchArchidektDecksByFormat covers the valid combinations of format, commander, card and
+// bracket.
+func TestHandleSearchArchidektDecksByFormat(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		args map[string]any
+		want string
+	}{
+		"no format":          {map[string]any{paramCommander: testAtraxa}, "3|" + testAtraxa + "||"},
+		"commander":          {map[string]any{paramCommander: testAtraxa, paramFormat: defaultFormat}, "3|" + testAtraxa + "||"},
+		"commander, bracket": {map[string]any{paramCommander: testAtraxa, paramBracket: 2.0}, "3|" + testAtraxa + "||2"},
+		"commander, card": {
+			map[string]any{paramCommander: testAtraxa, paramCard: testSolRing}, "3|" + testAtraxa + "|Sol Ring|",
+		},
+		"pauper": {map[string]any{paramFormat: testPauper, paramCard: testLightningBolt}, "6||Lightning Bolt|"},
+		"pauper, blank commander": {
+			map[string]any{paramFormat: testPauper, paramCard: testLightningBolt, paramCommander: ""}, "6||Lightning Bolt|",
+		},
+		"pauper commander": {
+			map[string]any{paramFormat: pauperCommanderFormat, paramCommander: testTymna}, "17|Tymna the Weaver||",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var got string
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				query := r.URL.Query()
+				got = strings.Join([]string{
+					query.Get("deckFormat"), query.Get("commanderName"), query.Get("cardName"), query.Get("edhBracket"),
+				}, "|")
+				encodeJSON(t, w, archidekt.UserDecksResponse{})
+			}))
+			t.Cleanup(ts.Close)
+			s := &Server{archidekt: &archidekt.Client{BaseURL: ts.URL}}
+			res, err := s.handleSearchArchidektDecks(t.Context(), toolRequest(tt.args))
+			if err != nil || res.IsError {
+				t.Fatalf("unexpected failure: %v %s", err, resultText(t, res))
+			}
+			if got != tt.want {
+				t.Errorf("format|commander|card|bracket = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestHandleSearchArchidektDecksRejectsBadCombinations(t *testing.T) {
+	t.Parallel()
+	s := &Server{} // no client: reaching for it would panic
+	for name, tt := range map[string]struct {
+		args map[string]any
+		want string
+	}{
+		"commander missing": {map[string]any{paramCard: testSolRing}, `required argument "commander" not found`},
+		"commander missing, other format": {
+			map[string]any{paramFormat: pauperCommanderFormat, paramCard: testSolRing}, `required argument "commander" not found`,
+		},
+		"card missing": {map[string]any{paramFormat: testPauper}, "invalid card: Pauper decks have no commander"},
+		"commander without one": {
+			map[string]any{paramFormat: testPauper, paramCard: testSolRing, paramCommander: testAtraxa},
+			"invalid commander: Pauper decks have no commander, use card instead",
+		},
+		"card has wrong type": {map[string]any{paramFormat: testPauper, paramCard: 1.0}, "invalid card"},
+		"bracket in Pauper": {
+			map[string]any{paramFormat: testPauper, paramCard: testSolRing, paramBracket: 2.0},
+			"invalid bracket: only Commander decks have a bracket, Pauper decks do not",
+		},
+		"bracket in Pauper Commander": {
+			map[string]any{paramFormat: pauperCommanderFormat, paramCommander: testTymna, paramBracket: 2.0},
+			"Pauper Commander decks do not",
+		},
+		"format not on Archidekt": {
+			map[string]any{paramFormat: "oldschool", paramCard: testSolRing}, "unsupported format",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			res, err := s.handleSearchArchidektDecks(t.Context(), toolRequest(tt.args))
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if text := resultText(t, res); !res.IsError || !strings.Contains(text, tt.want) {
+				t.Errorf("result = %q (error %v), want an error containing %q", text, res.IsError, tt.want)
+			}
+		})
+	}
+}
+
 func TestHandleGetEDHRECRecommendations(t *testing.T) {
 	t.Parallel()
 	t.Run("success", func(t *testing.T) {

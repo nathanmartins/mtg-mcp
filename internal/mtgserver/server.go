@@ -10,6 +10,7 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 	"github.com/nathanmartins/mtg-mcp/internal/archidekt"
 	"github.com/nathanmartins/mtg-mcp/internal/edhrec"
+	"github.com/nathanmartins/mtg-mcp/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/internal/moxfield"
 	"github.com/nathanmartins/mtg-mcp/internal/rules"
 	"github.com/nathanmartins/mtg-mcp/internal/spellbook"
@@ -118,12 +119,13 @@ func (s *Server) registerTools(mcpServer *server.MCPServer) {
 	legalityTool := mcp.NewTool(
 		"check_commander_legality",
 		mcp.WithDescription(
-			"Check if a card is legal in Commander format and get its legality status across all formats",
+			"Check if a card is legal in Commander or any other format, and get its legality status across all formats",
 		),
 		mcp.WithString(paramName,
 			mcp.Required(),
 			mcp.Description("Card name to check legality"),
 		),
+		formatOption(formats.OnScryfall, ""),
 	)
 	mcpServer.AddTool(legalityTool, s.handleCheckLegality)
 
@@ -155,7 +157,9 @@ func (s *Server) registerTools(mcpServer *server.MCPServer) {
 
 	// Tool 6: Get Banned List
 	bannedListTool := mcp.NewTool("get_banned_list",
-		mcp.WithDescription("Get the current list of cards banned in Commander format"),
+		mcp.WithDescription("Get the current list of cards banned in Commander or another format, "+
+			"and the restricted cards where the format has them (e.g. Vintage)"),
+		formatOption(formats.OnScryfall, ""),
 	)
 	mcpServer.AddTool(bannedListTool, s.handleGetBannedList)
 
@@ -341,11 +345,15 @@ func (s *Server) registerArchidektTools(mcpServer *server.MCPServer) {
 	searchArchidektDecksTool := mcp.NewTool(
 		"search_archidekt_decks",
 		mcp.WithDescription(
-			"Search public Commander decks on Archidekt by commander name, with pagination and sorting",
+			"Search public decks on Archidekt by commander name, or by a card they contain in formats without a commander, "+
+				"with pagination and sorting",
 		),
-		mcp.WithString(paramCommander,
-			mcp.Required(),
-			mcp.Description("Commander card name (e.g., 'Atraxa, Praetors' Voice')"),
+		mcp.WithString(
+			paramCommander,
+			mcp.Description(
+				"Commander card name (e.g., 'Atraxa, Praetors' Voice'). Required in formats with a commander "+
+					"("+formats.Names(archidektCommanderFormat)+"), rejected in the others",
+			),
 		),
 		mcp.WithNumber("bracket",
 			mcp.Description("Filter by EDH bracket (1–5). Omit to return all brackets."),
@@ -373,6 +381,11 @@ func (s *Server) registerArchidektTools(mcpServer *server.MCPServer) {
 		),
 		mcp.WithString(paramName,
 			mcp.Description("Filter by deck-name substring"),
+		),
+		formatOption(formats.OnArchidekt, "Only commander takes the bracket filter."),
+		mcp.WithString(paramCard,
+			mcp.Description("Full name of a card the decks contain, a double-faced card as 'Front // Back'. "+
+				"Required in formats without a commander, an optional extra filter in the others"),
 		),
 	)
 	mcpServer.AddTool(searchArchidektDecksTool, s.handleSearchArchidektDecks)
@@ -495,7 +508,7 @@ func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
 	searchCombosTool := mcp.NewTool(
 		"search_combos",
 		mcp.WithDescription(
-			"Find Commander combos that use one or more given cards, from Commander Spellbook: result, "+
+			"Find combos legal in Commander or another format that use one or more given cards, from Commander Spellbook: result, "+
 				"prerequisites, mana, steps, popularity and Spellbook's own power tag (not an official bracket). To browse popular combos of a color "+
 				"combination without naming a card, use get_edhrec_combos.",
 		),
@@ -515,6 +528,7 @@ func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
 			mcp.Description(fmt.Sprintf("Maximum combos to show (default: %d, max: %d)",
 				spellbook.DefaultSearchLimit, spellbook.MaxSearchLimit)),
 		),
+		formatOption(formats.OnSpellbook, "Only combos legal in this format are returned."),
 	)
 	mcpServer.AddTool(searchCombosTool, s.handleSearchCombos)
 

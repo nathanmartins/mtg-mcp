@@ -1,7 +1,6 @@
 package mtgserver
 
 import (
-	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -93,9 +92,7 @@ func TestHandleGetGameChangersNeverReturnsAPartialList(t *testing.T) {
 		handler http.HandlerFunc
 	}{
 		{"first page fails", func(w http.ResponseWriter, _ *http.Request) {
-			// scryfallError always reports status 404 in its body, which means "no match" here.
-			w.WriteHeader(http.StatusInternalServerError)
-			_, _ = io.WriteString(w, `{"object":"error","code":"server_error","status":500,"details":"down"}`)
+			scryfallError(w, http.StatusInternalServerError)
 		}},
 		{"second page is missing", func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Query().Get("page") == "1" {

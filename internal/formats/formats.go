@@ -1,0 +1,103 @@
+// Package formats defines the Magic formats the tools know, and what each data source calls them.
+package formats
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// errUnsupported reports a format that is unknown, or that the requested data source lacks.
+var errUnsupported = errors.New("unsupported format")
+
+// Format is one way to play Magic. The zero value is no format; see OrCommander.
+type Format struct {
+	// Name is the canonical name: Scryfall's, in lower case. Every format here exists on Scryfall.
+	Name string
+	// Label is the name shown to people.
+	Label string
+	// HasCommander reports whether decks are built around a card in the command zone.
+	HasCommander bool
+	// HasRestricted reports whether Scryfall lists restricted cards for the format. With a
+	// commander such a card may not be the commander; otherwise a deck may hold one copy of it.
+	HasRestricted bool
+	// Archidekt is Archidekt's deckFormat id, or "" if it has none.
+	Archidekt string
+	// Spellbook is the name in Commander Spellbook's "legal:" search, or "" if it has none.
+	Spellbook string
+}
+
+// All returns every known format, the most common ones first.
+func All() []Format {
+	return []Format{
+		{Name: "standard", Label: "Standard", Archidekt: "1", Spellbook: "standard"},
+		{Name: "pioneer", Label: "Pioneer", Archidekt: "15", Spellbook: "pioneer"},
+		{Name: "modern", Label: "Modern", Archidekt: "2", Spellbook: "modern"},
+		{Name: "legacy", Label: "Legacy", Archidekt: "4", Spellbook: "legacy"},
+		{Name: "vintage", Label: "Vintage", HasRestricted: true, Archidekt: "5", Spellbook: "vintage"},
+		{Name: "pauper", Label: "Pauper", Archidekt: "6", Spellbook: "pauper"},
+		Commander(),
+		// Commander Spellbook knows Pauper Commander legality but cannot search by it.
+		{Name: "paupercommander", Label: "Pauper Commander", HasCommander: true, Archidekt: "17"},
+		{Name: "duel", Label: "Duel Commander", HasCommander: true, HasRestricted: true, Archidekt: "12"},
+		{Name: "predh", Label: "PreDH", HasCommander: true, Archidekt: "23", Spellbook: "predh"},
+		{Name: "oathbreaker", Label: "Oathbreaker", HasCommander: true, Archidekt: "14", Spellbook: "oathbreaker"},
+		{Name: "tlr", Label: "Tiny Leaders", HasCommander: true, HasRestricted: true, Archidekt: "27"},
+		{Name: "brawl", Label: "Brawl", HasCommander: true, Archidekt: "20", Spellbook: "brawl"},
+		{Name: "standardbrawl", Label: "Standard Brawl", HasCommander: true, Archidekt: "13"},
+		{Name: "historic", Label: "Historic", Archidekt: "16"},
+		{Name: "timeless", Label: "Timeless", HasRestricted: true, Archidekt: "24"},
+		{Name: "alchemy", Label: "Alchemy", Archidekt: "18", Spellbook: "alchemy"},
+		{Name: "gladiator", Label: "Gladiator", Archidekt: "21"},
+		{Name: "premodern", Label: "Premodern", Archidekt: "22", Spellbook: "premodern"},
+		{Name: "oldschool", Label: "Old School", HasRestricted: true},
+		{Name: "penny", Label: "Penny Dreadful", Archidekt: "10"},
+		{Name: "future", Label: "Future Standard", Archidekt: "9"},
+	}
+}
+
+// Commander returns the Commander format, the default of every tool.
+func Commander() Format {
+	return Format{
+		Name: "commander", Label: "Commander", HasCommander: true, Archidekt: "3", Spellbook: "commander",
+	}
+}
+
+// OrCommander returns f, or Commander if f is the zero value.
+func (f Format) OrCommander() Format {
+	if f == (Format{}) {
+		return Commander()
+	}
+	return f
+}
+
+// OnScryfall reports whether Scryfall knows the format.
+func OnScryfall(f Format) bool { return f.Name != "" }
+
+// OnArchidekt reports whether Archidekt can search decks of the format.
+func OnArchidekt(f Format) bool { return f.Archidekt != "" }
+
+// OnSpellbook reports whether Commander Spellbook can search combos legal in the format.
+func OnSpellbook(f Format) bool { return f.Spellbook != "" }
+
+// Find returns the format called name, ignoring case, if the data source described by supported
+// has it. The error of any other name lists the accepted ones.
+func Find(name string, supported func(Format) bool) (Format, error) {
+	for _, format := range All() {
+		if supported(format) && strings.EqualFold(format.Name, strings.TrimSpace(name)) {
+			return format, nil
+		}
+	}
+	return Format{}, fmt.Errorf("%w %q (accepted: %s)", errUnsupported, name, Names(supported))
+}
+
+// Names lists the names of the supported formats for error messages and tool docs.
+func Names(supported func(Format) bool) string {
+	var names []string
+	for _, format := range All() {
+		if supported(format) {
+			names = append(names, format.Name)
+		}
+	}
+	return strings.Join(names, ", ")
+}

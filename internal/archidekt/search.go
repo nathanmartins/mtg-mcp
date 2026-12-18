@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/nathanmartins/mtg-mcp/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/internal/httpx"
 )
 
@@ -31,8 +32,6 @@ const (
 	archidektCountCap = 1000
 	// archidektCountUnknown is what Archidekt reports when it does not compute a total.
 	archidektCountUnknown = -1
-	// archidektCommanderFormat is Archidekt's deckFormat id for Commander/EDH.
-	archidektCommanderFormat = "3"
 	// MinBracket is the lowest EDH bracket the bracket filter accepts.
 	MinBracket = 1
 	// MaxBracket is the highest EDH bracket the bracket filter accepts.
@@ -43,7 +42,7 @@ const (
 	// archidektColorLetters lists the colour letters Archidekt's colors filter accepts.
 	archidektColorLetters = "WUBRG"
 	// archidektOptionalFilters is how many optional filters the formatter can list.
-	archidektOptionalFilters = 4
+	archidektOptionalFilters = 5
 	// SearchMaxPage bounds logical pagination. Archidekt's count saturates at
 	// archidektCountCap, so nothing is reachable beyond that many results; the bound also
 	// keeps (page-1)*limit from overflowing int and producing a negative window offset.
@@ -68,6 +67,12 @@ type SearchParams struct {
 	DeckSize  int    // exact card count, e.g. 99; 0 means no filter
 	Author    string // Archidekt username; empty means no filter
 	DeckName  string // deck-name substring; empty means no filter
+
+	// Format is the decks' format; the zero value means Commander.
+	Format formats.Format
+	// Card is the full name of a card the decks contain; empty means no filter. It is the search
+	// key of formats without a commander, for which Commander is ignored.
+	Card string
 }
 
 // SearchResult is one logical page of deck search results. Total is only
@@ -203,7 +208,7 @@ func interpretArchidektCount(count int) (int, bool, bool) {
 	}
 }
 
-// SearchDecks searches public Commander decks on Archidekt.
+// SearchDecks searches public decks on Archidekt.
 func (c *Client) SearchDecks(ctx context.Context, params SearchParams) (*SearchResult, error) {
 	params = params.normalized()
 
@@ -266,8 +271,14 @@ func (c *Client) fetchSearchPage(
 	apiPage int,
 ) (*UserDecksResponse, error) {
 	queryParams := url.Values{}
-	queryParams.Set("commanderName", params.Commander)
-	queryParams.Set("deckFormat", archidektCommanderFormat)
+	format := params.Format.OrCommander()
+	queryParams.Set("deckFormat", format.Archidekt)
+	if format.HasCommander {
+		queryParams.Set("commanderName", params.Commander)
+	}
+	if params.Card != "" {
+		queryParams.Set("cardName", params.Card)
+	}
 	queryParams.Set("orderBy", orderBy)
 	if params.Colors != "" {
 		queryParams.Set("colors", params.Colors)
@@ -310,13 +321,21 @@ func archidektDirectionLabel(ascending bool) string {
 // FormatSearchResults renders one logical page of search results.
 func FormatSearchResults(params SearchParams, result *SearchResult) string {
 	var output strings.Builder
-
-	if params.Bracket >= MinBracket && params.Bracket <= MaxBracket {
-		_, _ = fmt.Fprintf(&output, "# Archidekt Decks: %s (Bracket %d)\n\n", params.Commander, params.Bracket)
-	} else {
-		_, _ = fmt.Fprintf(&output, "# Archidekt Decks: %s\n\n", params.Commander)
+	format := params.Format.OrCommander()
+	searchedFor := params.Commander
+	if !format.HasCommander {
+		searchedFor = params.Card
 	}
 
+	if params.Bracket >= MinBracket && params.Bracket <= MaxBracket {
+		_, _ = fmt.Fprintf(&output, "# Archidekt Decks: %s (Bracket %d)\n\n", searchedFor, params.Bracket)
+	} else {
+		_, _ = fmt.Fprintf(&output, "# Archidekt Decks: %s\n\n", searchedFor)
+	}
+
+	if format != formats.Commander() {
+		_, _ = fmt.Fprintf(&output, "**Format:** %s\n", format.Label)
+	}
 	_, _ = fmt.Fprintf(&output, "**Sort:** %s (%s)\n", params.Sort, archidektDirectionLabel(params.Ascending))
 	if filters := formatArchidektFilters(params); filters != "" {
 		_, _ = fmt.Fprintf(&output, "**Filters:** %s\n", filters)
@@ -326,6 +345,10 @@ func FormatSearchResults(params SearchParams, result *SearchResult) string {
 	if len(result.Decks) == 0 {
 		_, _ = fmt.Fprintf(&output, "**Page:** %d\n\n", result.Page)
 		output.WriteString("No public decks found for this search.\n")
+		if params.Card != "" {
+			output.WriteString("The card must be given by its full name, " +
+				"a double-faced card by both faces (\"Front // Back\").\n")
+		}
 		return output.String()
 	}
 
@@ -378,6 +401,9 @@ func archidektHasMorePages(result *SearchResult) bool {
 // exactly which constraints produced the page.
 func formatArchidektFilters(params SearchParams) string {
 	filters := make([]string, 0, archidektOptionalFilters)
+	if params.Card != "" && params.Format.OrCommander().HasCommander {
+		filters = append(filters, "card "+params.Card)
+	}
 	if params.Colors != "" {
 		filters = append(filters, "colors "+strings.ReplaceAll(params.Colors, ",", ""))
 	}
