@@ -338,6 +338,20 @@ Bare deck IDs are not accepted, because they do not say which site is meant.
     - Asks for one `N Card Name` per line as the result, the format Moxfield and Archidekt import
     - Clients list it in their prompt menu or as a slash command
 
+2. **build_constructed_deck** – Step-by-step workflow for building a legal 60-card deck without a commander
+    - Arguments: `format` (required; e.g. `pauper`, `modern`, `legacy`, `vintage`, `pioneer`, `standard`),
+      `idea` (a card, a strategy such as `mono-blue tempo`, or colors), `budget` as above,
+      and `sideboard` (`yes` by default, or `no`)
+    - Rejects Commander formats and Gladiator, a 100-card singleton format, with the list of accepted formats
+    - Covers deck size, the four-copy limit, a 15-card sideboard, restricted cards where the format has them,
+      Pauper's commons-only rule and rough land counts by curve
+    - Uses the banned list, legality checks and `search_cards` with `f:<format>`, Archidekt decks with the same
+      key card, `search_combos` for combo decks and `get_card_price` for a budget
+    - Asks for `validate_deck` with `format` where the tool supports it; where it does not, the client counts
+      the cards itself and checks their legality with one `search_cards` query of exact names
+    - Shows the main deck and the sideboard with two `show_cards` calls, and asks for each as its own import list
+    - The server has no metagame or tournament data, so the prompt tells the client not to claim any
+
 ### Building a Deck in a Conversation
 
 The prompt is optional: "Build me a Commander deck with Atraxa" works too.
@@ -641,6 +655,7 @@ mtg-mcp/
 │   │   ├── deckargs.go      # Deck arguments shared by the deck tools (decklist or deck link)
 │   │   ├── resources.go     # Resource handlers (Commander rules, banned list)
 │   │   ├── prompts.go       # Prompts (guided deck building)
+│   │   ├── prompt_constructed.go # Prompt for 60-card formats
 │   │   ├── card_cache.go         # In-memory cache for cards looked up by name
 │   │   ├── scryfall_handlers.go  # Scryfall tools (search, details, price, image, …)
 │   │   ├── moxfield_handlers.go  # Moxfield tools
