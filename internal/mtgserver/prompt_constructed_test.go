@@ -203,6 +203,8 @@ func TestRenderConstructedPrompt(t *testing.T) {
 				"`search_combos` with `format` pauper",
 				"If `validate_deck` takes a `format`, call it with `format` pauper",
 				"If it has no `format`, or rejects it, do not use it",
+				"If `analyze_deck` takes a `format`, call it with `format` pauper, the main deck as `decklist` and " +
+					"the sideboard as `sideboard`. Apply the tips on the mana base",
 				"one `search_cards` query with `limit` 50, such as `f:pauper (!\"Card A\" or !\"Card B\")`",
 				"`group_by_type` set to true",
 				"second time with only the sideboard",
@@ -231,7 +233,8 @@ func TestRenderConstructedPrompt(t *testing.T) {
 				"may also name a budget.",
 			},
 			notWant: []string{
-				"Sideboard: up to", "second code block", "second time", "sideboard cards against", "%!",
+				"Sideboard: up to", "second code block", "second time", "sideboard cards against", "as `sideboard`",
+				"%!",
 			},
 		},
 		"BRL budget": {
@@ -281,7 +284,7 @@ func TestConstructedPromptNamesRegisteredTools(t *testing.T) {
 	mcpServer := server.NewMCPServer("test", "0.0.0")
 	s.Register(mcpServer)
 	const wantTools = "get_banned_list get_card_details check_commander_legality search_cards find_card_tags " +
-		"validate_deck show_cards"
+		"validate_deck analyze_deck show_cards"
 
 	for _, format := range formats.All() {
 		if !constructedFormat(format) {

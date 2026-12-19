@@ -65,11 +65,19 @@ func logChoose(n, k int) float64 {
 type Library struct {
 	Cards int
 	Lands int
+	// OnThePlay skips the draw of the first turn, as for the starting player of a two-player game
+	// (rule 103.8a). Without it every turn draws a card, as in multiplayer games.
+	OnThePlay bool
 }
 
 // seen caps the cards seen by a turn at the size of the library.
 func (l Library) seen(turn int) int {
-	return min(CardsSeen(max(turn, 0)), l.Cards)
+	turn = max(turn, 0)
+	cards := CardsSeen(turn)
+	if l.OnThePlay && turn > 0 {
+		cards--
+	}
+	return min(cards, l.Cards)
 }
 
 // ExpectedLands returns the mean number of lands seen by a turn.

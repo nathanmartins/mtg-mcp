@@ -12,6 +12,7 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 	"github.com/nathanmartins/mtg-mcp/internal/cardtags"
 	"github.com/nathanmartins/mtg-mcp/internal/edhrec"
+	"github.com/nathanmartins/mtg-mcp/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/internal/logging"
 	"github.com/nathanmartins/mtg-mcp/internal/spellbook"
 )
@@ -36,12 +37,24 @@ func (s *Server) registerDeckAnalysisTool(mcpServer *server.MCPServer) {
 		append(
 			deckOptions(),
 			mcp.WithDescription(
-				"Analyze a Commander deck (a decklist, or a Moxfield or Archidekt link) and suggest upgrades: card "+
+				"Analyze a deck (a decklist, or a Moxfield or Archidekt link) and suggest upgrades. Commander: card "+
 					"roles (ramp, draw, removal, board wipes, counterspells, tutors, protection) against rough targets "+
 					"for the bracket, land count, colored sources, the odds of casting each card on curve, mana "+
 					"screw and flood, mana curve, price, combos one card away, popular EDHREC cards it lacks, cards "+
-					"to cut and what keeps it out of the target bracket. Returns stats and up to 10 tips that name "+
-					"cards. Use it after the deck passes validate_deck; show suggested cards with show_cards.",
+					"to cut and what keeps it out of the target bracket. Formats without a commander, such as Pauper "+
+					"or Modern: the same mana base figures for the real deck size, curve, card role counts and the "+
+					"price of main deck and sideboard, with tips on the mana base only. Returns stats and up to 10 "+
+					"tips. Use it after the deck passes validate_deck; show suggested cards with show_cards.",
+			),
+			formatOption(analyzable,
+				"Without it, a linked deck is analyzed by its own format if listed here, otherwise as a Commander "+
+					"deck, and a pasted one as a Commander deck. Formats without a commander take no commander or "+
+					"partner. Pauper Commander is not supported."),
+			mcp.WithString(paramSideboard,
+				mcp.Description(
+					"Sideboard of a pasted deck in a format without a commander, in the form of decklist. "+
+						"A linked deck brings its own. It is priced, but left out of the mana odds.",
+				),
 			),
 			mcp.WithNumber(paramBracket,
 				mcp.Description(fmt.Sprintf(
@@ -88,10 +101,14 @@ type popularCard struct {
 type deckAnalysis struct {
 	deck       *deckArgs
 	commanders []scryfall.Card
-	identity   []scryfall.Color
-	cards      []deckCard
-	unknown    []string
-	turn       int
+	// sideboard holds the sideboard of a deck without a commander, and ownFormat tells that its
+	// format was taken from the linked deck.
+	sideboard []deckCard
+	ownFormat bool
+	identity  []scryfall.Color
+	cards     []deckCard
+	unknown   []string
+	turn      int
 	// target is the bracket the tips aim at; targetGiven tells whether the caller chose it.
 	target      int
 	targetGiven bool
@@ -118,7 +135,11 @@ func (s *Server) analyzeDeck(ctx context.Context, request mcp.CallToolRequest) (
 	if err != nil {
 		return nil, err
 	}
-	deck, err := s.readDeckArgs(ctx, request)
+	given, err := analyzeFormatArg(args)
+	if err != nil {
+		return nil, err
+	}
+	deck, err := s.readDeckArgsIn(ctx, request, analyzedFormat(given))
 	if err != nil {
 		return nil, err
 	}
@@ -127,6 +148,14 @@ func (s *Server) analyzeDeck(ctx context.Context, request mcp.CallToolRequest) (
 	}
 
 	analysis := &deckAnalysis{deck: deck, turn: turn, target: target, targetGiven: target > 0}
+	if analysis.withoutCommander() {
+		if analysis.targetGiven {
+			return nil, fmt.Errorf("%w %s: brackets are for Commander decks, not %s", errInvalid, paramBracket,
+				deck.format.Label)
+		}
+		analysis.ownFormat = given == (formats.Format{})
+		return analysis, s.analyzeMainDeck(ctx, analysis)
+	}
 	for _, name := range deck.commanders {
 		card, findErr := s.findCard(ctx, name)
 		if findErr != nil {
@@ -219,21 +248,7 @@ func (a *deckAnalysis) candidateNames() []string {
 
 // collect sorts the looked-up cards into the main deck and the candidates.
 func (a *deckAnalysis) collect(found map[string]scryfall.Card, unknown, candidates []string) {
-	position := map[string]int{}
-	for _, name := range a.deck.main {
-		card, ok := found[cardKey(name)]
-		if !ok {
-			continue
-		}
-		if index, seen := position[card.ID]; seen {
-			a.cards[index].copies++
-			continue
-		}
-		position[card.ID] = len(a.cards)
-		a.cards = append(a.cards, deckCard{
-			card: card, copies: 1, land: strings.Contains(frontFace(card).typeLine, "Land"),
-		})
-	}
+	a.cards = groupCards(a.deck.main, found)
 	for _, name := range unknown {
 		if !slices.Contains(candidates, name) {
 			a.unknown = append(a.unknown, name)
@@ -244,6 +259,27 @@ func (a *deckAnalysis) collect(found map[string]scryfall.Card, unknown, candidat
 			a.popular[i].card = &card
 		}
 	}
+}
+
+// groupCards counts the copies of each found card among names, in the order they first appear.
+func groupCards(names []string, found map[string]scryfall.Card) []deckCard {
+	var cards []deckCard
+	position := map[string]int{}
+	for _, name := range names {
+		card, ok := found[cardKey(name)]
+		if !ok {
+			continue
+		}
+		if index, seen := position[card.ID]; seen {
+			cards[index].copies++
+			continue
+		}
+		position[card.ID] = len(cards)
+		cards = append(cards, deckCard{
+			card: card, copies: 1, land: strings.Contains(frontFace(card).typeLine, "Land"),
+		})
+	}
+	return cards
 }
 
 // loadCombos asks Commander Spellbook for the bracket estimate and the combos one card away. It
