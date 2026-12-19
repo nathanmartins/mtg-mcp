@@ -20,6 +20,7 @@ const (
 	testToolValidateDeck    = "validate_deck"
 	testToolFindDeckCombos  = "find_deck_combos"
 	testToolEstimateBracket = "estimate_bracket"
+	testToolAnalyzeDeck     = "analyze_deck"
 )
 
 // Test fixture values shared across this package's tests.

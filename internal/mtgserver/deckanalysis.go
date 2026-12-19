@@ -1,0 +1,286 @@
+package mtgserver
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/BlueMonday/go-scryfall"
+	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/mark3labs/mcp-go/server"
+	"github.com/nathanmartins/mtg-mcp/internal/cardtags"
+	"github.com/nathanmartins/mtg-mcp/internal/edhrec"
+	"github.com/nathanmartins/mtg-mcp/internal/logging"
+	"github.com/nathanmartins/mtg-mcp/internal/spellbook"
+)
+
+const (
+	toolAnalyzeDeck = "analyze_deck"
+	paramTurn       = "turn"
+
+	// defaultAnalysisTurn is the turn the land odds are given for: by turn 4 a deck should be
+	// casting its main spells.
+	defaultAnalysisTurn = 4
+	maxAnalysisTurn     = 10
+	// candidateLimit is how many popular cards missing from the deck are looked up for
+	// suggestions: one batch of /cards/collection.
+	candidateLimit = collectionBatchSize
+)
+
+// registerDeckAnalysisTool registers analyze_deck.
+func (s *Server) registerDeckAnalysisTool(mcpServer *server.MCPServer) {
+	tool := mcp.NewTool(
+		toolAnalyzeDeck,
+		append(
+			deckOptions(),
+			mcp.WithDescription(
+				"Analyze a Commander deck (a decklist, or a Moxfield or Archidekt link) and suggest upgrades: card "+
+					"roles (ramp, draw, removal, board wipes, counterspells, tutors, protection) against rough targets "+
+					"for the bracket, land count, colored sources, the odds of casting each card on curve, mana "+
+					"screw and flood, mana curve, price, combos one card away, popular EDHREC cards it lacks, cards "+
+					"to cut and what keeps it out of the target bracket. Returns stats and up to 10 tips that name "+
+					"cards. Use it after the deck passes validate_deck; show suggested cards with show_cards.",
+			),
+			mcp.WithNumber(paramBracket,
+				mcp.Description(fmt.Sprintf(
+					"Target Commander bracket, %d-%d. Default: the lowest bracket the deck fits now, as "+
+						"estimate_bracket finds it.", minBracket, maxBracket)),
+			),
+			mcp.WithNumber(paramTurn,
+				mcp.Description(fmt.Sprintf(
+					"Turn for the mana screw and flood odds (default: %d, max: %d)",
+					defaultAnalysisTurn, maxAnalysisTurn)),
+			),
+		)...,
+	)
+	mcpServer.AddTool(tool, s.handleAnalyzeDeck)
+}
+
+func (s *Server) handleAnalyzeDeck(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	analysis, err := s.analyzeDeck(ctx, request)
+	if err != nil {
+		logging.Get().Error().Err(err).Str("tool", toolAnalyzeDeck).Msg("Analyzing the deck failed")
+		return mcp.NewToolResultError(nameErrorText("Analyzing the deck failed", err)), nil
+	}
+	return mcp.NewToolResultText(analysis.deck.describe(analysis.format())), nil
+}
+
+// deckCard is one distinct card of the main deck.
+type deckCard struct {
+	card   scryfall.Card
+	copies int
+	land   bool
+	roles  []string
+}
+
+// popularCard is a card on the commander's EDHREC page.
+type popularCard struct {
+	name string
+	// inclusion is the share of the commander's decks that play the card, from 0 to 1.
+	inclusion float64
+	// card is set for the cards that were looked up as candidates to add.
+	card *scryfall.Card
+}
+
+// deckAnalysis holds what analyze_deck collected about a deck.
+type deckAnalysis struct {
+	deck       *deckArgs
+	commanders []scryfall.Card
+	identity   []scryfall.Color
+	cards      []deckCard
+	unknown    []string
+	turn       int
+	// target is the bracket the tips aim at; targetGiven tells whether the caller chose it.
+	target      int
+	targetGiven bool
+	// The sources below may be missing; notes says why.
+	tags      *cardtags.Tags
+	estimate  *spellbook.Estimate
+	combos    *spellbook.DeckCombos
+	popular   []popularCard
+	edhrecSet bool
+	notes     []string
+}
+
+func (s *Server) analyzeDeck(ctx context.Context, request mcp.CallToolRequest) (*deckAnalysis, error) {
+	args := request.GetArguments()
+	target, err := intArg(args, paramBracket, 0)
+	if err != nil {
+		return nil, err
+	}
+	if _, given := args[paramBracket]; given && (target < minBracket || target > maxBracket) {
+		return nil, fmt.Errorf("%w %s %d (accepted: %d to %d)",
+			errInvalid, paramBracket, target, minBracket, maxBracket)
+	}
+	turn, err := cappedIntArg(args, paramTurn, defaultAnalysisTurn, 1, maxAnalysisTurn)
+	if err != nil {
+		return nil, err
+	}
+	deck, err := s.readDeckArgs(ctx, request)
+	if err != nil {
+		return nil, err
+	}
+	if len(deck.main) == 0 {
+		return nil, errEmptyDecklist
+	}
+
+	analysis := &deckAnalysis{deck: deck, turn: turn, target: target, targetGiven: target > 0}
+	for _, name := range deck.commanders {
+		card, findErr := s.findCard(ctx, name)
+		if findErr != nil {
+			return nil, findErr
+		}
+		analysis.commanders = append(analysis.commanders, card)
+	}
+	analysis.identity = combinedColorIdentity(analysis.commanders[0], analysis.commanders[len(analysis.commanders)-1])
+
+	s.loadPopularCards(ctx, analysis)
+	candidates := analysis.candidateNames()
+	found, unknown, err := s.lookupCards(ctx, slices.Concat(deck.main, candidates))
+	if err != nil {
+		return nil, err
+	}
+	analysis.collect(found, unknown, candidates)
+
+	if analysis.tags, err = s.cardTags.Get(ctx); err != nil {
+		analysis.notef("Card roles were not counted: the Scryfall tag data could not be loaded (%v).", err)
+	}
+	s.loadCombos(ctx, analysis)
+	if !analysis.targetGiven {
+		analysis.target = bracketClash
+		if analysis.estimate != nil {
+			analysis.target = analysis.estimate.LowestBracket()
+		}
+	}
+	analysis.countRoles()
+	return analysis, nil
+}
+
+// bracketClash is the default target when the deck's bracket cannot be estimated.
+const bracketClash = 3
+
+func (a *deckAnalysis) notef(format string, args ...any) {
+	a.notes = append(a.notes, fmt.Sprintf(format, args...))
+}
+
+// loadPopularCards reads the commander's EDHREC page. Without it, the tips lack suggestions.
+func (s *Server) loadPopularCards(ctx context.Context, a *deckAnalysis) {
+	partner := ""
+	if len(a.commanders) > 1 {
+		partner = frontName(a.commanders[1].Name)
+	}
+	page, err := s.commanderPage(ctx, frontName(a.commanders[0].Name), partner, edhrec.RecFilter{})
+	if err != nil {
+		a.notef("No EDHREC data for this commander, so no popular cards are suggested (%v).", err)
+		return
+	}
+	a.edhrecSet = true
+	total := page.Container.JSONDict.Card.NumDecks
+	best := map[string]int{}
+	for _, list := range page.Container.JSONDict.CardLists {
+		for _, view := range list.CardViews {
+			decks := cmp.Or(view.PotentialDecks, total)
+			if decks <= 0 || view.Name == "" {
+				continue
+			}
+			inclusion := float64(view.NumDecks) / float64(decks)
+			if index, seen := best[cardKey(frontName(view.Name))]; seen {
+				a.popular[index].inclusion = max(a.popular[index].inclusion, inclusion)
+				continue
+			}
+			best[cardKey(frontName(view.Name))] = len(a.popular)
+			a.popular = append(a.popular, popularCard{name: view.Name, inclusion: inclusion})
+		}
+	}
+	slices.SortStableFunc(a.popular, func(x, y popularCard) int { return cmp.Compare(y.inclusion, x.inclusion) })
+}
+
+// has reports whether the deck holds the card, as a commander or in the main deck.
+func (a *deckAnalysis) has(name string) bool {
+	same := func(other string) bool { return sameCard(other, name) }
+	return slices.ContainsFunc(a.deck.commanders, same) || slices.ContainsFunc(a.deck.main, same)
+}
+
+// candidateNames returns the most played EDHREC cards that the deck lacks.
+func (a *deckAnalysis) candidateNames() []string {
+	var names []string
+	for _, card := range a.popular {
+		if len(names) == candidateLimit {
+			break
+		}
+		if !a.has(card.name) {
+			names = append(names, card.name)
+		}
+	}
+	return names
+}
+
+// collect sorts the looked-up cards into the main deck and the candidates.
+func (a *deckAnalysis) collect(found map[string]scryfall.Card, unknown, candidates []string) {
+	position := map[string]int{}
+	for _, name := range a.deck.main {
+		card, ok := found[cardKey(name)]
+		if !ok {
+			continue
+		}
+		if index, seen := position[card.ID]; seen {
+			a.cards[index].copies++
+			continue
+		}
+		position[card.ID] = len(a.cards)
+		a.cards = append(a.cards, deckCard{
+			card: card, copies: 1, land: strings.Contains(frontFace(card).typeLine, "Land"),
+		})
+	}
+	for _, name := range unknown {
+		if !slices.Contains(candidates, name) {
+			a.unknown = append(a.unknown, name)
+		}
+	}
+	for i := range a.popular {
+		if card, ok := found[cardKey(a.popular[i].name)]; ok && !a.has(a.popular[i].name) {
+			a.popular[i].card = &card
+		}
+	}
+}
+
+// loadCombos asks Commander Spellbook for the bracket estimate and the combos one card away. It
+// sends Scryfall's full names, which Spellbook knows double-faced cards by.
+func (s *Server) loadCombos(ctx context.Context, a *deckAnalysis) {
+	commanders := make([]string, len(a.commanders))
+	for i, card := range a.commanders {
+		commanders[i] = card.Name
+	}
+	var main []string
+	for _, card := range a.cards {
+		for range card.copies {
+			main = append(main, card.card.Name)
+		}
+	}
+	deck, err := spellbook.NewDeck(commanders, main)
+	if err == nil {
+		a.estimate, err = s.spellbook.EstimateBracket(ctx, deck)
+	}
+	if err != nil {
+		a.notef("No bracket estimate or combos: Commander Spellbook did not answer (%v).", err)
+		return
+	}
+	identity := "C"
+	if len(a.identity) > 0 {
+		identity = formatColorLetters(a.identity)
+	}
+	if a.combos, err = s.spellbook.FindDeckCombosWithin(ctx, deck, a.estimate.Cards, identity); err != nil {
+		a.notef("No combos one card away: Commander Spellbook did not answer (%v).", err)
+	}
+}
+
+// formatColorLetters renders an identity as "WUB".
+func formatColorLetters(identity []scryfall.Color) string {
+	var letters strings.Builder
+	for _, color := range identity {
+		letters.WriteString(string(color))
+	}
+	return letters.String()
+}

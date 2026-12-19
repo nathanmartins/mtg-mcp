@@ -16,7 +16,8 @@ func Instructions() string {
 		"Never ask about a full card name.\n\n" +
 		"Building a Commander deck: " + bracketQuestion() + " " +
 		"Then collect ideas with `get_edhrec_recommendations` and `search_cards`, and check the list with " +
-		"`validate_deck` and `estimate_bracket` until it passes. " + showDeckHint() + "\n"
+		"`validate_deck` and `estimate_bracket` until it passes. Then call `analyze_deck` with the target bracket " +
+		"and apply the tips that fit the user's plan. " + showDeckHint() + "\n"
 }
 
 // showChoicesHint tells the client to show the cards before it asks which one is meant: the user may

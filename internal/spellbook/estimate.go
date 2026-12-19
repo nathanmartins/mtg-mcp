@@ -132,20 +132,10 @@ func (e *Estimate) Unrecognized(deck Deck) []string {
 // limits the deck meets, the cards and combos behind it, and Commander Spellbook's own tag. It
 // shows up to limit combos. unknown lists the decklist names the API did not recognize.
 func FormatEstimate(estimate *Estimate, deck Deck, unknown []string, limit int) string {
-	isBanned := func(card ClassifiedCard) bool { return card.Banned }
-	isGameChanger := func(card ClassifiedCard) bool { return card.GameChanger }
-	isLandDenial := func(card ClassifiedCard) bool { return card.MassLandDenial }
-	isExtraTurn := func(card ClassifiedCard) bool { return card.ExtraTurn }
-
 	gameChangers := estimate.count(isGameChanger)
 	gameChangersAllow := gameChangerBracket(gameChangers)
-	landDenialAllows := massLandDenialBracket(estimate.count(isLandDenial))
 	extraTurnsAllow := extraTurnBracket(estimate.count(isExtraTurn))
-	lowest := max(gameChangersAllow, landDenialAllows, extraTurnsAllow)
-	for i := range estimate.Combos {
-		bracket, _ := estimate.Combos[i].officialBracket()
-		lowest = max(lowest, bracket)
-	}
+	lowest := estimate.LowestBracket()
 
 	var out strings.Builder
 	_, _ = fmt.Fprintf(&out, "# Bracket estimate for the %s deck\n\n", deck.commanderNames())
@@ -250,8 +240,8 @@ func (e *Estimate) writeCombos(out *strings.Builder, limit int) {
 			official = fmt.Sprintf("lowest bracket %d, %s", bracket, reason)
 		}
 		_, _ = fmt.Fprintf(out, "%d. **%s**\n   - Official: %s\n   - Spellbook: %s (%s)\n   - Result: %s\n",
-			i+1, combo.Combo.linkedName(), official, combo.pushesTo().Label(), combo.traits(),
-			combo.Combo.results())
+			i+1, combo.Combo.LinkedName(), official, combo.pushesTo().Label(), combo.traits(),
+			combo.Combo.Results())
 	}
 	if rest := len(relevant) - limit; rest > 0 {
 		_, _ = fmt.Fprintf(out, "\n%d more not shown (raise limit, max %d).\n", rest, MaxDeckLimit)
