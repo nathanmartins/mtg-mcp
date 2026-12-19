@@ -297,7 +297,7 @@ Volunteers maintain the tags, so they may be incomplete; the output says so.
       roles below target, lands that enter tapped, popular EDHREC cards for the commander that the deck lacks,
       combos one card away (none below bracket 3, no two-card combos below bracket 4) and cards to cut
     - Suggested cards come from the commander's EDHREC page, legal and within the color identity,
-      without more Game Changers than the bracket allows
+      without more Game Changers, or more permanent fast mana among them, than the bracket allows
     - Requests: the deck site, Scryfall's card collection, one EDHREC page, two Commander Spellbook requests and the
       tag data, which is kept for a day. If EDHREC or Commander Spellbook fail, the analysis goes on without them
 
