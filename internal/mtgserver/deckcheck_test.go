@@ -17,6 +17,7 @@ import (
 type scryfallCardJSON struct {
 	Object        string             `json:"object"`
 	ID            string             `json:"id"`
+	OracleID      string             `json:"oracle_id,omitempty"`
 	Name          string             `json:"name"`
 	TypeLine      string             `json:"type_line"`
 	OracleText    string             `json:"oracle_text"`
@@ -47,6 +48,10 @@ type deckCheckFixture struct {
 	cards            map[string]*scryfallCardJSON
 	collectionStatus int
 	collectionCalls  atomic.Int32
+	// uncommon answers /cards/search for the cards whose Oracle ID the query names; searchStatus
+	// makes every search fail.
+	uncommon     []*scryfallCardJSON
+	searchStatus int
 }
 
 func (f *deckCheckFixture) server(t *testing.T) *Server {
@@ -90,6 +95,8 @@ func (f *deckCheckFixture) server(t *testing.T) *Server {
 				}
 			}
 			writeJSON(t, w, scryfallList(data, map[string]any{"not_found": notFound}))
+		case strings.HasSuffix(r.URL.Path, "/cards/search"):
+			f.search(t, w, r.URL.Query().Get("q"))
 		default:
 			t.Errorf("unexpected Scryfall request %s %s", r.Method, r.URL.Path)
 		}
@@ -109,6 +116,26 @@ func writeJSON(t *testing.T, w http.ResponseWriter, v any) {
 	if err := json.MarshalWrite(w, v); err != nil {
 		t.Errorf("writing fixture: %v", err)
 	}
+}
+
+// search answers a search for uncommon printings with the cards in f.uncommon that it names.
+func (f *deckCheckFixture) search(t *testing.T, w http.ResponseWriter, query string) {
+	t.Helper()
+	if f.searchStatus != 0 {
+		scryfallError(w, f.searchStatus)
+		return
+	}
+	var data []*scryfallCardJSON
+	for _, card := range f.uncommon {
+		if strings.Contains(query, "oracleid:"+card.OracleID) {
+			data = append(data, card)
+		}
+	}
+	if len(data) == 0 {
+		scryfallError(w, http.StatusNotFound)
+		return
+	}
+	writeJSON(t, w, scryfallList(data, map[string]any{"total_cards": len(data)}))
 }
 
 func atraxa() *scryfallCardJSON {

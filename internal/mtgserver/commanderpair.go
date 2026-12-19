@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/BlueMonday/go-scryfall"
+	"github.com/nathanmartins/mtg-mcp/internal/formats"
 )
 
 // commanderPairSize is the number of commanders in a deck that uses a partner ability.
@@ -216,8 +217,8 @@ func combinedColorIdentity(first, second scryfall.Card) []scryfall.Color {
 	return union
 }
 
-// commanderPair reports on a deck's two commanders and returns their combined color identity.
-func (r *deckReport) commanderPair(first, second scryfall.Card) []scryfall.Color {
+// commanderPair reports on a deck's two commanders in format and returns their combined color identity.
+func (r *deckReport) commanderPair(first, second scryfall.Card, format formats.Format) []scryfall.Color {
 	identity := combinedColorIdentity(first, second)
 	r.printf("**Commanders:** %s and %s\n", first.Name, second.Name)
 	r.printf("**Color Identity:** %s\n", formatColorIdentity(identity))
@@ -231,13 +232,16 @@ func (r *deckReport) commanderPair(first, second scryfall.Card) []scryfall.Color
 		r.problem(explainInvalidPair(first, second))
 	}
 
+	eligible, requirement := commanderRule(format)
 	for _, card := range []scryfall.Card{first, second} {
-		if card.Legalities.Commander == scryfall.LegalityBanned {
-			r.problem(fmt.Sprintf("❌ **ERROR:** Your commander %s is banned in Commander format!\n\n", card.Name))
+		if legalitiesByFormat(card.Legalities)[format.Name] == scryfall.LegalityBanned {
+			r.problem(
+				fmt.Sprintf("❌ **ERROR:** Your commander %s is banned in %s format!\n\n", card.Name, format.Label),
+			)
 		}
 		// A Background is no commander on its own; whether it may be one here is the pair check's call.
-		if !commanderEligible(card) && !isBackground(card) {
-			r.problem(fmt.Sprintf("❌ **ERROR:** %s cannot be a commander: %s\n\n", card.Name, commanderRequirement))
+		if !eligible(card) && !isBackground(card) {
+			r.problem(fmt.Sprintf("❌ **ERROR:** %s cannot be a commander: %s\n\n", card.Name, requirement))
 		}
 		if strings.Contains(strings.ToLower(frontFace(card).oracleText), "choose a color before the game begins") {
 			r.printf("ℹ️ %s also adds one color of your choice to the color identity (rule 903.4b). "+

@@ -351,7 +351,10 @@ func TestHandleCheckLegalityByFormat(t *testing.T) {
 		},
 		"uncommon commander": {
 			map[string]any{paramFormat: pauperCommanderFormat},
-			[]string{"**NOT LEGAL** in Pauper Commander format.", "uncommon creature can still be the commander"},
+			[]string{
+				"**NOT LEGAL** in Pauper Commander format.", "This status covers the 99 cards besides the commander.",
+				"**As the commander:** ❌ It cannot be the commander: in Pauper Commander it must be a creature",
+			},
 		},
 		"status missing": {map[string]any{paramFormat: "tlr"}, []string{"**Tiny Leaders Format:** Unknown"}},
 	} {

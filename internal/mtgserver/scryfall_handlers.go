@@ -478,6 +478,9 @@ func (s *Server) handleCheckLegality(
 	_, _ = fmt.Fprintf(&output, "# Legality Check: %s\n\n", card.Name)
 	legalities := legalitiesByFormat(card.Legalities)
 	output.WriteString(legalityVerdict(format, legalities[format.Name]))
+	if format.Name == pauperCommanderFormat && legalities[format.Name] != scryfall.LegalityBanned {
+		output.WriteString(s.pauperCommanderVerdict(ctx, card))
+	}
 
 	output.WriteString("**All Format Legalities:**\n")
 	for _, listed := range formats.All() {
@@ -504,8 +507,7 @@ func legalityVerdict(format formats.Format, legality scryfall.Legality) string {
 	case scryfall.LegalityNotLegal:
 		_, _ = fmt.Fprintf(&output, "❌ This card is **NOT LEGAL** in %s format.\n\n", format.Label)
 		if format.Name == pauperCommanderFormat {
-			output.WriteString("Scryfall's status covers the 99 cards besides the commander. " +
-				"An uncommon creature can still be the commander.\n\n")
+			output.WriteString("This status covers the 99 cards besides the commander.\n\n")
 		}
 	}
 	return output.String()
@@ -838,17 +840,25 @@ func (s *Server) handleValidateDeck(
 	}
 
 	report := &deckReport{}
-	report.printf("# Commander Deck Validation\n\n")
+	report.printf("# %s Deck Validation\n\n", deck.format.Label)
 	var identity []scryfall.Color
+	commanders := []scryfall.Card{commander}
 	if len(deck.commanders) == 1 {
-		identity = report.singleCommander(commander)
-		report.deckSize(len(deck.main), separated)
+		identity = report.singleCommander(commander, deck.format)
 	} else {
 		partner, partnerErr := s.findCard(ctx, deck.commanders[1])
 		if partnerErr != nil {
 			return mcp.NewToolResultError(nameErrorText("Second commander card not found", partnerErr)), nil
 		}
-		identity = report.commanderPair(commander, partner)
+		commanders = append(commanders, partner)
+		identity = report.commanderPair(commander, partner, deck.format)
+	}
+	if deck.format.Name == pauperCommanderFormat {
+		s.uncommonCommanders(ctx, report, commanders...)
+	}
+	if len(commanders) == 1 {
+		report.deckSize(len(deck.main), separated)
+	} else {
 		report.pairDeckSize(len(deck.main), separated)
 	}
 
@@ -947,10 +957,18 @@ func validateFormatArg(args map[string]any) (formats.Format, error) {
 	return format, nil
 }
 
-// validatable reports whether validate_deck knows the deck rules of format: Commander's, or those of
-// constructed decks of at least 60 cards. Gladiator has 100-card singleton decks without a commander.
+// validatable reports whether validate_deck knows the deck rules of format: those of Commander and
+// Pauper Commander, or those of constructed decks of at least 60 cards. Gladiator has 100-card
+// singleton decks without a commander.
 func validatable(format formats.Format) bool {
-	return format.Name == defaultFormat || !format.HasCommander && format.Name != gladiatorFormat
+	switch format.Name {
+	case defaultFormat, pauperCommanderFormat:
+		return true
+	case gladiatorFormat:
+		return false
+	default:
+		return !format.HasCommander
+	}
 }
 
 // deckReport accumulates validate_deck output and counts the problems it reports.
@@ -987,16 +1005,16 @@ func (r *deckReport) list(heading, okText string, entries []string) {
 	}
 }
 
-// singleCommander reports on a deck's only commander and returns its color identity.
-func (r *deckReport) singleCommander(commander scryfall.Card) []scryfall.Color {
+// singleCommander reports on a deck's only commander in format and returns its color identity.
+func (r *deckReport) singleCommander(commander scryfall.Card, format formats.Format) []scryfall.Color {
 	r.printf("**Commander:** %s\n", commander.Name)
 	r.printf("**Color Identity:** %s\n\n", formatColorIdentity(commander.ColorIdentity))
 
-	if commander.Legalities.Commander == scryfall.LegalityBanned {
-		r.problem("❌ **ERROR:** Your commander is banned in Commander format!\n\n")
+	if legalitiesByFormat(commander.Legalities)[format.Name] == scryfall.LegalityBanned {
+		r.problem(fmt.Sprintf("❌ **ERROR:** Your commander is banned in %s format!\n\n", format.Label))
 	}
-	if !commanderEligible(commander) {
-		r.problem("❌ **ERROR:** This card cannot be a commander: " + commanderRequirement + "\n\n")
+	if eligible, requirement := commanderRule(format); !eligible(commander) {
+		r.problem("❌ **ERROR:** This card cannot be a commander: " + requirement + "\n\n")
 	}
 	return commander.ColorIdentity
 }
