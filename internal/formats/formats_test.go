@@ -5,7 +5,10 @@ import (
 	"testing"
 )
 
-const testPauper = "pauper"
+const (
+	testPauper          = "pauper"
+	testPauperCommander = "paupercommander"
+)
 
 func TestFind(t *testing.T) {
 	t.Parallel()
@@ -20,7 +23,9 @@ func TestFind(t *testing.T) {
 		"unknown":          {"pdh", OnScryfall, "", []string{`"pdh"`, "commander", testPauper, "oldschool"}},
 		"empty":            {"", OnScryfall, "", []string{"unsupported format"}},
 		"not on Archidekt": {"oldschool", OnArchidekt, "", []string{`"oldschool"`, "paupercommander"}},
-		"not on Spellbook": {"paupercommander", OnSpellbook, "", []string{`"paupercommander"`, testPauper}},
+		"not on Spellbook": {testPauperCommander, OnSpellbook, "", []string{`"paupercommander"`, testPauper}},
+		"on Moxfield":      {"standardbrawl", OnMoxfield, "Standard Brawl", nil},
+		"Moxfield's name":  {"pauperEdh", OnMoxfield, "", []string{`"pauperEdh"`, testPauperCommander}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -50,6 +55,9 @@ func TestNames(t *testing.T) {
 		"Archidekt": {OnArchidekt, "standard, pioneer, modern, legacy, vintage, pauper, commander, paupercommander, " +
 			"duel, predh, oathbreaker, tlr, brawl, standardbrawl, historic, timeless, alchemy, gladiator, " +
 			"premodern, penny, future"},
+		"Moxfield": {OnMoxfield, "standard, pioneer, modern, legacy, vintage, pauper, commander, paupercommander, " +
+			"duel, predh, oathbreaker, tlr, brawl, standardbrawl, historic, timeless, alchemy, gladiator, " +
+			"premodern, oldschool, penny, future"},
 		"Spellbook": {OnSpellbook, "standard, pioneer, modern, legacy, vintage, pauper, commander, predh, " +
 			"oathbreaker, brawl, alchemy, premodern"},
 	} {
@@ -78,5 +86,21 @@ func TestOrCommander(t *testing.T) {
 	pauper, err := Find(testPauper, OnScryfall)
 	if err != nil || pauper.OrCommander() != pauper {
 		t.Errorf("Pauper became %+v (error %v)", pauper.OrCommander(), err)
+	}
+}
+
+// TestMoxfieldName pins Moxfield's names, as checked against its deck search, which answers HTTP 400 to
+// any other. Brawl is swapped: Moxfield's "brawl" holds 60-card decks.
+func TestMoxfieldName(t *testing.T) {
+	t.Parallel()
+	names := make([]string, 0, len(All()))
+	for _, format := range All() {
+		names = append(names, format.MoxfieldName())
+	}
+	want := "standard, pioneer, modern, legacy, vintage, pauper, commander, pauperEdh, duelCommander, predh, " +
+		"oathbreaker, tinyLeaders, historicBrawl, brawl, historic, timeless, alchemy, gladiator, premodern, " +
+		"oldSchool, pennyDreadful, futureStandard"
+	if got := strings.Join(names, ", "); got != want {
+		t.Errorf("Moxfield names %q, want %q", got, want)
 	}
 }

@@ -131,6 +131,8 @@ const (
 	DefaultSearchURL = "https://api2.moxfield.com/v2/decks/search"
 	// SearchDefaultLimit is the default number of decks returned per page.
 	SearchDefaultLimit = 10
+	// SearchMaxPageSize is the largest page deck search returns.
+	SearchMaxPageSize = 100
 	// TotalCap is the saturation value Moxfield reports in totalResults for any
 	// broad card-name search. It is not a count, and totalPages is derived from it, so
 	// neither number may be presented to the caller as a real total.
@@ -206,9 +208,8 @@ func (c *Client) GetUserDecks(ctx context.Context, username string, pageSize int
 
 // SearchDecks searches for decks on Moxfield.
 func (c *Client) SearchDecks(ctx context.Context, params SearchParams) (*SearchResponse, error) {
-	const maxPageSize = 100
 	const defaultPageSize = 20
-	if params.PageSize <= 0 || params.PageSize > maxPageSize {
+	if params.PageSize <= 0 || params.PageSize > SearchMaxPageSize {
 		params.PageSize = defaultPageSize
 	}
 	if params.PageNumber < 1 {

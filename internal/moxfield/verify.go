@@ -58,8 +58,35 @@ func deckHasCommander(deck *Deck, commander string) bool {
 	return false
 }
 
+// deckHasCard reports whether the deck's main deck, sideboard or commander zone holds the named
+// card, the boards Moxfield's search looks at. A double-faced card also matches by either face.
+func deckHasCard(deck *Deck, card string) bool {
+	for _, board := range []map[string]CardEntry{deck.Mainboard, deck.Sideboard, deck.Commanders} {
+		for name, entry := range board {
+			if sameCard(name, card) || sameCard(entry.Card.Name, card) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// sameCard reports whether name, as Moxfield writes it, is the wanted card or one of its faces.
+func sameCard(name, want string) bool {
+	want = strings.TrimSpace(want)
+	if strings.EqualFold(strings.TrimSpace(name), want) {
+		return true
+	}
+	for face := range strings.SplitSeq(name, "//") {
+		if strings.EqualFold(strings.TrimSpace(face), want) {
+			return true
+		}
+	}
+	return false
+}
+
 // VerifyCommanderDecks keeps the candidates whose commander is the requested
-// card, fetching each deck in sequence. It stops at limit matches, at maxChecks
+// card, and that also hold card unless it is empty, fetching each deck in sequence. It stops at limit matches, at maxChecks
 // fetches, when ctx expires, or at the first HTTP 429, reporting why. Candidates whose
 // deck read fails are counted in Failed and make the outcome incomplete, because a deck
 // that could not be read cannot be ruled out either. Candidates never reached because
@@ -69,6 +96,7 @@ func (c *Client) VerifyCommanderDecks(
 	ctx context.Context,
 	candidates []DeckSummary,
 	commander string,
+	card string,
 	limit int,
 	maxChecks int,
 ) CommanderSearch {
@@ -107,7 +135,7 @@ func (c *Client) VerifyCommanderDecks(
 		}
 
 		outcome.Checked++
-		if deckHasCommander(deck, commander) {
+		if deckHasCommander(deck, commander) && (card == "" || deckHasCard(deck, card)) {
 			outcome.Decks = append(outcome.Decks, candidate)
 		}
 	}

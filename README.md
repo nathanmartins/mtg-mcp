@@ -23,6 +23,7 @@ A different value is rejected with the list of accepted ones.
 | `check_commander_legality`, `get_banned_list` | All known formats (Scryfall) |
 | `search_combos` | `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `commander`, `predh`, `oathbreaker`, `brawl`, `alchemy`, `premodern` |
 | `search_archidekt_decks` | All known formats except `oldschool` |
+| `search_moxfield_decks` | All known formats |
 
 Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `commander`, `paupercommander`, `duel`,
 `predh`, `oathbreaker`, `tlr` (Tiny Leaders), `brawl`, `standardbrawl`, `historic`, `timeless`, `alchemy`, `gladiator`,
@@ -117,19 +118,25 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
     - Deck summaries with views and likes
     - Format and public URL for each deck
 
-3. **search_moxfield_decks** – Search for decks on Moxfield by commander
-    - Required `commander` parameter (card name)
-    - Optional `format` (default `commander`)
+3. **search_moxfield_decks** – Search Moxfield for decks by commander, or by card in formats without a commander
+    - Optional `format` (default `commander`; see [Formats](#formats)) and `card`, which combine as follows:
+        - Formats with a commander (`commander`, `paupercommander`, `duel`, `predh`, `oathbreaker`, `tlr`, `brawl`,
+          `standardbrawl`): `commander` is required, `card` is an optional extra filter
+        - All other formats: `card` is required instead, and `commander` is rejected
+    - Moxfield's own format names, such as `pauperEdh`, are rejected with the name to use instead.
+      Moxfield calls Standard Brawl `brawl` and Brawl `historicBrawl`; the tool takes `standardbrawl` and `brawl`
     - Optional `sort` (`updated`, `created`, `views`, `likes`, `comments`, `relevance`;
       default `views`) and `sort_direction` (`asc`/`desc`; default `desc`)
-    - Pagination via `limit` (verified decks per page; default 10, max 20 — the
-      per-call verification budget) and `page`, the 1-based page of *candidate* decks
-      searched: Moxfield cannot filter by commander, so a page may verify no decks
-      while a later page verifies many
     - Returns deck metadata with views, likes, and URLs
-    - Moxfield's API cannot filter by commander, so results are verified per deck:
-      candidates come from a card-name search and each one is fetched to confirm its
-      commander zone (max 20 checks per call)
+    - Moxfield's search finds a card in the main deck or sideboard, not in the maybeboard.
+      In formats without a commander that filter is the whole search: one request, no deck is fetched,
+      and `limit` takes up to 100 decks per `page`
+    - Moxfield's API cannot filter by commander, so commander results are verified per deck:
+      candidates come from a card-name search for the commander and each one is fetched to confirm its
+      commander zone, and that `card` is in the main deck, sideboard or command zone (max 20 checks per call)
+    - With a commander, `limit` counts verified decks (default 10, max 20 — the per-call verification budget)
+      and `page` is the 1-based page of *candidate* decks searched, so a page may verify no decks
+      while a later page verifies many
     - Verification stops as soon as `limit` decks are confirmed, so the remaining
       candidates on that page are never examined and paging skips them — the next page
       resumes after the whole candidate page. The output states how many candidates
@@ -570,6 +577,7 @@ Once connected to Claude Desktop, you can ask questions like:
 - "What's in the mainboard of Moxfield deck xyz789?"
 - "Search Moxfield for top Atraxa, Praetors' Voice decks"
 - "Find the most popular Thrasios decks on Moxfield sorted by views"
+- "Find Pauper decks with Lightning Bolt on Moxfield"
 
 **Archidekt:**
 
@@ -919,7 +927,7 @@ The project uses GitHub Actions with two main workflows:
 Potential improvements:
 
 - [x] Moxfield deck fetching and user deck lists
-- [x] Moxfield deck search by commander
+- [x] Moxfield deck search by commander, or by card in formats without one
 - [x] EDHREC card recommendations and combo database
 - [x] Comprehensive unit tests with CI/CD
 - [x] Archidekt deck fetching and user deck lists
