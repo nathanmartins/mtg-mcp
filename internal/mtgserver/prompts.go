@@ -11,6 +11,7 @@ import (
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
+	"github.com/nathanmartins/mtg-mcp/internal/spellbook"
 )
 
 const (
@@ -307,8 +308,8 @@ func bracketSection(bracket int) string {
 		}
 	}
 	out.WriteString("\nGame Changers are an official list of especially strong cards; list those you " +
-		"can play with `get_game_changers` and its `color_identity`. Permanent fast mana means the Game Changer lands and artifacts " +
-		"that speed up your mana.\n")
+		"can play with `get_game_changers` and its `color_identity`. Permanent fast mana means these Game Changers: " +
+		strings.Join(spellbook.PermanentFastMana(), ", ") + ".\n")
 	return out.String()
 }
 
@@ -396,11 +397,11 @@ func validateStep(args deckPromptArgs, mainDeck int) string {
 		commanderParams(args), mainDeck)
 }
 
-// bracketCheckStep covers what estimate_bracket leaves out: the limits on permanent fast mana.
+// bracketCheckStep checks the deck against the target bracket, permanent fast mana included.
 func bracketCheckStep(args deckPromptArgs) string {
 	return "Call `find_deck_combos` and `estimate_bracket` with " + commanderParams(args) + " and the same " +
-		"`decklist`. Judge the combos and the estimated bracket against the bracket above. The estimate does not " +
-		"check permanent fast mana, so count it yourself among the Game Changers it lists. If the deck does not fit, " +
+		"`decklist`. Judge the combos and the estimated bracket against the bracket above; the estimate counts " +
+		"Game Changers and the permanent fast mana among them. If the deck does not fit, " +
 		"swap cards and go back to `validate_deck`."
 }
 
