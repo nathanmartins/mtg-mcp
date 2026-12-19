@@ -1,6 +1,9 @@
 package moxfield
 
-import "github.com/nathanmartins/mtg-mcp/internal/decklist"
+import (
+	"github.com/nathanmartins/mtg-mcp/internal/decklist"
+	"github.com/nathanmartins/mtg-mcp/internal/formats"
+)
 
 const (
 	formatCommander = "commander"
@@ -9,20 +12,23 @@ const (
 )
 
 // Decklist returns the cards that make up the deck. Moxfield keeps every zone in a board of its
-// own, so the sideboard, maybeboard, tokens, attractions and stickers are left out by not reading
-// them. A companion is usually in the sideboard board as well.
+// own, so the maybeboard, tokens, attractions and stickers are left out by not reading them. A
+// companion is usually in the sideboard board as well.
 func (d *Deck) Decklist() decklist.Deck {
 	format := d.Format
 	if format == formatPrecons {
 		format = formatCommander
 	}
+	known, _ := formats.FromMoxfield(format)
 	return decklist.Deck{
 		Name:            d.Name,
 		Format:          format,
+		FormatName:      known.Name,
 		Commanders:      boardCards(d.Commanders),
 		Main:            boardCards(d.Mainboard),
 		Companions:      boardCards(d.Companions),
 		SignatureSpells: boardCards(d.SignatureSpells),
+		Sideboard:       boardCards(d.Sideboard),
 	}
 }
 

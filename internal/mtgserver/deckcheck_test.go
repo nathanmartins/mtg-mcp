@@ -375,7 +375,7 @@ func TestAllowedCopies(t *testing.T) {
 		{"up to nine", scryfall.Card{OracleText: "A deck can have up to nine cards named Nazgûl."}, 9},
 	}
 	for _, tt := range tests {
-		if got := allowedCopies(tt.card); got != tt.want {
+		if got := allowedCopies(tt.card, 1); got != tt.want {
 			t.Errorf("%s: allowedCopies() = %d, want %d", tt.name, got, tt.want)
 		}
 	}

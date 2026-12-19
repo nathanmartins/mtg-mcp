@@ -89,6 +89,39 @@ func TestOrCommander(t *testing.T) {
 	}
 }
 
+func TestFromDeckSites(t *testing.T) {
+	t.Parallel()
+	if got, ok := FromArchidekt(6); !ok || got.Name != testPauper {
+		t.Errorf("Archidekt 6 = %+v, %v; want pauper", got, ok)
+	}
+	if got, ok := FromMoxfield("pauperEdh"); !ok || got.Name != testPauperCommander {
+		t.Errorf("Moxfield pauperEdh = %+v, %v; want paupercommander", got, ok)
+	}
+	if got, ok := FromMoxfield("brawl"); !ok || got.Name != "standardbrawl" {
+		t.Errorf("Moxfield brawl = %+v, %v; want standardbrawl", got, ok)
+	}
+	for _, unknown := range []string{"", "custom", "Pauper"} {
+		if got, ok := FromMoxfield(unknown); ok {
+			t.Errorf("Moxfield %q = %+v, want no format", unknown, got)
+		}
+	}
+	if got, ok := FromArchidekt(7); ok { // Custom
+		t.Errorf("Archidekt 7 = %+v, want no format", got)
+	}
+}
+
+func TestMoxfieldNamesAreUnique(t *testing.T) {
+	t.Parallel()
+	names := make(map[string]string)
+	for _, format := range All() {
+		moxfield := format.MoxfieldName()
+		if other, taken := names[moxfield]; taken {
+			t.Errorf("%s and %s share Moxfield name %s", format.Name, other, moxfield)
+		}
+		names[moxfield] = format.Name
+	}
+}
+
 // TestMoxfieldName pins Moxfield's names, as checked against its deck search, which answers HTTP 400 to
 // any other. Brawl is swapped: Moxfield's "brawl" holds 60-card decks.
 func TestMoxfieldName(t *testing.T) {

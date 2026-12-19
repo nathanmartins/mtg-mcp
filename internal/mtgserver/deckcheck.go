@@ -181,23 +181,24 @@ func isBasicLand(card scryfall.Card) bool {
 	return strings.Contains(strings.ToLower(frontFace(card).typeLine), "basic")
 }
 
-// allowedCopies returns how many copies of card a Commander deck may run: 1 normally, any number
-// for basic lands and cards that say so, or the "up to N" a card's own text sets.
-func allowedCopies(card scryfall.Card) int {
+// allowedCopies returns how many copies of card a deck may run: normal (one in Commander, four in
+// formats without a commander), any number for basic lands and cards that say so, or the "up to N"
+// a card's own text sets.
+func allowedCopies(card scryfall.Card, normal int) int {
 	if isBasicLand(card) {
 		return unlimitedCopies
 	}
 	match := copiesRulePattern.FindStringSubmatch(frontFace(card).oracleText)
 	switch {
 	case match == nil:
-		return 1
+		return normal
 	case strings.EqualFold(match[1], "any number of"):
 		return unlimitedCopies
 	default:
 		if n := slices.Index(numberWords(), strings.ToLower(match[2])); n > 0 {
 			return n
 		}
-		return 1
+		return normal
 	}
 }
 

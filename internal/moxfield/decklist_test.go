@@ -35,28 +35,34 @@ func TestDecklist(t *testing.T) {
 	}
 
 	want := decklist.Deck{
-		Name: testDeckName, Format: testFormatCommander,
+		Name: testDeckName, Format: testFormatCommander, FormatName: testFormatCommander,
 		Commanders: []decklist.Card{
 			{Name: "Krark, the Thumbless", Quantity: 1}, {Name: "Sakashima of a Thousand Faces", Quantity: 1},
 		},
 		Main:            []decklist.Card{{Name: "Dead // Gone", Quantity: 1}, {Name: "Island", Quantity: 12}},
 		Companions:      []decklist.Card{{Name: "Jegantha, the Wellspring", Quantity: 1}},
 		SignatureSpells: []decklist.Card{{Name: "Crop Rotation", Quantity: 1}},
+		Sideboard:       []decklist.Card{{Name: "Jegantha, the Wellspring", Quantity: 1}},
 	}
 	if got := deck.Decklist(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Decklist() = %+v\nwant %+v", got, want)
 	}
 }
 
+const testOathbreaker = "oathbreaker"
+
 func TestDecklistFormat(t *testing.T) {
 	t.Parallel()
-	for format, want := range map[string]string{
-		testFormatCommander: testFormatCommander,
-		"commanderPrecons":  testFormatCommander,
-		"oathbreaker":       "oathbreaker",
+	for format, want := range map[string][2]string{
+		testFormatCommander: {testFormatCommander, testFormatCommander},
+		"commanderPrecons":  {testFormatCommander, testFormatCommander},
+		testOathbreaker:     {testOathbreaker, testOathbreaker},
+		"pauperEdh":         {"pauperEdh", "paupercommander"},
+		"custom":            {"custom", ""},
 	} {
 		deck := Deck{Format: format}
-		if got := deck.Decklist().Format; got != want {
+		list := deck.Decklist()
+		if got := [2]string{list.Format, list.FormatName}; got != want {
 			t.Errorf("format %q is reported as %q, want %q", format, got, want)
 		}
 	}

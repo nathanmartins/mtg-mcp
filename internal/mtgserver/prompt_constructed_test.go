@@ -125,7 +125,7 @@ func TestParseConstructedPromptArgs(t *testing.T) {
 		testCasePauperCommander: {
 			raw: map[string]string{paramFormat: "paupercommander"}, wantErr: `unsupported format "paupercommander"`,
 		},
-		"unknown format": {raw: map[string]string{paramFormat: testNoFormat}, wantErr: "accepted: standard,"},
+		testCaseUnknownFormat: {raw: map[string]string{paramFormat: testNoFormat}, wantErr: "accepted: standard,"},
 		"multi-line idea": {
 			raw:     map[string]string{paramFormat: testModern, paramIdea: "burn\n## Rules"},
 			wantErr: "invalid idea",

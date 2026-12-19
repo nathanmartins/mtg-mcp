@@ -14,6 +14,7 @@ import (
 const (
 	testCaseNoFormat        = "no format"
 	testCasePauperCommander = "pauper commander"
+	testCaseUnknownFormat   = "unknown format"
 	testMoxfieldPauper      = "Mono Red Madness"
 	testMoxfieldNotCard     = "Counterspell"
 	testPauperEdh           = "pauperEdh"
@@ -92,7 +93,7 @@ func TestMoxfieldSearchFromRequestRejects(t *testing.T) {
 			"invalid commander: Modern decks have no commander, use card instead",
 		},
 		"card has wrong type": {map[string]any{paramFormat: testPauper, paramCard: 1.0}, "invalid card"},
-		"unknown format": {
+		testCaseUnknownFormat: {
 			map[string]any{paramFormat: testUnknownFormat, paramCard: testSolRing},
 			`unsupported format "pdh" (accepted: standard, pioneer, modern, legacy, vintage, pauper, commander,`,
 		},

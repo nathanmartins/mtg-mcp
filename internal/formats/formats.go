@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -111,6 +112,25 @@ func OnMoxfield(f Format) bool { return f.MoxfieldName() != "" }
 
 // MoxfieldName returns Moxfield's name for the format in its deck search and decks.
 func (f Format) MoxfieldName() string { return cmp.Or(f.Moxfield, f.Name) }
+
+// FromArchidekt returns the format with Archidekt's deckFormat id, if it is one of All.
+func FromArchidekt(id int) (Format, bool) {
+	return lookup(func(f Format) bool { return f.Archidekt != "" && f.Archidekt == strconv.Itoa(id) })
+}
+
+// FromMoxfield returns the format Moxfield calls name in its decks, if it is one of All.
+func FromMoxfield(name string) (Format, bool) {
+	return lookup(func(f Format) bool { return f.MoxfieldName() == name })
+}
+
+func lookup(match func(Format) bool) (Format, bool) {
+	for _, format := range All() {
+		if match(format) {
+			return format, true
+		}
+	}
+	return Format{}, false
+}
 
 // Find returns the format called name, ignoring case, if the data source described by supported
 // has it. The error of any other name lists the accepted ones.

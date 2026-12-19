@@ -187,8 +187,19 @@ func (s *Server) registerTools(mcpServer *server.MCPServer) {
 		append(
 			deckOptions(),
 			mcp.WithDescription(
-				"Validate a Commander deck for format legality (100 cards, singleton, color identity, banned cards), "+
-					"given as a decklist or as a Moxfield or Archidekt link",
+				"Validate a deck for format legality, given as a decklist or as a Moxfield or Archidekt link. "+
+					"Commander: 100 cards, singleton, color identity, banned cards. Formats without a commander, "+
+					"such as Pauper or Modern: at least 60 cards, a sideboard of at most 15, at most four copies "+
+					"(one if restricted), card legality",
+			),
+			formatOption(validatable,
+				"Without it, a linked deck is checked by its own format, and a pasted one as a Commander deck. "+
+					"Formats without a commander take no commander or partner."),
+			mcp.WithString(paramSideboard,
+				mcp.Description(
+					"Sideboard of a pasted deck in a format without a commander, in the form of decklist. "+
+						"A linked deck brings its own.",
+				),
 			),
 		)...,
 	)
