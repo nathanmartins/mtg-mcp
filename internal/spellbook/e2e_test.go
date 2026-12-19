@@ -59,8 +59,8 @@ func TestSpellbookBrowseCombosE2E(t *testing.T) {
 	}
 	combo := result.Combos[0]
 	if cards := len(combo.Uses) + len(combo.Requires); cards > 2 || strings.Trim(combo.Identity, "UG") != "" ||
-		!strings.Contains(strings.ToLower(combo.results()), "mana") {
-		t.Errorf("combo breaks a filter: %d cards, identity %s, result %s", cards, combo.Identity, combo.results())
+		!strings.Contains(strings.ToLower(combo.Results()), "mana") {
+		t.Errorf("combo breaks a filter: %d cards, identity %s, result %s", cards, combo.Identity, combo.Results())
 	}
 }
 

@@ -186,6 +186,53 @@ func (t *Tags) OfCard(oracleID string) []Tag {
 	return found
 }
 
+// HasTag reports whether a card has the tag slug or a narrower one. A tag that is also narrower
+// than one of except does not count: "tutor" except "tutor-land" leaves out land tutors.
+func (t *Tags) HasTag(oracleID, slug string, except ...string) bool {
+	wanted, ok := t.byName[nameKey(slug)]
+	if !ok {
+		return false
+	}
+	excluded := make(map[int]bool, len(except))
+	for _, name := range except {
+		if index, found := t.byName[nameKey(name)]; found {
+			excluded[index] = true
+		}
+	}
+	for _, direct := range t.byCard[oracleID] {
+		broader := t.broader(direct)
+		if broader[wanted] && !overlaps(broader, excluded) {
+			return true
+		}
+	}
+	return false
+}
+
+func overlaps(a, b map[int]bool) bool {
+	for index := range b {
+		if a[index] {
+			return true
+		}
+	}
+	return false
+}
+
+// broader returns a tag and all tags above it.
+func (t *Tags) broader(index int) map[int]bool {
+	found := map[int]bool{}
+	pending := []int{index}
+	for len(pending) > 0 {
+		current := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		if found[current] {
+			continue
+		}
+		found[current] = true
+		pending = append(pending, t.tags[current].parents...)
+	}
+	return found
+}
+
 // How well a tag answers a search, best first.
 const (
 	matchName = iota
