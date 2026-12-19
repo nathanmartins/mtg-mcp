@@ -235,14 +235,19 @@ func (s *Server) registerTools(mcpServer *server.MCPServer) {
 	searchMoxfieldDecksTool := mcp.NewTool(
 		"search_moxfield_decks",
 		mcp.WithDescription(
-			"Search Moxfield for decks built around a commander, with pagination and sorting",
+			"Search Moxfield for decks built around a commander, or by a card they contain in formats without "+
+				"a commander, with pagination and sorting",
 		),
 		mcp.WithString(paramCommander,
-			mcp.Required(),
-			mcp.Description("Commander card name (e.g., 'Atraxa, Praetors' Voice')"),
+			mcp.Description(
+				"Commander card name (e.g., 'Atraxa, Praetors' Voice'). Required in formats with a commander "+
+					"("+formats.Names(moxfieldCommanderFormat)+"), rejected in the others",
+			),
 		),
-		mcp.WithString("format",
-			mcp.Description("MTG format to filter by (default: 'commander')"),
+		formatOption(formats.OnMoxfield, ""),
+		mcp.WithString(paramCard,
+			mcp.Description("Name of a card the decks contain in the main deck or sideboard. "+
+				"Required in formats without a commander, an optional extra filter in the others"),
 		),
 		mcp.WithString("sort",
 			mcp.Description(fmt.Sprintf("Sort field: %s (default: %s)", moxfield.SortValues(), searchSortDefault)),
@@ -257,7 +262,9 @@ func (s *Server) registerTools(mcpServer *server.MCPServer) {
 			),
 		),
 		mcp.WithNumber("limit",
-			mcp.Description("Verified decks per page (default: 10, max: 20 — the per-call verification budget)"),
+			mcp.Description(fmt.Sprintf("Decks per page (default: %d). Decks with a commander are verified one by "+
+				"one, so at most %d there; at most %d in formats without a commander",
+				moxfield.SearchDefaultLimit, moxfield.VerifyMaxChecks, moxfield.SearchMaxPageSize)),
 		),
 	)
 	mcpServer.AddTool(searchMoxfieldDecksTool, s.handleSearchMoxfieldDecks)

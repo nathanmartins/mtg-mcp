@@ -117,12 +117,12 @@ func TestParseConstructedPromptArgs(t *testing.T) {
 			raw:  map[string]string{paramFormat: testModern, paramWantSideboard: "TRUE"},
 			want: constructedPromptArgs{format: constructedTestFormat(t, testModern), sideboard: true},
 		},
-		"no format":    {wantErr: "a format is required (accepted: standard,"},
-		"blank format": {raw: map[string]string{paramFormat: " "}, wantErr: "a format is required"},
+		testCaseNoFormat: {wantErr: "a format is required (accepted: standard,"},
+		"blank format":   {raw: map[string]string{paramFormat: " "}, wantErr: "a format is required"},
 		"commander format": {
 			raw: map[string]string{paramFormat: defaultFormat}, wantErr: "it has a commander, for Commander use",
 		},
-		"pauper commander": {
+		testCasePauperCommander: {
 			raw: map[string]string{paramFormat: "paupercommander"}, wantErr: `unsupported format "paupercommander"`,
 		},
 		"unknown format": {raw: map[string]string{paramFormat: testNoFormat}, wantErr: "accepted: standard,"},
