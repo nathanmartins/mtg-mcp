@@ -9,6 +9,7 @@ import (
 
 	"github.com/BlueMonday/go-scryfall"
 	"github.com/nathanmartins/mtg-mcp/internal/deckstats"
+	"github.com/nathanmartins/mtg-mcp/internal/spellbook"
 )
 
 const (
@@ -61,21 +62,35 @@ func maxGameChangers(bracket int) int {
 	return [maxBracket]int{0, 0, 3, 6, -1}[bracket-1]
 }
 
-// suggester picks cards to add from the popular cards the deck lacks, each card once.
+// suggester picks cards to add from the popular cards the deck lacks, each card once. It counts
+// the Game Changers, and the permanent fast mana among them, that the deck and the picks have.
 type suggester struct {
 	analysis     *deckAnalysis
 	used         map[string]bool
 	gameChangers int
+	fastMana     int
 }
 
 func (a *deckAnalysis) newSuggester() *suggester {
 	s := &suggester{analysis: a, used: map[string]bool{}}
 	for _, card := range a.cards {
-		if card.card.GameChanger != nil && *card.card.GameChanger {
-			s.gameChangers += card.copies
-		}
+		s.count(card.card, card.copies)
 	}
 	return s
+}
+
+func isGameChanger(card scryfall.Card) bool {
+	return card.GameChanger != nil && *card.GameChanger
+}
+
+// count adds copies of a card to the Game Changers and the fast mana.
+func (s *suggester) count(card scryfall.Card, copies int) {
+	if isGameChanger(card) {
+		s.gameChangers += copies
+		if spellbook.IsPermanentFastMana(card.Name) {
+			s.fastMana += copies
+		}
+	}
 }
 
 // pick returns up to limit cards that fit the deck and pass keep, most played first.
@@ -88,22 +103,26 @@ func (s *suggester) pick(limit int, keep func(scryfall.Card) bool) []popularCard
 		if popular.card == nil || s.used[popular.name] || !s.fits(*popular.card) || !keep(*popular.card) {
 			continue
 		}
-		if popular.card.GameChanger != nil && *popular.card.GameChanger {
-			s.gameChangers++
-		}
+		s.count(*popular.card, 1)
 		s.used[popular.name] = true
 		picked = append(picked, popular)
 	}
 	return picked
 }
 
-// fits reports whether a card is legal in the deck and stays within the target's Game Changers.
+// fits reports whether a card is legal in the deck and stays within the target's limits on Game
+// Changers and on the permanent fast mana among them.
 func (s *suggester) fits(card scryfall.Card) bool {
 	if card.Legalities.Commander != scryfall.LegalityLegal || !colorIdentityWithin(card, s.analysis.identity) {
 		return false
 	}
-	limit := maxGameChangers(s.analysis.target)
-	return card.GameChanger == nil || !*card.GameChanger || limit < 0 || s.gameChangers < limit
+	if !isGameChanger(card) {
+		return true
+	}
+	within := func(count, limit int) bool { return limit < 0 || count < limit }
+	return within(s.gameChangers, maxGameChangers(s.analysis.target)) &&
+		(!spellbook.IsPermanentFastMana(card.Name) ||
+			within(s.fastMana, spellbook.MaxPermanentFastMana(s.analysis.target)))
 }
 
 // bracketName shortens the guidance to "Bracket 3 (Clash)".
@@ -467,8 +486,8 @@ func (a *deckAnalysis) writeOtherStats(out *strings.Builder) {
 	}
 	_, _ = fmt.Fprintf(out, "; most expensive: %s\n", strings.Join(expensive, ", "))
 	if a.estimate != nil {
-		_, _ = fmt.Fprintf(out, "- **Bracket now:** fits %s at the lowest, by Game Changers, extra turns, mass "+
-			"land denial and two-card combos (see `estimate_bracket`)\n", bracketName(a.estimate.LowestBracket()))
+		_, _ = fmt.Fprintf(out, "- **Bracket now:** fits %s at the lowest, by Game Changers, permanent fast "+
+			"mana, extra turns, mass land denial and two-card combos (see `estimate_bracket`)\n", bracketName(a.estimate.LowestBracket()))
 	}
 	if a.combos != nil {
 		_, _ = fmt.Fprintf(out, "- **Combos:** %d in the deck, %d one card away within the colors (see "+

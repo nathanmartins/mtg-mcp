@@ -116,6 +116,11 @@ func TestOfficialLimits(t *testing.T) {
 			t.Errorf("gameChangerBracket(%d) = %d, want %d", count, got, want)
 		}
 	}
+	for count, want := range map[int]int{0: 1, 1: 4, 3: 4, 4: 5} {
+		if got := fastManaBracket(count); got != want {
+			t.Errorf("fastManaBracket(%d) = %d, want %d", count, got, want)
+		}
+	}
 	for count, want := range map[int]int{0: 1, 1: 1, 2: 4} {
 		if got := extraTurnBracket(count); got != want {
 			t.Errorf("extraTurnBracket(%d) = %d, want %d", count, got, want)
@@ -151,33 +156,73 @@ func TestOfficialComboBracket(t *testing.T) {
 
 func TestFormatEstimateOfficialBracket(t *testing.T) {
 	t.Parallel()
-	const fastManaWarning = "**Not checked:** permanent fast mana"
+	const (
+		highPower = "checked here:** 4 (High-Power)"
+		unlimited = "checked here:** 5 (Unlimited)"
+	)
 	deck := mustDeck(t, []string{testCommander}, []string{testIsland})
+	gameChangers := func(count int, names ...string) []ClassifiedCard {
+		cards := []ClassifiedCard{{Card: NamedRef{Name: testRhystic}, Quantity: count - len(names), GameChanger: true}}
+		for _, name := range names {
+			cards = append(cards, ClassifiedCard{Card: NamedRef{Name: name}, Quantity: 1, GameChanger: true})
+		}
+		return cards
+	}
 	for name, tt := range map[string]struct {
-		cards       []ClassifiedCard
-		want        string
-		wantWarning bool
+		cards []ClassifiedCard
+		want  string
 	}{
 		"mass land denial alone": {
-			[]ClassifiedCard{{Quantity: 1, MassLandDenial: true}}, "checked here:** 5 (Unlimited)", false,
+			[]ClassifiedCard{{Quantity: 1, MassLandDenial: true}}, unlimited,
 		},
-		"three Game Changers": {
-			[]ClassifiedCard{{Quantity: 3, GameChanger: true}}, "checked here:** 3 (Clash)", true,
-		},
+		"three Game Changers": {gameChangers(3), "checked here:** 3 (Clash)"},
 		"extra turns already demand 4": {
 			[]ClassifiedCard{{Quantity: 1, GameChanger: true}, {Quantity: 2, ExtraTurn: true}},
-			"checked here:** 4 (High-Power)", false,
+			highPower,
 		},
-		"four Game Changers": {
-			[]ClassifiedCard{{Quantity: 4, GameChanger: true}}, "checked here:** 4 (High-Power)", true,
+		"four Game Changers":  {gameChangers(4), highPower},
+		"seven Game Changers": {gameChangers(7), unlimited},
+		"one fast mana": {
+			gameChangers(2, "Mana Vault"),
+			highPower,
 		},
-		"seven Game Changers": {
-			[]ClassifiedCard{{Quantity: 7, GameChanger: true}}, "checked here:** 5 (Unlimited)", false,
+		"three fast mana": {
+			gameChangers(3, "Mana Vault", "Ancient Tomb", "Mox Diamond"),
+			highPower,
+		},
+		"four fast mana": {
+			gameChangers(4, "Mana Vault", "Ancient Tomb", "Mox Diamond", "Chrome Mox"),
+			unlimited,
 		},
 	} {
 		text := FormatEstimate(&Estimate{BracketTag: TagRuthless, Cards: tt.cards}, deck, nil, 5)
-		if !strings.Contains(text, tt.want) || strings.Contains(text, fastManaWarning) != tt.wantWarning {
-			t.Errorf("%s: want %q and fast mana warning %v:\n%s", name, tt.want, tt.wantWarning, text)
+		if !strings.Contains(text, tt.want) || strings.Contains(text, "Not checked") {
+			t.Errorf("%s: want %q and no warning:\n%s", name, tt.want, text)
+		}
+	}
+	text := FormatEstimate(&Estimate{Cards: gameChangers(4, "Mox Opal", "Mana Vault")}, deck, nil, 5)
+	if want := "- **Permanent fast mana among the Game Changers (2):** Mana Vault; Mox Opal\n" +
+		"  - lowest bracket 4; none in 1-3, up to 3 in bracket 4\n"; !strings.Contains(text, want) {
+		t.Errorf("output does not list the fast mana, want %q:\n%s", want, text)
+	}
+}
+
+func TestIsPermanentFastMana(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]bool{
+		"Mana Vault": true, "  gaea’s cradle ": true, "LION'S EYE DIAMOND": true, "Serra's Sanctum": true,
+		testSolRing: false, "Mana Crypt": false, "Mox": false,
+	} {
+		if got := IsPermanentFastMana(name); got != want {
+			t.Errorf("IsPermanentFastMana(%q) = %v, want %v", name, got, want)
+		}
+	}
+	if cards := PermanentFastMana(); len(cards) != 12 || !slices.IsSorted(cards) {
+		t.Errorf("PermanentFastMana() = %q, want the 12 cards of the announcement, sorted", cards)
+	}
+	for bracket, want := range map[int]int{1: 0, 3: 0, 4: 3, 5: -1} {
+		if got := MaxPermanentFastMana(bracket); got != want {
+			t.Errorf("MaxPermanentFastMana(%d) = %d, want %d", bracket, got, want)
 		}
 	}
 }
@@ -194,7 +239,7 @@ func TestExcess(t *testing.T) {
 	estimate := &Estimate{
 		Cards: []ClassifiedCard{
 			card("Mana Crypt", func(c *ClassifiedCard) { c.Banned = true }),
-			card("Rhystic Study", gameChanger), card("Cyclonic Rift", gameChanger),
+			card(testRhystic, gameChanger), card("Cyclonic Rift", gameChanger),
 			card("Smothering Tithe", gameChanger), card("Demonic Tutor", gameChanger),
 			card("Armageddon", func(c *ClassifiedCard) { c.MassLandDenial = true }),
 			card("Time Warp", func(c *ClassifiedCard) { c.ExtraTurn = true }),
@@ -234,6 +279,46 @@ func TestExcess(t *testing.T) {
 	}
 	if got := (&Estimate{}).Excess(1); len(got) != 0 {
 		t.Errorf("an empty deck exceeds nothing, got %v", got)
+	}
+}
+
+func TestExcessFastMana(t *testing.T) {
+	t.Parallel()
+	var estimate Estimate
+	for _, name := range []string{testRhystic, "Mana Vault", "Ancient Tomb", "Mox Diamond", "Chrome Mox"} {
+		estimate.Cards = append(
+			estimate.Cards,
+			ClassifiedCard{Card: NamedRef{Name: name}, Quantity: 1, GameChanger: true},
+		)
+	}
+	// Not a Game Changer, so no limit applies.
+	estimate.Cards = append(estimate.Cards, ClassifiedCard{Card: NamedRef{Name: testSolRing}, Quantity: 1})
+	const (
+		fastMana     = "Ancient Tomb, Chrome Mox, Mana Vault, Mox Diamond"
+		gameChangers = fastMana + ", Rhystic Study"
+	)
+	describe := func(excess []Excess) []string {
+		var parts []string
+		for _, e := range excess {
+			parts = append(parts, fmt.Sprintf("%s: cut %d of %s", e.Reason, e.Remove, strings.Join(e.Cards, ", ")))
+		}
+		return parts
+	}
+	for target, want := range map[int][]string{
+		2: {"5 Game Changers, bracket 2 allows 0: cut 5 of " + gameChangers},
+		3: {
+			"5 Game Changers, bracket 3 allows 3: cut 2 of " + gameChangers,
+			"permanent fast mana, bracket 3 allows none of these Game Changers: cut 4 of " + fastMana,
+		},
+		4: {"4 permanent fast mana Game Changers, bracket 4 allows 3: cut 1 of " + fastMana},
+		5: nil,
+	} {
+		if got := describe(estimate.Excess(target)); !slices.Equal(got, want) {
+			t.Errorf("Excess(%d) = %q\nwant %q", target, got, want)
+		}
+	}
+	if got := estimate.LowestBracket(); got != 5 {
+		t.Errorf("LowestBracket() = %d, want 5", got)
 	}
 }
 

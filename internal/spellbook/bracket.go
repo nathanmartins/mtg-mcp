@@ -54,16 +54,48 @@ const (
 	bracketUnlimited  = 5
 
 	// maxGameChangersClash and maxGameChangersHighPower are the Game Changers brackets 3 and 4
-	// allow. Their separate limits on permanent fast mana (none, and three) cannot be checked,
-	// because the API does not say which Game Changers are fast mana.
+	// allow. Of these, bracket 3 allows no permanent fast mana and bracket 4 at most
+	// maxFastManaHighPower.
 	maxGameChangersClash     = 3
 	maxGameChangersHighPower = 6
+	maxFastManaHighPower     = 3
 	// maxExtraTurnCards is the announcement's rule of thumb for brackets 1 to 3, where a deck
 	// must not intend to take more than one extra turn.
 	maxExtraTurnCards = 1
 	// twoCards is the size of the combos that brackets 1 to 3 rule out.
 	twoCards = 2
 )
+
+// PermanentFastMana returns the "Permanent Fast Mana" category of Game Changers, sorted, as the
+// announcement of December 14, 2026 lists it:
+// https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026
+// The API does not flag these cards, so the list is kept here. Sol Ring is not a Game Changer.
+func PermanentFastMana() []string {
+	return []string{
+		"Ancient Tomb", "Chrome Mox", "Gaea's Cradle", "Gemstone Caverns", "Grim Monolith", "Lion's Eye Diamond",
+		"Mana Vault", "Mishra's Workshop", "Mox Amber", "Mox Diamond", "Mox Opal", "Serra's Sanctum",
+	}
+}
+
+// IsPermanentFastMana reports whether a card is in the announcement's "Permanent Fast Mana"
+// category of Game Changers. Case and accents are ignored.
+func IsPermanentFastMana(name string) bool {
+	folded := foldName(name)
+	return slices.ContainsFunc(PermanentFastMana(), func(card string) bool { return foldName(card) == folded })
+}
+
+// MaxPermanentFastMana returns how many permanent fast mana Game Changers an official bracket
+// allows, -1 for any number.
+func MaxPermanentFastMana(bracket int) int {
+	switch {
+	case bracket < bracketHighPower:
+		return 0
+	case bracket == bracketHighPower:
+		return maxFastManaHighPower
+	default:
+		return -1
+	}
+}
 
 func officialBracketName(bracket int) string {
 	names := []string{"Exhibition", "Battlecruiser", "Clash", "High-Power", "Unlimited"}
@@ -78,6 +110,19 @@ func gameChangerBracket(count int) int {
 	case count <= maxGameChangersClash:
 		return bracketClash
 	case count <= maxGameChangersHighPower:
+		return bracketHighPower
+	default:
+		return bracketUnlimited
+	}
+}
+
+// fastManaBracket returns the lowest official bracket that allows count permanent fast mana
+// Game Changers.
+func fastManaBracket(count int) int {
+	switch {
+	case count == 0:
+		return bracketExhibition
+	case count <= maxFastManaHighPower:
 		return bracketHighPower
 	default:
 		return bracketUnlimited
@@ -138,6 +183,7 @@ func (v *Variant) Pieces() int {
 func (e *Estimate) LowestBracket() int {
 	lowest := max(
 		gameChangerBracket(e.count(isGameChanger)),
+		fastManaBracket(e.count(isFastMana)),
 		massLandDenialBracket(e.count(isLandDenial)),
 		extraTurnBracket(e.count(isExtraTurn)),
 	)
@@ -172,6 +218,16 @@ func (e *Estimate) Excess(target int) []Excess {
 			e.names(isGameChanger), e.count(isGameChanger) - limit,
 		})
 	}
+	// Brackets 1 and 2 allow no Game Changers at all, which the limit above already covers.
+	fastMana, fastManaLimit := e.count(isFastMana), MaxPermanentFastMana(target)
+	if target >= bracketClash && fastManaLimit >= 0 && fastMana > fastManaLimit {
+		reason := fmt.Sprintf("%d permanent fast mana Game Changers, bracket %d allows %d",
+			fastMana, target, fastManaLimit)
+		if fastManaLimit == 0 {
+			reason = fmt.Sprintf("permanent fast mana, bracket %d allows none of these Game Changers", target)
+		}
+		excess = append(excess, Excess{reason, e.names(isFastMana), fastMana - fastManaLimit})
+	}
 	if count := e.count(isLandDenial); count > 0 && target < bracketUnlimited {
 		excess = append(excess, Excess{"mass land denial, only bracket 5 allows it", e.names(isLandDenial), count})
 	}
@@ -200,6 +256,11 @@ func isBanned(card ClassifiedCard) bool      { return card.Banned }
 func isGameChanger(card ClassifiedCard) bool { return card.GameChanger }
 func isLandDenial(card ClassifiedCard) bool  { return card.MassLandDenial }
 func isExtraTurn(card ClassifiedCard) bool   { return card.ExtraTurn }
+
+// isFastMana reports whether a card is a permanent fast mana Game Changer.
+func isFastMana(card ClassifiedCard) bool {
+	return card.GameChanger && IsPermanentFastMana(card.Card.Name)
+}
 
 // names lists the cards with a trait, sorted.
 func (e *Estimate) names(has func(ClassifiedCard) bool) []string {

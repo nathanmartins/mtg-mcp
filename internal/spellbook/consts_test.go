@@ -10,4 +10,6 @@ const (
 	testPartner      = "Tymna the Weaver"
 	testIsland       = "Island"
 	testUnknown      = "Notacard"
+	testSolRing      = "Sol Ring"
+	testRhystic      = "Rhystic Study"
 )

@@ -66,7 +66,7 @@ func TestSpellbookBrowseCombosE2E(t *testing.T) {
 
 // TestSpellbookBracketLabelsE2E fails when the API starts using a tag Label does not know.
 func TestSpellbookBracketLabelsE2E(t *testing.T) {
-	result, err := NewClient().SearchCombos(t.Context(), SearchParams{Cards: []string{"Sol Ring"}, Limit: 20})
+	result, err := NewClient().SearchCombos(t.Context(), SearchParams{Cards: []string{testSolRing}, Limit: 20})
 	if err != nil {
 		t.Fatalf("SearchCombos() failed: %v", err)
 	}
