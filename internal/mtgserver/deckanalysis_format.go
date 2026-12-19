@@ -219,10 +219,12 @@ func (a *deckAnalysis) colorTips(stats *manaStats, add *suggester) []tip {
 	var tips []tip
 	for _, color := range a.identity {
 		var hard []string
+		needsMore := true
 		for _, card := range stats.hardCasts {
 			if card.color == color && len(hard) < maxSuggestionsPerTip {
 				hard = append(hard, fmt.Sprintf("%s %.0f%% (needs %s)", card.name, card.chance*percent,
 					strings.Repeat("{"+string(color)+"}", card.pips)))
+				needsMore = needsMore && card.pips > 1
 			}
 		}
 		pipShare := share(stats.pipCounts[color], totalPips)
@@ -234,8 +236,12 @@ func (a *deckAnalysis) colorTips(stats *manaStats, add *suggester) []tip {
 			"%.0f%% of the colored pips.", color, stats.sources[color], stats.library.Lands, color,
 			sourceShare*percent, pipShare*percent)
 		if pipShare-sourceShare <= colorShareGap {
-			text = fmt.Sprintf("**Hard to cast for {%s}:** %d of %d lands make {%s}, too few for the cards "+
-				"that need it more than once.", color, stats.sources[color], stats.library.Lands, color)
+			need := "that need it"
+			if needsMore {
+				need += " more than once"
+			}
+			text = fmt.Sprintf("**Hard to cast for {%s}:** %d of %d lands make {%s}, too few for the cards %s.",
+				color, stats.sources[color], stats.library.Lands, color, need)
 		}
 		if len(hard) > 0 {
 			text += " Chance to cast on curve: " + strings.Join(hard, ", ") + "."
@@ -352,6 +358,9 @@ func (a *deckAnalysis) cutCandidates() []string {
 
 // format renders the analysis: stats first, then the tips.
 func (a *deckAnalysis) format() string {
+	if a.withoutCommander() {
+		return a.formatMainDeck()
+	}
 	stats := a.manaStats()
 	var out strings.Builder
 	_, _ = fmt.Fprintf(&out, "# Deck analysis: %s\n\n", a.commanderNames())
@@ -395,6 +404,16 @@ func (a *deckAnalysis) format() string {
 }
 
 func (a *deckAnalysis) writeManaStats(out *strings.Builder, stats *manaStats) {
+	a.writeCurve(out, stats)
+	low, high := landRange(a.target)
+	_, _ = fmt.Fprintf(out, "- **Lands:** %d (rough range for bracket %d: %d-%d, cheap ramp counting half); "+
+		"cheap ramp (mana value 2 or less): %d; always enter tapped: %d, may enter tapped: %d\n",
+		stats.library.Lands, a.target, low, high, a.cheapRamp(), len(stats.tapped), len(stats.maybeTapped))
+	a.writeOdds(out, stats)
+}
+
+// writeCurve writes the mana curve and the average mana value.
+func (a *deckAnalysis) writeCurve(out *strings.Builder, stats *manaStats) {
 	curve := make([]string, curveSlots)
 	for value, count := range stats.curve {
 		label := strconv.Itoa(value)
@@ -405,10 +424,10 @@ func (a *deckAnalysis) writeManaStats(out *strings.Builder, stats *manaStats) {
 	}
 	_, _ = fmt.Fprintf(out, "- **Mana curve (nonland cards):** %s; average mana value %.2f\n",
 		strings.Join(curve, " · "), stats.averageValue)
-	low, high := landRange(a.target)
-	_, _ = fmt.Fprintf(out, "- **Lands:** %d (rough range for bracket %d: %d-%d, cheap ramp counting half); "+
-		"cheap ramp (mana value 2 or less): %d; always enter tapped: %d, may enter tapped: %d\n",
-		stats.library.Lands, a.target, low, high, a.cheapRamp(), len(stats.tapped), len(stats.maybeTapped))
+}
+
+// writeOdds writes the colored sources and the odds of the lands drawn.
+func (a *deckAnalysis) writeOdds(out *strings.Builder, stats *manaStats) {
 	if len(a.identity) > 0 {
 		colors := make([]string, len(a.identity))
 		for i, color := range a.identity {
@@ -420,8 +439,12 @@ func (a *deckAnalysis) writeManaStats(out *strings.Builder, stats *manaStats) {
 	library := stats.library
 	_, _ = fmt.Fprintf(out, "- **Opening hand:** %d-%d lands in %.0f%% of hands\n", keepableLands, keepableLandsMax,
 		library.LandsBetween(0, keepableLands, keepableLandsMax)*percent)
-	_, _ = fmt.Fprintf(out, "- **By turn %d (%d cards seen):** %.1f lands expected; mana screw (%d or fewer) "+
-		"%.0f%%; mana flood (%d or more) %.0f%%\n", a.turn, library.Seen(a.turn),
+	play := ""
+	if library.OnThePlay {
+		play = " on the play"
+	}
+	_, _ = fmt.Fprintf(out, "- **By turn %d%s (%d cards seen):** %.1f lands expected; mana screw (%d or fewer) "+
+		"%.0f%%; mana flood (%d or more) %.0f%%\n", a.turn, play, library.Seen(a.turn),
 		library.ExpectedLands(a.turn), deckstats.ScrewLands(a.turn), library.Screw(a.turn)*percent,
 		deckstats.FloodLands(a.turn), library.Flood(a.turn)*percent)
 	if len(stats.hardCasts) > 0 {
@@ -456,16 +479,7 @@ func (a *deckAnalysis) writeRoles(out *strings.Builder) {
 }
 
 func (a *deckAnalysis) writeOtherStats(out *strings.Builder) {
-	total, priced, unpriced := a.prices()
-	expensive := make([]string, 0, maxPriceList)
-	for _, card := range priced[:min(len(priced), maxPriceList)] {
-		expensive = append(expensive, fmt.Sprintf("%s $%.2f", card.name, card.price))
-	}
-	_, _ = fmt.Fprintf(out, "- **Price:** $%.2f by Scryfall's USD prices", total)
-	if unpriced > 0 {
-		_, _ = fmt.Fprintf(out, " (%d cards without a price)", unpriced)
-	}
-	_, _ = fmt.Fprintf(out, "; most expensive: %s\n", strings.Join(expensive, ", "))
+	_, _ = fmt.Fprintf(out, "- **Price:** %s\n", formatPrice(a.prices()))
 	if a.estimate != nil {
 		_, _ = fmt.Fprintf(out, "- **Bracket now:** fits %s at the lowest, by Game Changers, extra turns, mass "+
 			"land denial and two-card combos (see `estimate_bracket`)\n", bracketName(a.estimate.LowestBracket()))
@@ -474,4 +488,17 @@ func (a *deckAnalysis) writeOtherStats(out *strings.Builder) {
 		_, _ = fmt.Fprintf(out, "- **Combos:** %d in the deck, %d one card away within the colors (see "+
 			"`find_deck_combos`)\n", len(a.combos.Included), len(a.combos.MissingOne))
 	}
+}
+
+// formatPrice renders a total price, the cards without a price and the most expensive cards.
+func formatPrice(total float64, priced []pricedCard, unpriced int) string {
+	expensive := make([]string, 0, maxPriceList)
+	for _, card := range priced[:min(len(priced), maxPriceList)] {
+		expensive = append(expensive, fmt.Sprintf("%s $%.2f", card.name, card.price))
+	}
+	text := fmt.Sprintf("$%.2f by Scryfall's USD prices", total)
+	if unpriced > 0 {
+		text += fmt.Sprintf(" (%d cards without a price)", unpriced)
+	}
+	return text + "; most expensive: " + strings.Join(expensive, ", ")
 }
