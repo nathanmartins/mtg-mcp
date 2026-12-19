@@ -107,6 +107,12 @@ func OnArchidekt(f Format) bool { return f.Archidekt != "" }
 // OnSpellbook reports whether Commander Spellbook can search combos legal in the format.
 func OnSpellbook(f Format) bool { return f.Spellbook != "" }
 
+// OnMoxfield reports whether Moxfield can search decks of the format.
+func OnMoxfield(f Format) bool { return f.MoxfieldName() != "" }
+
+// MoxfieldName returns Moxfield's name for the format in its deck search and decks.
+func (f Format) MoxfieldName() string { return cmp.Or(f.Moxfield, f.Name) }
+
 // FromArchidekt returns the format with Archidekt's deckFormat id, if it is one of All.
 func FromArchidekt(id int) (Format, bool) {
 	return lookup(func(f Format) bool { return f.Archidekt != "" && f.Archidekt == strconv.Itoa(id) })
@@ -114,7 +120,7 @@ func FromArchidekt(id int) (Format, bool) {
 
 // FromMoxfield returns the format Moxfield calls name in its decks, if it is one of All.
 func FromMoxfield(name string) (Format, bool) {
-	return lookup(func(f Format) bool { return cmp.Or(f.Moxfield, f.Name) == name })
+	return lookup(func(f Format) bool { return f.MoxfieldName() == name })
 }
 
 func lookup(match func(Format) bool) (Format, bool) {

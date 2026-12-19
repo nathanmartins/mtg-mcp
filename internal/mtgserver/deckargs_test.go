@@ -11,7 +11,9 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 
 	"github.com/nathanmartins/mtg-mcp/internal/archidekt"
+	"github.com/nathanmartins/mtg-mcp/internal/cardtags"
 	"github.com/nathanmartins/mtg-mcp/internal/decklist"
+	"github.com/nathanmartins/mtg-mcp/internal/edhrec"
 	"github.com/nathanmartins/mtg-mcp/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/internal/moxfield"
 )
@@ -294,6 +296,12 @@ func pairServer(t *testing.T, sites *deckSites) *Server {
 	}
 	s := fixture.server(t)
 	s.spellbook = spellbookServer(t, testTymna, testKraum, testIsland, testOracle)
+	s.edhrec = &edhrec.Client{BaseURL: jsonServer(t, http.StatusInternalServerError, nil)}
+	tags, err := cardtags.Parse(strings.NewReader(analysisTagData()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.cardTags = cardtags.NewSeededCache(tags)
 	sites.connect(t, s)
 	return s
 }
@@ -310,6 +318,7 @@ func deckTools(s *Server) map[string]struct {
 		testToolValidateDeck:    {s.handleValidateDeck, "98 cards ✅"},
 		testToolFindDeckCombos:  {s.handleFindDeckCombos, "Complete in this deck (1)"},
 		testToolEstimateBracket: {s.handleEstimateBracket, "**Cards rated:** 100,"},
+		testToolAnalyzeDeck:     {s.handleAnalyzeDeck, "**Main deck:** 98 cards, 97 lands"},
 	}
 }
 

@@ -23,6 +23,15 @@ func commanderDeck(publicID string, commanders ...string) Deck {
 	return Deck{PublicID: publicID, Name: "deck-" + publicID, Format: testFormatCommander, Commanders: zone}
 }
 
+// board builds a deck board holding one copy of each card.
+func board(names ...string) map[string]CardEntry {
+	cards := make(map[string]CardEntry, len(names))
+	for _, name := range names {
+		cards[name] = CardEntry{Quantity: 1, Card: CardInfo{Name: name}}
+	}
+	return cards
+}
+
 func TestDeckHasCommander(t *testing.T) {
 	t.Parallel()
 	deck := commanderDeck("a", testAtraxa)
@@ -51,6 +60,58 @@ func TestDeckHasCommander(t *testing.T) {
 	}
 }
 
+func TestDeckHasCard(t *testing.T) {
+	t.Parallel()
+	const delver = "Delver of Secrets // Insectile Aberration"
+	deck := commanderDeck("a", testAtraxa)
+	deck.Mainboard, deck.Sideboard, deck.Maybeboard = board(testSolRing), board("Hydroblast"), board("Annul")
+	flip := Deck{Mainboard: board(delver)}
+
+	for name, tt := range map[string]struct {
+		deck Deck
+		card string
+		want bool
+	}{
+		"main deck":           {deck, testSolRing, true},
+		"sideboard":           {deck, " hydroblast ", true},
+		"commander zone":      {deck, testAtraxa, true},
+		"maybeboard does not": {deck, "Annul", false},
+		"absent":              {deck, "Counterspell", false},
+		"full double face":    {flip, delver, true},
+		"front face":          {flip, "delver of secrets", true},
+		"back face":           {flip, "Insectile Aberration", true},
+		"part of a face":      {flip, "Delver", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := deckHasCard(&tt.deck, tt.card); got != tt.want {
+				t.Errorf("deckHasCard(%q) = %v, want %v", tt.card, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestVerifyCommanderDecksWithCardKeepsDecksHoldingBoth(t *testing.T) {
+	t.Parallel()
+	withRing := commanderDeck(testMatch1, testAtraxa)
+	withRing.Mainboard = board(testSolRing)
+	ringOnly := commanderDeck("other", "Winota, Joiner of Forces")
+	ringOnly.Mainboard = board(testSolRing)
+	decks := map[string]Deck{testMatch1: withRing, "other": ringOnly, "plain": commanderDeck("plain", testAtraxa)}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		encodeJSON(t, w, decks[strings.TrimPrefix(r.URL.Path, "/decks/all/")])
+	}))
+	defer server.Close()
+
+	candidates := []DeckSummary{{PublicID: "other"}, {PublicID: testMatch1}, {PublicID: "plain"}}
+	got := (&Client{BaseURL: server.URL}).VerifyCommanderDecks(
+		t.Context(), candidates, testAtraxa, testSolRing, 10, 20,
+	)
+	if len(got.Decks) != 1 || got.Decks[0].PublicID != testMatch1 || got.Checked != 3 {
+		t.Errorf("kept %+v after %d checks, want only %s after 3", got.Decks, got.Checked, testMatch1)
+	}
+}
+
 func TestVerifyCommanderDecksKeepsOnlyRealCommanderDecks(t *testing.T) {
 	t.Parallel()
 	decks := map[string]Deck{
@@ -72,7 +133,7 @@ func TestVerifyCommanderDecksKeepsOnlyRealCommanderDecks(t *testing.T) {
 	candidates := []DeckSummary{{PublicID: testMatch1}, {PublicID: "no1"}, {PublicID: testMatch2}}
 	got := (&Client{BaseURL: server.URL}).VerifyCommanderDecks(
 		t.Context(),
-		candidates, testAtraxa, 10,
+		candidates, testAtraxa, "", 10,
 		20,
 	)
 
@@ -107,7 +168,7 @@ func TestVerifyCommanderDecksStopsAtLimit(t *testing.T) {
 
 	got := (&Client{BaseURL: server.URL}).VerifyCommanderDecks(
 		t.Context(),
-		candidates, testAtraxa, 3,
+		candidates, testAtraxa, "", 3,
 		20,
 	)
 	if len(got.Decks) != 3 {
@@ -142,7 +203,7 @@ func TestVerifyCommanderDecksRespectsCheckBudget(t *testing.T) {
 
 	got := (&Client{BaseURL: server.URL}).VerifyCommanderDecks(
 		t.Context(),
-		candidates, testAtraxa, 10,
+		candidates, testAtraxa, "", 10,
 		4,
 	)
 	if got.Checked != 4 {
@@ -169,7 +230,7 @@ func TestVerifyCommanderDecksReportsUnreadableDecks(t *testing.T) {
 	candidates := []DeckSummary{{PublicID: testMatch1}, {PublicID: "gone"}}
 	got := (&Client{BaseURL: server.URL}).VerifyCommanderDecks(
 		t.Context(),
-		candidates, testAtraxa, 10,
+		candidates, testAtraxa, "", 10,
 		20,
 	)
 
@@ -203,7 +264,7 @@ func TestVerifyCommanderDecksStopsOnCancelledContext(t *testing.T) {
 	cancel()
 
 	candidates := []DeckSummary{{PublicID: "a"}, {PublicID: "b"}}
-	got := (&Client{BaseURL: server.URL}).VerifyCommanderDecks(ctx, candidates, testAtraxa, 10, 20)
+	got := (&Client{BaseURL: server.URL}).VerifyCommanderDecks(ctx, candidates, testAtraxa, "", 10, 20)
 
 	if requests != 0 {
 		t.Errorf("made %d requests on a cancelled context, want 0", requests)
@@ -237,7 +298,7 @@ func TestVerifyCommanderDecksStopsOnRateLimit(t *testing.T) {
 	candidates := []DeckSummary{{PublicID: "a"}, {PublicID: "b"}, {PublicID: "c"}}
 	got := (&Client{BaseURL: server.URL}).VerifyCommanderDecks(
 		t.Context(),
-		candidates, testAtraxa, 10,
+		candidates, testAtraxa, "", 10,
 		20,
 	)
 

@@ -92,8 +92,8 @@ func writeFormatNotes(out *strings.Builder, combos []Variant, format formats.For
 
 // writeComboDetails writes everything needed to play a combo.
 func writeComboDetails(out *strings.Builder, number int, combo *Variant) {
-	_, _ = fmt.Fprintf(out, "\n## %d. %s\n\n", number, combo.linkedName())
-	_, _ = fmt.Fprintf(out, "**Result:** %s\n", combo.results())
+	_, _ = fmt.Fprintf(out, "\n## %d. %s\n\n", number, combo.LinkedName())
+	_, _ = fmt.Fprintf(out, "**Result:** %s\n", combo.Results())
 
 	out.WriteString("**Needs:**\n")
 	for i := range combo.Uses {
@@ -131,7 +131,8 @@ func (v *Variant) cardNames() string {
 	return strings.Join(names, " + ")
 }
 
-func (v *Variant) results() string {
+// Results joins the names of what the combo produces.
+func (v *Variant) Results() string {
 	names := make([]string, len(v.Produces))
 	for i, produced := range v.Produces {
 		names[i] = produced.Feature.Name
@@ -139,8 +140,8 @@ func (v *Variant) results() string {
 	return strings.Join(names, ", ")
 }
 
-// linkedName renders the card names as a Markdown link to the combo's page.
-func (v *Variant) linkedName() string {
+// LinkedName renders the card names as a Markdown link to the combo's page.
+func (v *Variant) LinkedName() string {
 	return fmt.Sprintf("[%s](%s%s/)", v.cardNames(), comboPageURL, v.ID)
 }
 

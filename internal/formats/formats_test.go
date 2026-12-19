@@ -1,7 +1,6 @@
 package formats
 
 import (
-	"cmp"
 	"strings"
 	"testing"
 )
@@ -25,6 +24,8 @@ func TestFind(t *testing.T) {
 		"empty":            {"", OnScryfall, "", []string{"unsupported format"}},
 		"not on Archidekt": {"oldschool", OnArchidekt, "", []string{`"oldschool"`, "paupercommander"}},
 		"not on Spellbook": {testPauperCommander, OnSpellbook, "", []string{`"paupercommander"`, testPauper}},
+		"on Moxfield":      {"standardbrawl", OnMoxfield, "Standard Brawl", nil},
+		"Moxfield's name":  {"pauperEdh", OnMoxfield, "", []string{`"pauperEdh"`, testPauperCommander}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -54,6 +55,9 @@ func TestNames(t *testing.T) {
 		"Archidekt": {OnArchidekt, "standard, pioneer, modern, legacy, vintage, pauper, commander, paupercommander, " +
 			"duel, predh, oathbreaker, tlr, brawl, standardbrawl, historic, timeless, alchemy, gladiator, " +
 			"premodern, penny, future"},
+		"Moxfield": {OnMoxfield, "standard, pioneer, modern, legacy, vintage, pauper, commander, paupercommander, " +
+			"duel, predh, oathbreaker, tlr, brawl, standardbrawl, historic, timeless, alchemy, gladiator, " +
+			"premodern, oldschool, penny, future"},
 		"Spellbook": {OnSpellbook, "standard, pioneer, modern, legacy, vintage, pauper, commander, predh, " +
 			"oathbreaker, brawl, alchemy, premodern"},
 	} {
@@ -110,10 +114,26 @@ func TestMoxfieldNamesAreUnique(t *testing.T) {
 	t.Parallel()
 	names := make(map[string]string)
 	for _, format := range All() {
-		moxfield := cmp.Or(format.Moxfield, format.Name)
+		moxfield := format.MoxfieldName()
 		if other, taken := names[moxfield]; taken {
 			t.Errorf("%s and %s share Moxfield name %s", format.Name, other, moxfield)
 		}
 		names[moxfield] = format.Name
+	}
+}
+
+// TestMoxfieldName pins Moxfield's names, as checked against its deck search, which answers HTTP 400 to
+// any other. Brawl is swapped: Moxfield's "brawl" holds 60-card decks.
+func TestMoxfieldName(t *testing.T) {
+	t.Parallel()
+	names := make([]string, 0, len(All()))
+	for _, format := range All() {
+		names = append(names, format.MoxfieldName())
+	}
+	want := "standard, pioneer, modern, legacy, vintage, pauper, commander, pauperEdh, duelCommander, predh, " +
+		"oathbreaker, tinyLeaders, historicBrawl, brawl, historic, timeless, alchemy, gladiator, premodern, " +
+		"oldSchool, pennyDreadful, futureStandard"
+	if got := strings.Join(names, ", "); got != want {
+		t.Errorf("Moxfield names %q, want %q", got, want)
 	}
 }

@@ -20,7 +20,7 @@ func TestInstructions(t *testing.T) {
 	assertContainsAll(t, text,
 		"Bracket 1 (Exhibition): theme before power;", "Bracket 2 (Battlecruiser): ", "Bracket 3 (Clash): ",
 		"Bracket 4 (High-Power): ", "Bracket 5 (Unlimited): the strongest deck you can build, cEDH included. ",
-		"unless they already named one")
+		"unless they already named one", "Then call `analyze_deck`")
 
 	s, err := New()
 	if err != nil {

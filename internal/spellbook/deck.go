@@ -146,13 +146,23 @@ func (c *Client) FindDeckCombos(ctx context.Context, deck Deck, owned []Classifi
 	if err != nil {
 		return nil, err
 	}
+	return c.FindDeckCombosWithin(ctx, deck, owned, first.Results.Identity)
+}
 
+// FindDeckCombosWithin is FindDeckCombos for a caller that knows the commanders' color identity, as
+// WUBRG letters or "C" for colorless. It saves the request that asks the API for it.
+func (c *Client) FindDeckCombosWithin(
+	ctx context.Context,
+	deck Deck,
+	owned []ClassifiedCard,
+	identity string,
+) (*DeckCombos, error) {
 	have := make(map[string]int, len(owned))
 	for _, card := range owned {
 		have[card.Card.Name] += card.Quantity
 	}
 
-	combos := &DeckCombos{Identity: first.Results.Identity}
+	combos := &DeckCombos{Identity: identity}
 	for range maxFindPages {
 		page, pageErr := c.findPage(ctx, deck, combos.Fetched, findPageSize)
 		if pageErr != nil {

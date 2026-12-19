@@ -110,6 +110,31 @@ func TestOfCard(t *testing.T) {
 	}
 }
 
+func TestHasTag(t *testing.T) {
+	t.Parallel()
+	tags := parseTestData(t)
+	const cardA, unknownTag = "card-a", "no-such-tag"
+	tests := []struct {
+		card, tag string
+		except    []string
+		want      bool
+	}{
+		{cardA, testDoubler, nil, true},
+		{cardA, testIncreaser, nil, true}, // through the narrower doubler
+		{cardA, testIncreaser, []string{testDoubler}, false},
+		{"card-b", testIncreaser, []string{testDoubler}, true}, // also tagged directly
+		{"card-c", testDoubler, nil, false},
+		{cardA, unknownTag, nil, false},
+		{cardA, testMatter, []string{unknownTag}, true},
+		{"unknown", testIncreaser, nil, false},
+	}
+	for _, tt := range tests {
+		if got := tags.HasTag(tt.card, tt.tag, tt.except...); got != tt.want {
+			t.Errorf("HasTag(%s, %s, except %v) = %v, want %v", tt.card, tt.tag, tt.except, got, tt.want)
+		}
+	}
+}
+
 func TestParseRejectsBadData(t *testing.T) {
 	t.Parallel()
 	for _, data := range []string{"", "<html>", `{"id":"1","slug":"cut off`} {
