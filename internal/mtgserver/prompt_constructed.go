@@ -20,17 +20,7 @@ const (
 	constructedMinDeckSize  = 60
 	constructedMaxCopies    = 4
 	constructedSideboardMax = 15
-
-	// formatGladiator is a 100-card singleton format without a commander, which the
-	// 60-card rules of the prompt do not fit.
-	formatGladiator = "gladiator"
 )
-
-// constructedFormat reports whether the build_constructed_deck prompt covers the format: every
-// format without a commander except Gladiator. Commander formats have their own deck rules.
-func constructedFormat(f formats.Format) bool {
-	return formats.OnScryfall(f) && !f.HasCommander && f.Name != formatGladiator
-}
 
 func hasCommander(f formats.Format) bool { return f.HasCommander }
 
@@ -53,7 +43,7 @@ func (s *Server) registerConstructedPrompt(mcpServer *server.MCPServer) {
 		),
 		mcp.WithArgument(paramFormat,
 			mcp.RequiredArgument(),
-			mcp.ArgumentDescription("Format (accepted: "+formats.Names(constructedFormat)+")"),
+			mcp.ArgumentDescription("Format (accepted: "+formats.Names(formats.HasSixtyCardDecks)+")"),
 		),
 		mcp.WithArgument(paramIdea,
 			mcp.ArgumentDescription(
@@ -100,9 +90,9 @@ func parseConstructedPromptArgs(raw map[string]string) (constructedPromptArgs, e
 	name := strings.TrimSpace(raw[paramFormat])
 	if name == "" {
 		return constructedPromptArgs{}, fmt.Errorf("%w %s: a format is required (accepted: %s)",
-			errInvalid, paramFormat, formats.Names(constructedFormat))
+			errInvalid, paramFormat, formats.Names(formats.HasSixtyCardDecks))
 	}
-	format, err := formats.Find(name, constructedFormat)
+	format, err := formats.Find(name, formats.HasSixtyCardDecks)
 	if err != nil {
 		err = fmt.Errorf("%w %s: %w", errInvalid, paramFormat, err)
 		if _, isCommander := formats.Find(name, hasCommander); isCommander == nil {

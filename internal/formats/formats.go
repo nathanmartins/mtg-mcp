@@ -12,6 +12,9 @@ import (
 // brawl is the name of Brawl on Scryfall and Commander Spellbook, and of Standard Brawl on Moxfield.
 const brawl = "brawl"
 
+// Gladiator is the name of Gladiator, a format of 100-card singleton decks without a commander.
+const Gladiator = "gladiator"
+
 // errUnsupported reports a format that is unknown, or that the requested data source lacks.
 var errUnsupported = errors.New("unsupported format")
 
@@ -75,7 +78,7 @@ func All() []Format {
 		{Name: "historic", Label: "Historic", Archidekt: "16"},
 		{Name: "timeless", Label: "Timeless", HasRestricted: true, Archidekt: "24"},
 		{Name: "alchemy", Label: "Alchemy", Archidekt: "18", Spellbook: "alchemy"},
-		{Name: "gladiator", Label: "Gladiator", Archidekt: "21"},
+		{Name: Gladiator, Label: "Gladiator", Archidekt: "21"},
 		{Name: "premodern", Label: "Premodern", Archidekt: "22", Spellbook: "premodern"},
 		{Name: "oldschool", Label: "Old School", HasRestricted: true, Moxfield: "oldSchool"},
 		{Name: "penny", Label: "Penny Dreadful", Archidekt: "10", Moxfield: "pennyDreadful"},
@@ -100,6 +103,11 @@ func (f Format) OrCommander() Format {
 
 // OnScryfall reports whether Scryfall knows the format.
 func OnScryfall(f Format) bool { return f.Name != "" }
+
+// HasSixtyCardDecks reports whether decks of the format follow the rules of constructed decks: at
+// least 60 cards and up to four copies of a card. These are the formats without a commander, except
+// Gladiator; formats with a commander have their own deck rules.
+func HasSixtyCardDecks(f Format) bool { return OnScryfall(f) && !f.HasCommander && f.Name != Gladiator }
 
 // OnArchidekt reports whether Archidekt can search decks of the format.
 func OnArchidekt(f Format) bool { return f.Archidekt != "" }
