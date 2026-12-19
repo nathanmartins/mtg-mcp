@@ -254,7 +254,8 @@ The name of each combo links to its Commander Spellbook page.
     - Takes the same deck arguments as `find_deck_combos`, including `deck_url`
     - Lowest official bracket the deck fits, by the limits Wizards announced on December 14, 2026
     - Reasons: Game Changers, mass land denial, extra turns, banned cards and two-card combos
-    - Permanent fast mana is not checked, because the API does not flag it; the output says so
+    - Permanent fast mana among the Game Changers, by the cards the announcement lists:
+      none in brackets 1-3, at most three in bracket 4
     - Also shows Commander Spellbook's own tag (e.g. `Ruthless`), an older scale that is not an official bracket
     - Optional `limit` for the combos shown (default 10, max 50); the rest is counted
     - An automatic estimate from cards and combos, not an official rating
