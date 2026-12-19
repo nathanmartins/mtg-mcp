@@ -276,6 +276,26 @@ Volunteers maintain the tags, so they may be incomplete; the output says so.
     - Optional `limit` (default 10, max 50)
     - Links to the same search on Scryfall
 
+#### Deck analysis (1 tool)
+
+1. **analyze_deck** – Stats for a Commander deck and up to 10 tips, the most important first, that name cards
+    - Takes the same deck arguments as `find_deck_combos`, including `deck_url`
+    - Optional `bracket` (1–5) to aim at; by default the lowest bracket the deck fits now, as `estimate_bracket` finds it
+    - Optional `turn` (default 4) for the odds of mana screw (two land drops behind) and flood (three lands ahead)
+    - Stats: mana curve and average mana value, land count, lands that enter tapped,
+      lands making each color against the colored pips, opening hand odds and the price by Scryfall's USD prices
+    - The chance to cast each card on curve, by the hypergeometric distribution over its lands of the right color;
+      cards whose colors lower that chance by 15 points or more are flagged
+    - Card roles from Scryfall's community tags: ramp, card draw, spot removal, board wipes, counterspells, tutors and
+      protection, against rough targets for the bracket. The output says they are guidance
+    - Tips: what keeps the deck out of the target bracket, too few or too many lands, colors with too few sources,
+      roles below target, lands that enter tapped, popular EDHREC cards for the commander that the deck lacks,
+      combos one card away (none below bracket 3, no two-card combos below bracket 4) and cards to cut
+    - Suggested cards come from the commander's EDHREC page, legal and within the color identity,
+      without more Game Changers than the bracket allows
+    - Requests: the deck site, Scryfall's card collection, one EDHREC page, two Commander Spellbook requests and the
+      tag data, which is kept for a day. If EDHREC or Commander Spellbook fail, the analysis goes on without them
+
 #### Partial card names
 
 `get_card_details`, `check_commander_legality`, `get_card_rulings`, `get_card_price`, `get_card_image`,
@@ -289,7 +309,8 @@ Volunteers maintain the tags, so they may be incomplete; the output says so.
 
 #### Deck links
 
-`validate_deck`, `find_deck_combos` and `estimate_bracket` take either `commander` and `decklist`, or `deck_url`:
+`validate_deck`, `find_deck_combos`, `estimate_bracket` and `analyze_deck` take either `commander` and `decklist`,
+or `deck_url`:
 a link to a public deck on moxfield.com or archidekt.com.
 `suggest_cards_by_tag` takes the same arguments, but needs no decklist.
 Bare deck IDs are not accepted, because they do not say which site is meant.
@@ -344,6 +365,20 @@ Bare deck IDs are not accepted, because they do not say which site is meant.
       official Commander bracket guidance
     - Asks for one `N Card Name` per line as the result, the format Moxfield and Archidekt import
     - Clients list it in their prompt menu or as a slash command
+
+2. **build_constructed_deck** – Step-by-step workflow for building a legal 60-card deck without a commander
+    - Arguments: `format` (required; e.g. `pauper`, `modern`, `legacy`, `vintage`, `pioneer`, `standard`),
+      `idea` (a card, a strategy such as `mono-blue tempo`, or colors), `budget` as above,
+      and `sideboard` (`yes` by default, or `no`)
+    - Rejects Commander formats and Gladiator, a 100-card singleton format, with the list of accepted formats
+    - Covers deck size, the four-copy limit, a 15-card sideboard, restricted cards where the format has them,
+      Pauper's commons-only rule and rough land counts by curve
+    - Uses the banned list, legality checks and `search_cards` with `f:<format>`, Archidekt decks with the same
+      key card, `search_combos` for combo decks and `get_card_price` for a budget
+    - Asks for `validate_deck` with `format` where the tool supports it; where it does not, the client counts
+      the cards itself and checks their legality with one `search_cards` query of exact names
+    - Shows the main deck and the sideboard with two `show_cards` calls, and asks for each as its own import list
+    - The server has no metagame or tournament data, so the prompt tells the client not to claim any
 
 ### Building a Deck in a Conversation
 
@@ -649,6 +684,7 @@ mtg-mcp/
 │   │   ├── deckargs.go      # Deck arguments shared by the deck tools (decklist or deck link)
 │   │   ├── resources.go     # Resource handlers (Commander rules, banned list)
 │   │   ├── prompts.go       # Prompts (guided deck building)
+│   │   ├── prompt_constructed.go # Prompt for 60-card formats
 │   │   ├── card_cache.go         # In-memory cache for cards looked up by name
 │   │   ├── scryfall_handlers.go  # Scryfall tools (search, details, price, image, …)
 │   │   ├── moxfield_handlers.go  # Moxfield tools

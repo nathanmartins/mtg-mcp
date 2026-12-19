@@ -265,6 +265,7 @@ func (s *Server) registerTools(mcpServer *server.MCPServer) {
 	s.registerEDHRECTools(mcpServer)
 	s.registerSpellbookTools(mcpServer)
 	s.registerCardTagTools(mcpServer)
+	s.registerDeckAnalysisTool(mcpServer)
 }
 
 // registerCardImageTool registers the get_card_image tool and binds it to the

@@ -73,11 +73,9 @@ func TestPromptListedAndFetched(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListPrompts() error = %v", err)
 	}
-	if len(list.Prompts) != 1 || list.Prompts[0].Name != promptBuildCommanderDeck {
-		t.Fatalf("prompts = %+v, want only %s", list.Prompts, promptBuildCommanderDeck)
-	}
+	prompt := findPrompt(t, list.Prompts, promptBuildCommanderDeck)
 	required := make(map[string]bool)
-	for _, arg := range list.Prompts[0].Arguments {
+	for _, arg := range prompt.Arguments {
 		required[arg.Name] = arg.Required
 	}
 	for _, name := range []string{paramCommander, paramPartner, paramBracket, paramBudget, paramTheme} {
@@ -99,6 +97,18 @@ func TestPromptListedAndFetched(t *testing.T) {
 		!errors.Is(err, mcp.ErrInvalidParams) || !strings.Contains(err.Error(), `invalid bracket "6"`) {
 		t.Errorf("GetPrompt() with bracket 6: error = %v, want an invalid params error naming the bracket", err)
 	}
+}
+
+// findPrompt returns the listed prompt called name.
+func findPrompt(t *testing.T, prompts []mcp.Prompt, name string) mcp.Prompt {
+	t.Helper()
+	for _, prompt := range prompts {
+		if prompt.Name == name {
+			return prompt
+		}
+	}
+	t.Fatalf("prompts = %+v, want one called %s", prompts, name)
+	return mcp.Prompt{}
 }
 
 func TestParseDeckPromptArgs(t *testing.T) {
@@ -303,7 +313,6 @@ func TestDeckPromptNamesRegisteredTools(t *testing.T) {
 	s.Register(mcpServer)
 	const wantTools = "get_card_details get_edhrec_recommendations search_cards get_game_changers " +
 		"validate_deck find_deck_combos estimate_bracket show_cards"
-	identifier := regexp.MustCompile("`([a-z_]+)`")
 
 	for name, args := range map[string]deckPromptArgs{
 		"single commander": {commander: testAtraxa},
@@ -313,29 +322,37 @@ func TestDeckPromptNamesRegisteredTools(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			var tools, params, others []string
-			for _, match := range identifier.FindAllStringSubmatch(renderDeckPrompt(args), -1) {
-				tool := mcpServer.GetTool(match[1])
-				if tool == nil {
-					others = append(others, match[1])
-					continue
-				}
-				tools = append(tools, match[1])
-				for param := range tool.Tool.InputSchema.Properties {
-					params = append(params, param)
-				}
-			}
-			for _, other := range others {
-				if !slices.Contains(params, other) {
-					t.Errorf("`%s` is neither a registered tool nor a parameter of a named tool", other)
-				}
-			}
-			for want := range strings.FieldsSeq(wantTools) {
-				if !slices.Contains(tools, want) {
-					t.Errorf("the prompt does not name the tool %s", want)
-				}
-			}
+			checkPromptToolNames(t, mcpServer, renderDeckPrompt(args), wantTools)
 		})
+	}
+}
+
+// checkPromptToolNames checks that every name in backticks in text is a registered tool or a
+// parameter of a tool the text names, and that the text names each of wantTools.
+func checkPromptToolNames(t *testing.T, mcpServer *server.MCPServer, text, wantTools string) {
+	t.Helper()
+	identifier := regexp.MustCompile("`([a-z_]+)`")
+	var tools, params, others []string
+	for _, match := range identifier.FindAllStringSubmatch(text, -1) {
+		tool := mcpServer.GetTool(match[1])
+		if tool == nil {
+			others = append(others, match[1])
+			continue
+		}
+		tools = append(tools, match[1])
+		for param := range tool.Tool.InputSchema.Properties {
+			params = append(params, param)
+		}
+	}
+	for _, other := range others {
+		if !slices.Contains(params, other) {
+			t.Errorf("`%s` is neither a registered tool nor a parameter of a named tool", other)
+		}
+	}
+	for want := range strings.FieldsSeq(wantTools) {
+		if !slices.Contains(tools, want) {
+			t.Errorf("the prompt does not name the tool %s", want)
+		}
 	}
 }
 

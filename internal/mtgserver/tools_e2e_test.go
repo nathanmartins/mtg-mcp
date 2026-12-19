@@ -117,6 +117,16 @@ func toolE2ECases() map[string]toolE2ECase {
 				"lowest bracket 4, two-card combo", "- Notacard Foo\n",
 			},
 		},
+		// Loads the tag file, Atraxa's EDHREC page and Commander Spellbook's estimate and combos.
+		toolAnalyzeDeck: {
+			map[string]any{
+				paramCommander: testAtraxa, argDecklist: "1 Doubling Season\n1 Sol Ring\n10 Forest", paramBracket: 2.0,
+			},
+			[]string{
+				"# Deck analysis: " + testAtraxa, "**Main deck:** 12 cards, 10 lands", "Ramp 1/10 ⚠️",
+				"**Lands: 10**: aim for 36-39 in bracket 2", "most expensive: " + testDoublingSeason,
+			},
+		},
 		// Both cases load the real tag file; the second one also checks the otag search.
 		toolFindCardTags: {
 			map[string]any{paramName: testDoublingSeason},
