@@ -752,7 +752,7 @@ func TestHandleSearchArchidektDecksByFormat(t *testing.T) {
 		args map[string]any
 		want string
 	}{
-		"no format":          {map[string]any{paramCommander: testAtraxa}, "3|" + testAtraxa + "||"},
+		testCaseNoFormat:     {map[string]any{paramCommander: testAtraxa}, "3|" + testAtraxa + "||"},
 		"commander":          {map[string]any{paramCommander: testAtraxa, paramFormat: defaultFormat}, "3|" + testAtraxa + "||"},
 		"commander, bracket": {map[string]any{paramCommander: testAtraxa, paramBracket: 2.0}, "3|" + testAtraxa + "||2"},
 		"commander, card": {
@@ -762,7 +762,7 @@ func TestHandleSearchArchidektDecksByFormat(t *testing.T) {
 		"pauper, blank commander": {
 			map[string]any{paramFormat: testPauper, paramCard: testLightningBolt, paramCommander: ""}, "6||Lightning Bolt|",
 		},
-		"pauper commander": {
+		testCasePauperCommander: {
 			map[string]any{paramFormat: pauperCommanderFormat, paramCommander: testTymna}, "17|Tymna the Weaver||",
 		},
 	} {

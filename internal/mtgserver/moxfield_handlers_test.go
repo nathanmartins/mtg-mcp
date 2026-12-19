@@ -12,11 +12,12 @@ import (
 )
 
 const (
-	testModern          = "modern"
-	testMoxfieldPauper  = "Mono Red Madness"
-	testMoxfieldNotCard = "Counterspell"
-	testPauperEdh       = "pauperEdh"
-	testUnknownFormat   = "pdh"
+	testCaseNoFormat        = "no format"
+	testCasePauperCommander = "pauper commander"
+	testMoxfieldPauper      = "Mono Red Madness"
+	testMoxfieldNotCard     = "Counterspell"
+	testPauperEdh           = "pauperEdh"
+	testUnknownFormat       = "pdh"
 )
 
 // TestMoxfieldSearchFromRequest covers every format rule and argument combination: what reaches
@@ -29,7 +30,7 @@ func TestMoxfieldSearchFromRequest(t *testing.T) {
 		// want is format|Moxfield format|card name sent|commander|card|limit.
 		want string
 	}{
-		"no format":       {map[string]any{paramCommander: testAtraxa}, "commander|commander|" + testAtraxa + "|" + testAtraxa + "||10"},
+		testCaseNoFormat:  {map[string]any{paramCommander: testAtraxa}, "commander|commander|" + testAtraxa + "|" + testAtraxa + "||10"},
 		"commander, card": {map[string]any{paramCommander: testAtraxa, paramCard: testSolRing}, "commander|commander|" + testAtraxa + "|" + testAtraxa + "|Sol Ring|10"},
 		"pauper, card":    {bolt, "pauper|pauper|Lightning Bolt||Lightning Bolt|10"},
 		"pauper, blank commander": {
@@ -37,7 +38,7 @@ func TestMoxfieldSearchFromRequest(t *testing.T) {
 			"pauper|pauper|Lightning Bolt||Lightning Bolt|10",
 		},
 		"modern, any case": {map[string]any{paramFormat: "Modern", paramCard: testSolRing}, "modern|modern|Sol Ring||Sol Ring|10"},
-		"pauper commander": {
+		testCasePauperCommander: {
 			map[string]any{paramFormat: pauperCommanderFormat, paramCommander: testTymna},
 			"paupercommander|pauperEdh|Tymna the Weaver|Tymna the Weaver||10",
 		},
