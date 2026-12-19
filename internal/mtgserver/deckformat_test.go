@@ -143,7 +143,7 @@ func TestValidateDeckRejectsFormatArguments(t *testing.T) {
 			map[string]any{paramFormat: gladiatorFormat, argDecklist: pauperList},
 			"cannot check Gladiator decks yet",
 		},
-		"unknown format": {
+		testCaseUnknownFormat: {
 			map[string]any{paramFormat: "nope", argDecklist: pauperList},
 			"unsupported format",
 		},
