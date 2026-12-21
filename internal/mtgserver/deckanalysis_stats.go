@@ -219,6 +219,8 @@ type manaStats struct {
 	averageValue float64
 	tapped       []string
 	maybeTapped  []string
+	// tappedCopies and maybeTappedCopies count the copies of those lands.
+	tappedCopies, maybeTappedCopies int
 	// sources counts the lands that make each color; pipCounts the colored symbols in costs.
 	sources   map[scryfall.Color]int
 	pipCounts map[scryfall.Color]int
@@ -244,6 +246,8 @@ const hardCastPenalty = 0.15
 
 func (a *deckAnalysis) manaStats() manaStats {
 	stats := manaStats{sources: make(map[scryfall.Color]int), pipCounts: make(map[scryfall.Color]int)}
+	// A deck without a commander is played by two players, and the odds are for the one who goes first.
+	stats.library.OnThePlay = a.withoutCommander()
 	nonland, totalValue := 0, 0.0
 	for _, card := range a.cards {
 		stats.library.Cards += card.copies
@@ -265,8 +269,10 @@ func (a *deckAnalysis) manaStats() manaStats {
 		switch landTapState(card.card) {
 		case entersTappedAlways:
 			stats.tapped = append(stats.tapped, card.card.Name)
+			stats.tappedCopies += card.copies
 		case entersTappedSometimes:
 			stats.maybeTapped = append(stats.maybeTapped, card.card.Name)
+			stats.maybeTappedCopies += card.copies
 		case entersUntapped:
 		}
 	}
@@ -317,15 +323,21 @@ type pricedCard struct {
 	price float64
 }
 
-// prices adds up the US dollar prices of the deck's cards and lists them, the most expensive first.
-// It also returns how many distinct cards have no price.
+// prices adds up the US dollar prices of the deck's cards and its commanders, and lists them, the
+// most expensive first. It also returns how many distinct cards have no price.
 func (a *deckAnalysis) prices() (float64, []pricedCard, int) {
-	total, unpriced := 0.0, 0
-	var priced []pricedCard
 	cards := slices.Clone(a.cards)
 	for _, card := range a.commanders {
 		cards = append(cards, deckCard{card: card, copies: 1})
 	}
+	return priceCards(cards)
+}
+
+// priceCards adds up the US dollar prices of cards and lists them, the most expensive first. It also
+// returns how many distinct cards have no price.
+func priceCards(cards []deckCard) (float64, []pricedCard, int) {
+	total, unpriced := 0.0, 0
+	var priced []pricedCard
 	for _, card := range cards {
 		price, err := strconv.ParseFloat(card.card.Prices.USD, 64)
 		if err != nil || math.IsNaN(price) {

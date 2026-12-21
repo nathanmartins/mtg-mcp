@@ -261,6 +261,7 @@ func constructedSteps(args constructedPromptArgs) []string {
 	steps = append(steps,
 		constructedValidateStep(args),
 		"Fix every problem, keep the counts right, and check again until the deck passes.",
+		constructedAnalyzeStep(args),
 		constructedShowStep(args),
 	)
 	return steps
@@ -314,6 +315,18 @@ func constructedValidateStep(args constructedPromptArgs) string {
 		"`search_cards` query with `limit` 50, such as `f:%s (!\"Card A\" or !\"Card B\")`: a card missing from the result is not "+
 		"legal, or misspelled. Check those with `check_commander_legality` and `format` %s.",
 		args.format.Name, sideboard, args.format.Name, args.format.Name)
+}
+
+// constructedAnalyzeStep asks for the mana base tips of analyze_deck, where the tool takes the format.
+// Older versions of the tool analyze Commander decks only.
+func constructedAnalyzeStep(args constructedPromptArgs) string {
+	sideboard := ""
+	if args.sideboard {
+		sideboard = " and the sideboard as `sideboard`"
+	}
+	return fmt.Sprintf("If `analyze_deck` takes a `format`, call it with `format` %s, the main deck as `decklist`%s. "+
+		"Apply the tips on the mana base that fit the plan, such as more lands or more sources of a color, and "+
+		"check the deck again after changes. If it has no `format`, skip this step.", args.format.Name, sideboard)
 }
 
 // constructedShowStep presents the finished deck. One card per line keeps the quantities.
