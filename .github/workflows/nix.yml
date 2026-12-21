@@ -2,7 +2,8 @@ name: Nix
 
 on: # yamllint disable-line rule:truthy
   workflow_dispatch:
-  pull_request:
+  # After a merge, not on every PR commit, to save CI minutes.
+  push:
     branches: [main]
     paths:
       - "**.go"
@@ -12,8 +13,7 @@ on: # yamllint disable-line rule:truthy
       - flake.lock
       - .github/workflows/nix.yml
 
-# Writes the refreshed vendorHash back to the PR branch, Dependabot's included (its runs get a
-# read-only token unless the workflow asks for more).
+# Pushes the refreshed vendorHash to main. A push with GITHUB_TOKEN starts no new workflow run.
 permissions:
   contents: write
 
@@ -22,8 +22,8 @@ defaults:
     shell: bash -Eeuo pipefail {0}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -32,26 +32,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # A fork's PR branch exists only in the fork.
-          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ github.head_ref || github.ref }}
-          # Full history, to tell whether this PR itself changes go.mod or go.sum.
-          fetch-depth: 0
 
       - uses: DeterminateSystems/determinate-nix-action@cd3e3d6d91e9e7ba9b416a3ad5e5ea1fbc2c072f # v3.25.0
 
       # A go.sum change makes vendorHash stale, and the nix-darwin install of this tool then stops
-      # building. Build once; on a hash mismatch, write the hash Nix reports and build again to prove
-      # it. Push the fix only when this PR changes go.mod or go.sum: a hash commit on any other PR
-      # (a GitHub Actions bump) edits the same line as the Go modules PR, so whichever merges second
-      # conflicts, and Dependabot refuses to rebase a PR that has someone else's commit on it.
-      # A PR from a fork gets a read-only token, so there the run fails and names the hash to commit.
-      # Any other failure (the code no longer compiles) fails the run.
-      - name: Build, refreshing vendorHash if go.sum changed
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+      # building. Build once; on a hash mismatch, write the hash Nix reports, build again to prove it
+      # and push the fix to main. Any other failure (the code no longer compiles) fails the run.
+      - name: Build, refreshing vendorHash if it is stale
         run: |
           if out="$(nix build -L .#packages.x86_64-linux.default 2>&1)"; then
             exit 0
@@ -63,19 +50,9 @@ jobs:
           fi
           sed -i "s|vendorHash = \"[^\"]*\";|vendorHash = \"$hash\";|" flake.nix
           nix build -L .#packages.x86_64-linux.default
-          if [[ -n $BASE_SHA ]]; then
-            # A fork that lags behind does not have the base commit.
-            git fetch --no-tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$BASE_SHA"
-          fi
-          if [[ -n $BASE_SHA ]] && git diff --quiet "$(git merge-base "$BASE_SHA" HEAD)" HEAD -- go.mod go.sum; then
-            echo "::warning file=flake.nix::vendorHash on the base branch is stale; it should be $hash. Not pushing, because this PR does not change go.mod or go.sum."
-            exit 0
-          fi
-          if [[ $HEAD_REPO != "$GITHUB_REPOSITORY" ]]; then
-            echo "::error file=flake.nix::vendorHash is stale; set it to $hash. This run cannot push to a fork."
-            exit 1
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -am "build(nix): update vendorHash for go.sum change"
+          # Another merge may have landed while this ran.
+          git pull --rebase
           git push

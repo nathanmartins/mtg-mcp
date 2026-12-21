@@ -43,5 +43,5 @@ Run these before finishing; CI runs the same ones.
 - Keep commits small, one concern each, and make sure each one builds, tests and lints cleanly.
 - Logs go to stderr and the log file, never stdout: stdout is the MCP stdio transport.
 - After changing `go.mod` or `go.sum`, the Nix `vendorHash` in `flake.nix` must change too.
-  CI updates it on same-repo PRs; on a fork PR, copy the hash that the failed Nix job prints.
+  CI updates it on main after the merge, so a PR can leave it stale.
 - Commit messages and PR titles are one-line Conventional Commits, such as `fix(mtgserver): handle empty decklist`.
