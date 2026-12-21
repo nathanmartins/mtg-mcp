@@ -6,7 +6,8 @@ import (
 )
 
 // Instructions returns the text the server sends when a client connects. It covers what should happen
-// when the user asks for a deck in their own words instead of picking the build_commander_deck prompt.
+// when the user asks for a deck in their own words instead of picking the build_commander_deck or
+// build_constructed_deck prompt.
 // Clients may ignore or cut it, so descriptions and results of the tools repeat the main points.
 func Instructions() string {
 	return "Tools for Magic: The Gathering cards, rules, prices, decks and combos.\n\n" +
@@ -17,7 +18,9 @@ func Instructions() string {
 		"Building a Commander deck: " + bracketQuestion() + " " +
 		"Then collect ideas with `get_edhrec_recommendations` and `search_cards`, and check the list with " +
 		"`validate_deck` and `estimate_bracket` until it passes. Then call `analyze_deck` with the target bracket " +
-		"and apply the tips that fit the user's plan. " + showDeckHint() + "\n"
+		"and apply the tips that fit the user's plan. " + showDeckHint() + "\n\n" +
+		"Building a deck without a commander, such as Pauper: the user can start the `build_constructed_deck` " +
+		"prompt; either way, check the list with `validate_deck` and its `format` until it passes.\n"
 }
 
 // showChoicesHint tells the client to show the cards before it asks which one is meant: the user may

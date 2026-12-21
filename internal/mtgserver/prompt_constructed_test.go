@@ -20,7 +20,7 @@ const (
 
 func constructedTestFormat(t *testing.T, name string) formats.Format {
 	t.Helper()
-	format, err := formats.Find(name, constructedFormat)
+	format, err := formats.Find(name, formats.HasSixtyCardDecks)
 	if err != nil {
 		t.Fatalf("formats.Find(%q) error = %v", name, err)
 	}
@@ -71,16 +71,6 @@ func TestConstructedPromptListedAndFetched(t *testing.T) {
 			!strings.Contains(err.Error(), "accepted: standard, pioneer, modern") {
 			t.Errorf("GetPrompt() with format %s: error = %v, want an invalid params error with the accepted list",
 				rejected, err)
-		}
-	}
-}
-
-func TestConstructedFormat(t *testing.T) {
-	t.Parallel()
-	for _, format := range formats.All() {
-		want := !format.HasCommander && format.Name != formatGladiator
-		if got := constructedFormat(format); got != want {
-			t.Errorf("constructedFormat(%s) = %t, want %t", format.Name, got, want)
 		}
 	}
 }
@@ -284,7 +274,7 @@ func TestConstructedPromptNamesRegisteredTools(t *testing.T) {
 		"validate_deck show_cards"
 
 	for _, format := range formats.All() {
-		if !constructedFormat(format) {
+		if !formats.HasSixtyCardDecks(format) {
 			continue
 		}
 		t.Run(format.Name, func(t *testing.T) {

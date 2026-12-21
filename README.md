@@ -977,10 +977,10 @@ Potential improvements:
 - [x] Archidekt deck fetching and user deck lists
 - [ ] Direct LigaMagic integration for accurate BRL pricing
 - [x] Caching layer for frequently accessed cards
-- [ ] Bulk deck validation with full color identity checking
-- [ ] Card image retrieval
+- [x] Bulk deck validation with full color identity checking
+- [x] Card image retrieval
 - [ ] Price history tracking
-- [ ] Deck building suggestions based on EDHREC data
+- [x] Deck building suggestions based on EDHREC data
 - [x] EDH bracket filtering and display for Archidekt decks
 - [x] Commander power level estimation (compute a bracket from a decklist)
 
