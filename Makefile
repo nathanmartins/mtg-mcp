@@ -13,13 +13,10 @@ BINARY_NAME=mtg-mcp
 GOPATH_BIN=$(shell go env GOPATH)/bin
 COVERAGE_FILE=coverage.out
 
-# Detect OS for cross-platform compatibility
-UNAME_S := $(shell uname -s)
-ifeq ($(UNAME_S),Darwin)
-    OS := darwin
-else
-    OS := linux
-endif
+# Build for the host platform by default.
+# Override to cross-compile, for example: make build GOOS=linux GOARCH=amd64
+GOOS ?= $(shell go env GOOS)
+GOARCH ?= $(shell go env GOARCH)
 
 # Build flags
 VERSION=$(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
@@ -43,8 +40,8 @@ help:
 
 ## build: Build the binary
 build:
-	@echo "Building binary for $(OS)..."
-	CGO_ENABLED=0 GOOS=$(OS) GOARCH=amd64 $(GOBUILD) $(LDFLAGS) -o $(BINARY_NAME) -v ./cmd/mtg-mcp
+	@echo "Building binary for $(GOOS)/$(GOARCH)..."
+	CGO_ENABLED=0 GOOS=$(GOOS) GOARCH=$(GOARCH) $(GOBUILD) $(LDFLAGS) -o $(BINARY_NAME) -v ./cmd/mtg-mcp
 
 ## test-unit: Run unit tests only (fast)
 test-unit:

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/nathanmartins/mtg-mcp/internal/archidekt"
+	"github.com/nathanmartins/mtg-mcp/internal/formats"
 )
 
 const (
@@ -140,7 +141,7 @@ func TestValidateDeckRejectsFormatArguments(t *testing.T) {
 			"cannot check Brawl decks yet",
 		},
 		"Gladiator": {
-			map[string]any{paramFormat: gladiatorFormat, argDecklist: pauperList},
+			map[string]any{paramFormat: formats.Gladiator, argDecklist: pauperList},
 			"cannot check Gladiator decks yet",
 		},
 		testCaseUnknownFormat: {

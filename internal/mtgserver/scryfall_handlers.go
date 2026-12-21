@@ -29,9 +29,6 @@ var (
 // pauperCommanderFormat is the canonical name of the Pauper Commander format.
 const pauperCommanderFormat = "paupercommander"
 
-// gladiatorFormat is the format of 100-card singleton decks without a commander.
-const gladiatorFormat = "gladiator"
-
 // Deck rules of the formats without a commander (Comprehensive Rules 100.2a, 100.4a).
 const (
 	minMainDeckSize  = 60
@@ -958,17 +955,9 @@ func validateFormatArg(args map[string]any) (formats.Format, error) {
 }
 
 // validatable reports whether validate_deck knows the deck rules of format: those of Commander and
-// Pauper Commander, or those of constructed decks of at least 60 cards. Gladiator has 100-card
-// singleton decks without a commander.
+// Pauper Commander, or those of constructed decks of at least 60 cards.
 func validatable(format formats.Format) bool {
-	switch format.Name {
-	case defaultFormat, pauperCommanderFormat:
-		return true
-	case gladiatorFormat:
-		return false
-	default:
-		return !format.HasCommander
-	}
+	return format.Name == defaultFormat || format.Name == pauperCommanderFormat || formats.HasSixtyCardDecks(format)
 }
 
 // deckReport accumulates validate_deck output and counts the problems it reports.

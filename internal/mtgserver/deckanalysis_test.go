@@ -84,6 +84,8 @@ func analysisCards() map[string]map[string]any {
 			anCrypt, "Artifact", "{0}", 0, "", nil, []string{"C"}, "200.00"),
 		anHalimar: analysisCard(
 			anHalimar, "Land", "", 0, "This land enters tapped.", blue, blue, "0.30"),
+		testMountain: analysisCard(
+			testMountain, "Basic Land — Mountain", "", 0, "", nil, []string{"R"}, "0.10"),
 	}
 	cards[anRhystic]["game_changer"] = true
 	cards[anCrypt]["legalities"] = map[string]string{defaultFormat: "banned"}

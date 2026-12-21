@@ -137,3 +137,13 @@ func TestMoxfieldName(t *testing.T) {
 		t.Errorf("Moxfield names %q, want %q", got, want)
 	}
 }
+
+func TestHasSixtyCardDecks(t *testing.T) {
+	t.Parallel()
+	for _, format := range All() {
+		want := !format.HasCommander && format.Name != Gladiator
+		if got := HasSixtyCardDecks(format); got != want {
+			t.Errorf("HasSixtyCardDecks(%s) = %t, want %t", format.Name, got, want)
+		}
+	}
+}

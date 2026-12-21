@@ -283,23 +283,42 @@ Volunteers maintain the tags, so they may be incomplete; the output says so.
 
 #### Deck analysis (1 tool)
 
-1. **analyze_deck** – Stats for a Commander deck and up to 10 tips, the most important first, that name cards
-    - Takes the same deck arguments as `find_deck_combos`, including `deck_url`
-    - Optional `bracket` (1–5) to aim at; by default the lowest bracket the deck fits now, as `estimate_bracket` finds it
+1. **analyze_deck** – Stats for a deck and up to 10 tips, the most important first
+    - Takes the same deck arguments as `validate_deck`, including `deck_url`, `format` and `sideboard`.
+      Without `format`, a linked deck is analyzed by its own format if the tool knows it, otherwise as a Commander deck
     - Optional `turn` (default 4) for the odds of mana screw (two land drops behind) and flood (three lands ahead)
-    - Stats: mana curve and average mana value, land count, lands that enter tapped,
-      lands making each color against the colored pips, opening hand odds and the price by Scryfall's USD prices
     - The chance to cast each card on curve, by the hypergeometric distribution over its lands of the right color;
       cards whose colors lower that chance by 15 points or more are flagged
-    - Card roles from Scryfall's community tags: ramp, card draw, spot removal, board wipes, counterspells, tutors and
-      protection, against rough targets for the bracket. The output says they are guidance
-    - Tips: what keeps the deck out of the target bracket, too few or too many lands, colors with too few sources,
-      roles below target, lands that enter tapped, popular EDHREC cards for the commander that the deck lacks,
-      combos one card away (none below bracket 3, no two-card combos below bracket 4) and cards to cut
-    - Suggested cards come from the commander's EDHREC page, legal and within the color identity,
-      without more Game Changers, or more permanent fast mana among them, than the bracket allows
-    - Requests: the deck site, Scryfall's card collection, one EDHREC page, two Commander Spellbook requests and the
-      tag data, which is kept for a day. If EDHREC or Commander Spellbook fail, the analysis goes on without them
+    - Commander:
+        - Optional `bracket` (1–5) to aim at; by default the lowest bracket the deck fits now,
+          as `estimate_bracket` finds it
+        - Stats: mana curve and average mana value, land count, lands that enter tapped,
+          lands making each color against the colored pips, opening hand odds and the price by Scryfall's USD prices
+        - Card roles from Scryfall's community tags: ramp, card draw, spot removal, board wipes, counterspells,
+          tutors and protection, against rough targets for the bracket. The output says they are guidance
+        - Tips: what keeps the deck out of the target bracket, too few or too many lands, colors with too few
+          sources, roles below target, lands that enter tapped, popular EDHREC cards for the commander that the
+          deck lacks, combos one card away (none below bracket 3, no two-card combos below bracket 4) and cards to cut
+        - Suggested cards come from the commander's EDHREC page, legal and within the color identity,
+          without more Game Changers, or more permanent fast mana among them, than the bracket allows
+        - Requests: the deck site, Scryfall's card collection, one EDHREC page, two Commander Spellbook requests and
+          the tag data, which is kept for a day. If EDHREC or Commander Spellbook fail, the analysis goes on without them
+    - Formats without a commander, such as `pauper` or `modern` (the formats `validate_deck` checks by the
+      60-card rules):
+        - The same mana figures for the real deck size, on the play: a 60-card deck sees 10 cards by turn 4,
+          not 11, as the first player skips the first draw. The sideboard is left out of the odds
+        - Card role counts from the same tags, without targets: there are no common targets for 60-card decks
+        - The price of the main deck and of the sideboard
+        - Tips on the mana base only: too few lands, colors with too few sources, and more than four lands that
+          always enter tapped. "Too few lands" means that, by the lands alone, the nonland cards can be cast on
+          curve in less than 70% of games on average; the tip says how many more lands reach it.
+          These thresholds are this server's rough guidance, not a published standard
+        - No brackets, Game Changers, EDHREC suggestions or Commander Spellbook requests; the output points to
+          `search_combos` with `format` for combos
+        - Requests: the deck site, Scryfall's card collection and the tag data
+    - Pauper Commander and the other Commander-like formats are rejected as `format`, since the Commander advice
+      does not fit them. A linked Pauper Commander deck is rejected too, unless `format` is `commander`;
+      a linked deck in another Commander-like format is analyzed as a Commander deck, as before, and the output says so
 
 #### Partial card names
 
@@ -325,7 +344,7 @@ Bare deck IDs are not accepted, because they do not say which site is meant.
 - If the deck has no commander marked, pass `commander` (and `partner`); one copy of each is taken out of the main deck.
   If it has, they can be omitted, and naming a different commander is an error
 - Maybeboard, tokens, attractions and stickers are left out.
-  The sideboard is only read by `validate_deck` for formats without a commander
+  The sideboard is only read by `validate_deck` and `analyze_deck` for formats without a commander
 - On Archidekt, a card's first category decides: it is in the sideboard if that is the sideboard, and left out if that
   is a category not included in the deck
 - A companion, or an Oathbreaker signature spell on Moxfield, is named in the output but not checked
@@ -422,6 +441,7 @@ The rarity comes from the printings Scryfall lists, so a printing it does not kn
       key card, `search_combos` for combo decks and `get_card_price` for a budget
     - Asks for `validate_deck` with `format` where the tool supports it; where it does not, the client counts
       the cards itself and checks their legality with one `search_cards` query of exact names
+    - Then asks for `analyze_deck` with `format`, if the tool takes it, and for the mana base tips that fit the plan
     - Shows the main deck and the sideboard with two `show_cards` calls, and asks for each as its own import list
     - The server has no metagame or tournament data, so the prompt tells the client not to claim any
 
@@ -769,7 +789,7 @@ make help
 # Run all checks (format, lint, unit tests)
 make check
 
-# Build the binary
+# Build the binary for this machine (cross-compile: make build GOOS=linux GOARCH=amd64)
 make build
 
 # Run unit tests (fast)
@@ -793,7 +813,7 @@ make ci
 | Command                      | Description                                        |
 |------------------------------|----------------------------------------------------|
 | `make help`                  | Show all available commands                        |
-| `make build`                 | Build the binary                                   |
+| `make build`                 | Build the binary for this machine                  |
 | `make test-unit`             | Run unit tests only (fast, skips E2E)              |
 | `make test-e2e`              | Run E2E tests only                                 |
 | `make test`                  | Run all tests (unit + E2E)                         |
@@ -978,10 +998,10 @@ Potential improvements:
 - [x] Archidekt deck fetching and user deck lists
 - [ ] Direct LigaMagic integration for accurate BRL pricing
 - [x] Caching layer for frequently accessed cards
-- [ ] Bulk deck validation with full color identity checking
-- [ ] Card image retrieval
+- [x] Bulk deck validation with full color identity checking
+- [x] Card image retrieval
 - [ ] Price history tracking
-- [ ] Deck building suggestions based on EDHREC data
+- [x] Deck building suggestions based on EDHREC data
 - [x] EDH bracket filtering and display for Archidekt decks
 - [x] Commander power level estimation (compute a bracket from a decklist)
 

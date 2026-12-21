@@ -20,17 +20,7 @@ const (
 	constructedMinDeckSize  = 60
 	constructedMaxCopies    = 4
 	constructedSideboardMax = 15
-
-	// formatGladiator is a 100-card singleton format without a commander, which the
-	// 60-card rules of the prompt do not fit.
-	formatGladiator = "gladiator"
 )
-
-// constructedFormat reports whether the build_constructed_deck prompt covers the format: every
-// format without a commander except Gladiator. Commander formats have their own deck rules.
-func constructedFormat(f formats.Format) bool {
-	return formats.OnScryfall(f) && !f.HasCommander && f.Name != formatGladiator
-}
 
 func hasCommander(f formats.Format) bool { return f.HasCommander }
 
@@ -53,7 +43,7 @@ func (s *Server) registerConstructedPrompt(mcpServer *server.MCPServer) {
 		),
 		mcp.WithArgument(paramFormat,
 			mcp.RequiredArgument(),
-			mcp.ArgumentDescription("Format (accepted: "+formats.Names(constructedFormat)+")"),
+			mcp.ArgumentDescription("Format (accepted: "+formats.Names(formats.HasSixtyCardDecks)+")"),
 		),
 		mcp.WithArgument(paramIdea,
 			mcp.ArgumentDescription(
@@ -100,9 +90,9 @@ func parseConstructedPromptArgs(raw map[string]string) (constructedPromptArgs, e
 	name := strings.TrimSpace(raw[paramFormat])
 	if name == "" {
 		return constructedPromptArgs{}, fmt.Errorf("%w %s: a format is required (accepted: %s)",
-			errInvalid, paramFormat, formats.Names(constructedFormat))
+			errInvalid, paramFormat, formats.Names(formats.HasSixtyCardDecks))
 	}
-	format, err := formats.Find(name, constructedFormat)
+	format, err := formats.Find(name, formats.HasSixtyCardDecks)
 	if err != nil {
 		err = fmt.Errorf("%w %s: %w", errInvalid, paramFormat, err)
 		if _, isCommander := formats.Find(name, hasCommander); isCommander == nil {
@@ -271,6 +261,7 @@ func constructedSteps(args constructedPromptArgs) []string {
 	steps = append(steps,
 		constructedValidateStep(args),
 		"Fix every problem, keep the counts right, and check again until the deck passes.",
+		constructedAnalyzeStep(args),
 		constructedShowStep(args),
 	)
 	return steps
@@ -324,6 +315,18 @@ func constructedValidateStep(args constructedPromptArgs) string {
 		"`search_cards` query with `limit` 50, such as `f:%s (!\"Card A\" or !\"Card B\")`: a card missing from the result is not "+
 		"legal, or misspelled. Check those with `check_commander_legality` and `format` %s.",
 		args.format.Name, sideboard, args.format.Name, args.format.Name)
+}
+
+// constructedAnalyzeStep asks for the mana base tips of analyze_deck, where the tool takes the format.
+// Older versions of the tool analyze Commander decks only.
+func constructedAnalyzeStep(args constructedPromptArgs) string {
+	sideboard := ""
+	if args.sideboard {
+		sideboard = " and the sideboard as `sideboard`"
+	}
+	return fmt.Sprintf("If `analyze_deck` takes a `format`, call it with `format` %s, the main deck as `decklist`%s. "+
+		"Apply the tips on the mana base that fit the plan, such as more lands or more sources of a color, and "+
+		"check the deck again after changes. If it has no `format`, skip this step.", args.format.Name, sideboard)
 }
 
 // constructedShowStep presents the finished deck. One card per line keeps the quantities.
