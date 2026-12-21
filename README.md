@@ -788,7 +788,7 @@ make help
 # Run all checks (format, lint, unit tests)
 make check
 
-# Build the binary
+# Build the binary for this machine (cross-compile: make build GOOS=linux GOARCH=amd64)
 make build
 
 # Run unit tests (fast)
@@ -812,7 +812,7 @@ make ci
 | Command                      | Description                                        |
 |------------------------------|----------------------------------------------------|
 | `make help`                  | Show all available commands                        |
-| `make build`                 | Build the binary                                   |
+| `make build`                 | Build the binary for this machine                  |
 | `make test-unit`             | Run unit tests only (fast, skips E2E)              |
 | `make test-e2e`              | Run E2E tests only                                 |
 | `make test`                  | Run all tests (unit + E2E)                         |
