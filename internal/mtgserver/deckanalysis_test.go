@@ -500,3 +500,37 @@ func TestCardsWithALandFace(t *testing.T) {
 		}
 	}
 }
+
+// TestSuggesterFastMana checks that suggestions keep to the target's limits on Game Changers and on
+// the permanent fast mana among them.
+func TestSuggesterFastMana(t *testing.T) {
+	t.Parallel()
+	card := func(name string, gameChanger bool) scryfall.Card {
+		return scryfall.Card{
+			Name: name, GameChanger: &gameChanger,
+			Legalities: scryfall.Legalities{Commander: scryfall.LegalityLegal},
+		}
+	}
+	deck := []deckCard{{card: card("Mana Vault", true), copies: 1}, {card: card("Ancient Tomb", true), copies: 1}}
+	var popular []popularCard
+	for _, c := range []scryfall.Card{
+		card("Mox Diamond", true), card("Chrome Mox", true), card(anRhystic, true), card(testSolRing, false),
+	} {
+		popular = append(popular, popularCard{name: c.Name, inclusion: 1, card: &c})
+	}
+	for target, want := range map[int][]string{
+		2: {testSolRing},
+		3: {anRhystic, testSolRing},
+		4: {"Mox Diamond", anRhystic, testSolRing},
+		5: {"Mox Diamond", "Chrome Mox", anRhystic, testSolRing},
+	} {
+		analysis := &deckAnalysis{cards: deck, popular: popular, target: target}
+		var got []string
+		for _, picked := range analysis.newSuggester().pick(len(popular), func(scryfall.Card) bool { return true }) {
+			got = append(got, picked.name)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("bracket %d: picked %q, want %q", target, got, want)
+		}
+	}
+}

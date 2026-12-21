@@ -150,12 +150,6 @@ func FormatEstimate(estimate *Estimate, deck Deck, unknown []string, limit int) 
 	_, _ = fmt.Fprintf(&out, "**Cards rated:** %d, commanders included\n",
 		estimate.count(func(ClassifiedCard) bool { return true }))
 	writeUnrecognized(&out, unknown)
-	// Fast mana could only raise the result to 4, or to 5 with more than three Game Changers.
-	if gameChangers > 0 && lowest < bracketHighPower ||
-		gameChangers > maxGameChangersClash && lowest < bracketUnlimited {
-		out.WriteString("\n⚠️ **Not checked:** permanent fast mana among the Game Changers. Bracket 3 allows none " +
-			"and bracket 4 at most three, so the deck may belong higher.\n")
-	}
 
 	_, _ = fmt.Fprintf(&out, "\n## Cards measured against the official limits of %s\n\n", officialRulesDate)
 	if !slices.ContainsFunc(estimate.Cards, func(card ClassifiedCard) bool {
@@ -166,6 +160,9 @@ func FormatEstimate(estimate *Estimate, deck Deck, unknown []string, limit int) 
 	estimate.writeCards(&out, "Banned or not legal in Commander", "no bracket allows them", isBanned)
 	estimate.writeCards(&out, "Game Changers", fmt.Sprintf(
 		"lowest bracket %d; none in 1-2, up to 3 in bracket 3, up to 6 in bracket 4", gameChangersAllow), isGameChanger)
+	estimate.writeCards(&out, "Permanent fast mana among the Game Changers", fmt.Sprintf(
+		"lowest bracket %d; none in 1-3, up to 3 in bracket 4", fastManaBracket(estimate.count(isFastMana))),
+		isFastMana)
 	estimate.writeCards(&out, "Mass land denial", "only bracket 5 allows it", isLandDenial)
 	estimate.writeCards(&out, "Extra turns", fmt.Sprintf(
 		"lowest bracket %d; brackets 1-3 expect no plan to take more than one, as a rule of thumb one card",

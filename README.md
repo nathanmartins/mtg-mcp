@@ -254,7 +254,8 @@ The name of each combo links to its Commander Spellbook page.
     - Takes the same deck arguments as `find_deck_combos`, including `deck_url`
     - Lowest official bracket the deck fits, by the limits Wizards announced on December 14, 2026
     - Reasons: Game Changers, mass land denial, extra turns, banned cards and two-card combos
-    - Permanent fast mana is not checked, because the API does not flag it; the output says so
+    - Permanent fast mana among the Game Changers, by the cards the announcement lists:
+      none in brackets 1-3, at most three in bracket 4
     - Also shows Commander Spellbook's own tag (e.g. `Ruthless`), an older scale that is not an official bracket
     - Optional `limit` for the combos shown (default 10, max 50); the rest is counted
     - An automatic estimate from cards and combos, not an official rating
@@ -299,7 +300,7 @@ Volunteers maintain the tags, so they may be incomplete; the output says so.
           sources, roles below target, lands that enter tapped, popular EDHREC cards for the commander that the
           deck lacks, combos one card away (none below bracket 3, no two-card combos below bracket 4) and cards to cut
         - Suggested cards come from the commander's EDHREC page, legal and within the color identity,
-          without more Game Changers than the bracket allows
+          without more Game Changers, or more permanent fast mana among them, than the bracket allows
         - Requests: the deck site, Scryfall's card collection, one EDHREC page, two Commander Spellbook requests and
           the tag data, which is kept for a day. If EDHREC or Commander Spellbook fail, the analysis goes on without them
     - Formats without a commander, such as `pauper` or `modern` (the formats `validate_deck` checks by the

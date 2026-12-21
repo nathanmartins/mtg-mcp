@@ -267,6 +267,8 @@ func TestRenderDeckPrompt(t *testing.T) {
 			args: deckPromptArgs{commander: testAtraxa, bracket: 3, budget: "150 EUR", theme: testThemeInfect},
 			want: []string{
 				"- Target bracket: 3", "Bracket 3 (", "Up to three Game Changers",
+				"Permanent fast mana means these Game Changers: Ancient Tomb, Chrome Mox,",
+				"the estimate counts Game Changers and the permanent fast mana among them",
 				"- Budget for the whole deck: 150 EUR", "`get_card_price`", "`price_tier`",
 				"- Theme: " + testThemeInfect,
 			},
@@ -276,6 +278,7 @@ func TestRenderDeckPrompt(t *testing.T) {
 				"may also name",
 				"Bracket 2 (",
 				"Bracket 4 (",
+				"count it yourself",
 				"%!",
 			},
 		},
