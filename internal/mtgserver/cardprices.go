@@ -1,10 +1,36 @@
 package mtgserver
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/BlueMonday/go-scryfall"
 )
+
+// PriceMarket is a marketplace whose prices the card view can show. The zero value leaves the
+// choice to the view, which goes by the region of the user.
+type PriceMarket string
+
+// The marketplaces Scryfall has prices of printed cards from.
+const (
+	PriceMarketCardmarket PriceMarket = "cardmarket"
+	PriceMarketTCGplayer  PriceMarket = "tcgplayer"
+)
+
+var errUnknownPriceMarket = errors.New("unknown price market")
+
+// ParsePriceMarket reads the name of a marketplace in any case. An empty name is valid and leaves
+// the choice open.
+func ParsePriceMarket(name string) (PriceMarket, error) {
+	switch market := PriceMarket(strings.ToLower(strings.TrimSpace(name))); market {
+	case "", PriceMarketCardmarket, PriceMarketTCGplayer:
+		return market, nil
+	default:
+		return "", fmt.Errorf("%w %q: expected %s or %s",
+			errUnknownPriceMarket, name, PriceMarketCardmarket, PriceMarketTCGplayer)
+	}
+}
 
 // finishEtched is a Scryfall finish that the client library has no constant for.
 const finishEtched scryfall.Finish = "etched"
@@ -34,8 +60,15 @@ func newCardPrices(prices scryfall.Prices) cardPrices {
 	return cardPrices{}
 }
 
-// text lists the prices in both currencies, or returns "" if there are none.
-func (p cardPrices) text() string {
+// text returns the price on the given marketplace. If there is none, or no marketplace is given,
+// it lists the prices there are, or returns "".
+func (p cardPrices) text(market PriceMarket) string {
+	switch {
+	case market == PriceMarketCardmarket && p.EUR != "":
+		p.USD = ""
+	case market == PriceMarketTCGplayer && p.USD != "":
+		p.EUR = ""
+	}
 	var prices []string
 	if p.USD != "" {
 		prices = append(prices, "$"+p.USD)

@@ -2,6 +2,7 @@ package mtgserver
 
 import (
 	"encoding/json/v2"
+	"net/http"
 	"testing"
 
 	"github.com/BlueMonday/go-scryfall"
@@ -50,8 +51,52 @@ func TestNewCardPrices(t *testing.T) {
 			if string(got) != tc.wantJSON {
 				t.Errorf("JSON = %s, want %s", got, tc.wantJSON)
 			}
-			if text := prices.text(); text != tc.wantText {
+			if text := prices.text(""); text != tc.wantText {
 				t.Errorf("text = %q, want %q", text, tc.wantText)
+			}
+		})
+	}
+}
+
+// TestShowCardsPriceMarket checks that the marketplace asked for in a call beats the server
+// setting, and that the view gets the result.
+func TestShowCardsPriceMarket(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		setting  PriceMarket
+		argument string
+		market   PriceMarket
+		want     []string
+	}{
+		"no choice": {want: []string{"$3.50 / €3.25", "$7.50"}},
+		"setting": {
+			setting: PriceMarketCardmarket, market: PriceMarketCardmarket,
+			want: []string{" | €3.25", " | $7.50"},
+		},
+		"argument beats setting": {
+			setting: PriceMarketCardmarket, argument: "TCGplayer", market: PriceMarketTCGplayer,
+			want: []string{" | $3.50 (no picture", " | $7.50"},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newTestScryfallServer(t, func(w http.ResponseWriter, _ *http.Request) {
+				jsonResponse(w, `{"object":"list","data":[
+					{"name":"Sol Ring","prices":{"usd":"3.50","eur":"3.25"}},
+					{"name":"Dollars Only","prices":{"usd":"7.50"}}]}`)
+			})
+			WithPriceMarket(tc.setting)(s)
+			res, err := s.handleShowCards(t.Context(), toolRequest(map[string]any{
+				paramCards: "Sol Ring\nDollars Only", paramPriceMarket: tc.argument,
+			}))
+			if err != nil || res.IsError {
+				t.Fatalf("handleShowCards() = %+v, %v", res, err)
+			}
+			assertContainsAll(t, resultText(t, res), tc.want...)
+			data, ok := res.StructuredContent.(cardViewData)
+			if !ok || data.PriceMarket != tc.market {
+				t.Errorf("structured content = %+v, want market %q", res.StructuredContent, tc.market)
 			}
 		})
 	}

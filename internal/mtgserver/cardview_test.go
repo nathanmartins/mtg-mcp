@@ -248,6 +248,10 @@ func TestHandleShowCardsErrors(t *testing.T) {
 			body: `{"object":"list","data":[]}`,
 			want: "Cards not found: nope",
 		},
+		"unknown price market": {
+			args: map[string]any{paramCards: testSolRing, paramPriceMarket: "ebay"},
+			want: "expected cardmarket or tcgplayer",
+		},
 		"lookup failure": {
 			args: map[string]any{paramCards: testSolRing},
 			body: "not json",

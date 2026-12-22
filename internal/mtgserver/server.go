@@ -56,16 +56,26 @@ type Server struct {
 	// fetchExchangeRate reaches the currency API. New wires the live implementation; tests
 	// substitute a stub.
 	fetchExchangeRate func(ctx context.Context) (float64, error)
+	// priceMarket is the marketplace the card view prefers, or empty to go by the region.
+	priceMarket PriceMarket
+}
+
+// Option changes a setting of the server.
+type Option func(*Server)
+
+// WithPriceMarket sets the marketplace whose prices the card view shows by default.
+func WithPriceMarket(market PriceMarket) Option {
+	return func(s *Server) { s.priceMarket = market }
 }
 
 // New creates a new MTG Commander MCP server.
-func New() (*Server, error) {
+func New(options ...Option) (*Server, error) {
 	client, err := newScryfallClient()
 	if err != nil {
 		return nil, fmt.Errorf("failed to create Scryfall client: %w", err)
 	}
 
-	return &Server{
+	s := &Server{
 		scryfallClient: newCardClient(client),
 		moxfield:       moxfield.NewClient(),
 		archidekt:      archidekt.NewClient(),
@@ -75,7 +85,11 @@ func New() (*Server, error) {
 		cardTags:       &cardtags.Cache{},
 
 		fetchExchangeRate: getUSDToBRLRate,
-	}, nil
+	}
+	for _, option := range options {
+		option(s)
+	}
+	return s, nil
 }
 
 // Register adds every MTG tool, resource and prompt to mcpServer.

@@ -21,6 +21,7 @@ import (
 const (
 	paramCards       = "cards"
 	paramGroupByType = "group_by_type"
+	paramPriceMarket = "price_market"
 
 	// cardViewURI is the MCP Apps view linked from show_cards.
 	cardViewURI = "ui://mtg-cards"
@@ -53,6 +54,9 @@ type cardViewData struct {
 	Groups   []string `json:"groups"`
 	Grouped  bool     `json:"grouped"`
 	NotFound []string `json:"not_found,omitempty"`
+	// PriceMarket is the marketplace asked for in this call or set for the server. If it is empty,
+	// the view goes by the region of the user.
+	PriceMarket PriceMarket `json:"price_market,omitempty"`
 }
 
 // cardViewCard is one card. The view uses its oracle ID to load the other printings.
@@ -120,6 +124,13 @@ func (s *Server) registerCardView(mcpServer *server.MCPServer) {
 				"If true, group the cards by type and sort them by mana value. Use it for decks (default: false)",
 			),
 		),
+		mcp.WithString(paramPriceMarket,
+			mcp.Description(
+				"Marketplace to show prices from. Set it only if the user asks for one; "+
+					"otherwise the server setting or the region of the user decides",
+			),
+			mcp.Enum(string(PriceMarketCardmarket), string(PriceMarketTCGplayer)),
+		),
 	)
 	tool.Meta = mcp.NewMetaFromMap(map[string]any{
 		metaKeyUI: map[string]any{metaKeyResourceURI: cardViewURI},
@@ -146,6 +157,10 @@ func (s *Server) handleShowCards(
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
+	market, err := ParsePriceMarket(request.GetString(paramPriceMarket, ""))
+	if err != nil {
+		return mcp.NewToolResultError(fmt.Sprintf("invalid %s: %v", paramPriceMarket, err)), nil
+	}
 	commanders := parseDecklistString(request.GetString(paramCommander, ""))
 	names := slices.Concat(commanders, parseDecklistString(raw))
 	if count := countCards(names); count == 0 || count > maxCardViewCards {
@@ -165,6 +180,7 @@ func (s *Server) handleShowCards(
 	data := newCardViewData(names, len(commanders), found)
 	data.Grouped = request.GetBool(paramGroupByType, false)
 	data.NotFound = notFound
+	data.PriceMarket = cmp.Or(market, s.priceMarket)
 	return mcp.NewToolResultStructured(data, data.text()), nil
 }
 
@@ -282,7 +298,7 @@ func cardViewImages(card scryfall.Card) []cardViewImage {
 }
 
 // text renders the cards as Markdown links, for clients that do not draw the view. The region of
-// the user is unknown here, so it gives the prices in both currencies.
+// the user is unknown here, so it gives the prices in both currencies unless a marketplace is set.
 func (d cardViewData) text() string {
 	var out strings.Builder
 	out.WriteString("# Cards\n\n")
@@ -294,11 +310,11 @@ func (d cardViewData) text() string {
 				count += card.Quantity
 			}
 			_, _ = fmt.Fprintf(&out, "**%s (%d):**\n", title, count)
-			writeCardLinks(&out, cards)
+			writeCardLinks(&out, cards, d.PriceMarket)
 			out.WriteString("\n")
 		}
 	} else {
-		writeCardLinks(&out, d.Cards)
+		writeCardLinks(&out, d.Cards, d.PriceMarket)
 	}
 	if len(d.NotFound) > 0 {
 		_, _ = fmt.Fprintf(&out, "\nNot found: %s\n", strings.Join(d.NotFound, ", "))
@@ -306,7 +322,7 @@ func (d cardViewData) text() string {
 	return out.String()
 }
 
-func writeCardLinks(out *strings.Builder, cards []cardViewCard) {
+func writeCardLinks(out *strings.Builder, cards []cardViewCard, market PriceMarket) {
 	for _, card := range cards {
 		out.WriteString("- ")
 		if card.Quantity > 1 {
@@ -316,7 +332,7 @@ func writeCardLinks(out *strings.Builder, cards []cardViewCard) {
 		if card.ManaCost != "" {
 			out.WriteString(" " + card.ManaCost)
 		}
-		if prices := card.Prices.text(); prices != "" {
+		if prices := card.Prices.text(market); prices != "" {
 			out.WriteString(" | " + prices)
 		}
 		if len(card.Images) == 0 {
