@@ -104,6 +104,8 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
     - A printing without a price there shows the one of the other marketplace in its own currency, never converted
     - Only foil or etched prices, where a printing has no others, are marked as such
     - A button copies the card as `Name (SET) number`, the notation of decklists
+    - Below the price, the view names the cheapest copy of all printings and finishes; a click shows that printing
+    - Copies that are not legal in tournaments, such as gold-bordered or oversized cards, do not count as cheapest
     - `price_market` (`cardmarket` or `tcgplayer`) sets the marketplace for one call, if the user asks for it
     - Other clients get links to the card pages and pictures, with the prices in both currencies;
       if a marketplace is set, they get only its prices where it has any
@@ -111,6 +113,7 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
 11. **get_card_printings** – List the printings of one card, those with the same artwork side by side
     - Called by the `show_cards` view when a card is selected; marked as hidden from the model
     - Takes a Scryfall oracle ID; returns at most the 175 newest printings
+    - Names the lowest price in both currencies among these printings
 
 #### Moxfield Integration (3 tools)
 

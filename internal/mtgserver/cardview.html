@@ -57,6 +57,11 @@
     aspect-ratio: 488 / 680; border-radius: 4.75% / 3.4%;
   }
   #price { margin: 6px 0 0; font-weight: 600; }
+  #lowest {
+    display: block; min-height: 24px; padding: 2px 0; border: 0; background: none; color: inherit;
+    font: inherit; font-size: 12px; text-align: left; text-decoration: underline; cursor: pointer;
+  }
+  #lowest:disabled { visibility: hidden; }
   #caption { margin: 2px 0 0; font-size: 12px; color: var(--color-text-secondary, inherit); }
   /* Filled buttons, so the whole area is visibly clickable, not only the letters. */
   #actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
@@ -88,7 +93,7 @@
     .name { flex-basis: 70%; }
     .cost { flex-basis: 100%; max-width: none; }
   }
-  @media (pointer: coarse) { #names button, #actions button { min-height: 44px; } }
+  @media (pointer: coarse) { #names button, #actions button, #lowest { min-height: 44px; } }
   @media (max-width: 419px) {
     #view { flex-direction: column; }
     #list { flex: none; width: 100%; }
@@ -108,6 +113,7 @@
   <div id="stage">
     <div id="pictures"></div>
     <p id="price"></p>
+    <button id="lowest" type="button" title="Show this printing" disabled></button>
     <p id="caption"></p>
     <div id="actions">
       <button id="open" type="button" hidden>Open on Scryfall</button>
@@ -127,7 +133,7 @@
   const byId = (id) => document.getElementById(id);
   const view = byId("view"), list = byId("list"), names = byId("names"), stage = byId("stage");
   const grouping = byId("grouping"), grouped = byId("grouped");
-  const pictures = byId("pictures"), price = byId("price"), caption = byId("caption"), open = byId("open"), copy = byId("copy");
+  const pictures = byId("pictures"), price = byId("price"), lowest = byId("lowest"), caption = byId("caption"), open = byId("open"), copy = byId("copy");
   const note = byId("note");
   const printings = byId("printings"), status = byId("status"), choices = byId("choices");
   // A pointer that only crosses a name or a printing on its way must not select it.
@@ -216,17 +222,26 @@
     cards.forEach(tagPrice);
     if (!current) return;
     describe();
+    describeLowest();
     for (const button of choices.children) button.updatePrice();
     place();
   }
 
+  function money(name, amount) {
+    return new Intl.NumberFormat(locale, { style: "currency", currency: markets[name].currency }).format(amount);
+  }
+
+  // pricedMarket returns the preferred marketplace, or else the other one if only that has a price.
+  const pricedMarket = (prices) =>
+    [market, ...Object.keys(markets)].find((name) => prices?.[markets[name].field]);
+
   // priceOf returns the price on the preferred marketplace, or else the one on the other marketplace
   // in its own currency. Prices are never converted.
   function priceOf({ prices }) {
-    const from = [market, ...Object.keys(markets)].find((key) => prices?.[markets[key].field]);
+    const from = pricedMarket(prices);
     if (!from) return null;
-    const { name, currency, field } = markets[from];
-    const amount = new Intl.NumberFormat(locale, { style: "currency", currency }).format(prices[field]);
+    const { name, field } = markets[from];
+    const amount = money(from, prices[field]);
     return { amount, seller: name, preferred: from === market, finish: prices.finish };
   }
 
@@ -305,6 +320,28 @@
     ].filter(Boolean).join(" · ");
   }
 
+  // describeLowest names the cheapest copy among the loaded printings. Its space stays reserved
+  // while they load, so that nothing moves.
+  function describeLowest() {
+    const { printings: loaded = [], lowest: prices, total } = current.card;
+    const from = pricedMarket(prices);
+    const found = from && prices[markets[from].field];
+    const printing = found && loaded.find((other) => other.scryfall_url === found.scryfall_url);
+    lowest.hidden = printings.hidden || (loaded.length > 0 && (loaded.length < 2 || !printing));
+    lowest.disabled = !printing;
+    if (!printing) return;
+    const scope = loaded.length < total ? `Lowest of ${loaded.length} printings` : "Lowest price";
+    const seller = from === market ? "" : ` on ${markets[from].name}`;
+    const label = priceLabel({ amount: money(from, found.price), finish: found.finish });
+    lowest.textContent = `${scope}: ${label}${seller} · ${edition(printing)}`;
+  }
+
+  // edition names the set of a printing with its year.
+  function edition({ set_name: name, released }) {
+    const year = released.slice(0, 4);
+    return name.includes(year) ? name : `${name} ${year}`;
+  }
+
   // The picture of a foil looks like that of its nonfoil twin, so the label has to tell them apart.
   const foilOnly = (printing) => Boolean(printing.finishes?.length) && !printing.finishes.includes("nonfoil");
 
@@ -319,9 +356,7 @@
   function choice(other) {
     const { card } = current;
     const printing = other.scryfall_url === card.scryfall_url ? card : other;
-    const year = other.released.slice(0, 4);
-    const edition = other.set_name.includes(year) ? other.set_name : `${other.set_name} ${year}`;
-    const label = `${edition}${foilOnly(other) ? " · Foil" : ""}`;
+    const label = `${edition(other)}${foilOnly(other) ? " · Foil" : ""}`;
     const button = document.createElement("button");
     button.type = "button";
     button.title = `#${other.collector_number}`;
@@ -352,6 +387,7 @@
     choices.replaceChildren(...(count < 2 ? [] : card.printings.map(choice)));
     printings.scrollTop = printings.scrollLeft = 0;
     describe();
+    describeLowest();
     place();
   }
 
@@ -364,9 +400,12 @@
         if (result.isError || !result.structuredContent?.printings) throw new Error("no printings");
         card.printings = result.structuredContent.printings;
         card.total = result.structuredContent.total;
+        card.lowest = result.structuredContent.lowest;
         if (current?.card === card) listPrintings(card);
       } catch {
-        if (current?.card === card) status.textContent = "The printings could not be loaded.";
+        if (current?.card !== card) return;
+        status.textContent = "The printings could not be loaded.";
+        lowest.hidden = true;
       }
     });
   }
@@ -379,6 +418,7 @@
     clearTimeout(loadTimer);
     printings.hidden = !canCallTools || !card.oracle_id;
     open.hidden = !canOpenLinks;
+    describeLowest();
     show(card.kept ?? card);
     if (printings.hidden) return;
     if (card.printings) {
@@ -545,6 +585,16 @@
     clearTimeout(copyTimer);
     copy.textContent = await copyText(deckEntry()) ? "Copied" : "Copying failed";
     copyTimer = setTimeout(() => { copy.textContent = "Copy name"; }, copiedDuration);
+  });
+
+  // Choosing the cheapest copy selects its printing in the picker and scrolls the picker to it.
+  lowest.addEventListener("click", () => {
+    const url = current.card.lowest[markets[pricedMarket(current.card.lowest)].field].scryfall_url;
+    const button = choices.children[current.card.printings.findIndex((other) => other.scryfall_url === url)];
+    button.click();
+    const [from, to] = [printings, button].map((element) => element.getBoundingClientRect());
+    printings.scrollTop += to.top - from.top;
+    printings.scrollLeft += to.left - from.left;
   });
 
   printings.addEventListener("pointerleave", () => {

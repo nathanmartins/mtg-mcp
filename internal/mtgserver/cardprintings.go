@@ -29,6 +29,8 @@ type cardPrintingsData struct {
 	// card but the basic lands.
 	Total     int              `json:"total"`
 	Printings []listedPrinting `json:"printings"`
+	// Lowest covers the listed printings that are legal in tournaments.
+	Lowest lowestPrices `json:"lowest,omitzero"`
 }
 
 // listedPrinting is a printing with a small picture to choose it by.
@@ -81,6 +83,7 @@ func (s *Server) handleCardPrintings(
 		printing := listedPrinting{cardPrinting: newCardPrinting(card), Thumb: cardThumb(card)}
 		if len(printing.Images) > 0 {
 			data.Printings = append(data.Printings, printing)
+			data.Lowest.add(card)
 		}
 	}
 	return mcp.NewToolResultStructured(data, fmt.Sprintf("Printings found: %d", data.Total)), nil

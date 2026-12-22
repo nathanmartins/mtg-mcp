@@ -46,6 +46,9 @@ func TestHandleCardPrintings(t *testing.T) {
 		t.Fatalf("structured content = %+v, want 3 printings of 5", res.StructuredContent)
 	}
 
+	if lowest := data.Lowest.EUR; lowest == nil || lowest.Price != "36.07" || lowest.URL != "https://scryfall.com/a" {
+		t.Errorf("lowest price in euros = %+v, want that of the first printing", lowest)
+	}
 	first := data.Printings[0]
 	if first.Set != "new" || first.SetName != "New Set" || first.CollectorNumber != "11" ||
 		first.Released != "2025-11-03" ||

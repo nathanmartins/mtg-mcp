@@ -26,9 +26,9 @@ func TestNewCardPrices(t *testing.T) {
 			wantText: "$2.75",
 		},
 		"foil only": {
-			prices:   scryfall.Prices{USDFoil: "34.11", USDEtched: "3.03", EURFoil: "36.07"},
-			wantJSON: `{"usd":"34.11","eur":"36.07","finish":"foil"}`,
-			wantText: "$34.11 / €36.07 (foil)",
+			prices:   scryfall.Prices{USDFoil: "34.11", USDEtched: "3.03", EURFoil: "38.20"},
+			wantJSON: `{"usd":"34.11","eur":"38.20","finish":"foil"}`,
+			wantText: "$34.11 / €38.20 (foil)",
 		},
 		"etched only": {
 			prices:   scryfall.Prices{USDEtched: "0.55"},
@@ -99,5 +99,31 @@ func TestShowCardsPriceMarket(t *testing.T) {
 				t.Errorf("structured content = %+v, want market %q", res.StructuredContent, tc.market)
 			}
 		})
+	}
+}
+
+func TestLowestPrices(t *testing.T) {
+	t.Parallel()
+	var lowest lowestPrices
+	cheapest := scryfall.Prices{USD: "0.10", EUR: "0.10"}
+	for _, card := range []scryfall.Card{
+		{ScryfallURI: "unpriced"},
+		{ScryfallURI: "ten", Prices: scryfall.Prices{USD: "10.00", EUR: "9.00"}},
+		{ScryfallURI: "foil", Prices: scryfall.Prices{USD: "12.00", EUR: "8.50", EURFoil: "0.60"}},
+		{ScryfallURI: "etched", Prices: scryfall.Prices{USDFoil: "9.75", USDEtched: "9.50"}},
+		{ScryfallURI: "gold", BorderColor: "gold", Prices: cheapest},
+		{ScryfallURI: "oversized", Oversized: true, Prices: cheapest},
+		{ScryfallURI: "collectors", Set: "cei", Prices: cheapest},
+	} {
+		lowest.add(card)
+	}
+	got, err := json.Marshal(lowest)
+	if err != nil {
+		t.Fatalf("marshal prices: %v", err)
+	}
+	want := `{"usd":{"price":"9.50","finish":"etched","scryfall_url":"etched"},` +
+		`"eur":{"price":"0.60","finish":"foil","scryfall_url":"foil"}}`
+	if string(got) != want {
+		t.Errorf("lowest prices = %s, want %s", got, want)
 	}
 }
