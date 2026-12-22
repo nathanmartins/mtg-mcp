@@ -97,8 +97,8 @@ func (s *Server) registerCardView(mcpServer *server.MCPServer) {
 			"Show the user pictures of one or more cards, such as the cards of a combo, a list of suggestions "+
 				"or a whole deck. "+
 				"Always call it before you ask the user to choose between cards, even if you know them: the user may not. "+
-				"Apps with interactive views draw one view where hovering or tapping a name shows the card "+
-				"and its other printings and artworks; "+
+				"Apps with interactive views draw one view where hovering or tapping a name shows the card, "+
+				"its price and its other printings and artworks; "+
 				"other clients get links to the pictures and the prices. "+
 				"Prices are per copy of the shown printing: usd from TCGplayer, eur from Cardmarket. "+
 				"Do not repeat the links in the reply unless the user asks for them or cannot see the view. "+

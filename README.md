@@ -99,9 +99,12 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
     - Shows the mana costs; optionally groups the cards by type, sorted by mana value, with the commander on top
     - MCP Apps hosts draw one view: hovering, focusing or tapping a name shows the complete card
     - Double-faced cards show both faces
-    - Beside the card, the view lists its other printings and artworks with set, year and foil
+    - Beside the card, the view lists its other printings and artworks with set, year, foil and price
+    - Prices are those of the shown printing: Cardmarket in euros in Europe, TCGplayer in US dollars elsewhere
+    - A printing without a price there shows the one of the other marketplace in its own currency, never converted
+    - Only foil or etched prices, where a printing has no others, are marked as such
     - A button copies the card as `Name (SET) number`, the notation of decklists
-    - Other clients get links to the card pages and pictures
+    - Other clients get links to the card pages and pictures, with the prices in both currencies
 
 11. **get_card_printings** – List the printings of one card, those with the same artwork side by side
     - Called by the `show_cards` view when a card is selected; marked as hidden from the model
@@ -416,6 +419,8 @@ The rarity comes from the printings Scryfall lists, so a printing it does not kn
    - Linked from the `show_cards` tool
    - Contains no external scripts and loads only images, from `cards.scryfall.io`; the mana symbols are built in
    - Loads the printings of a card with `get_card_printings`, if the host lets views call tools
+   - Picks the marketplace by the time zone of the host or the browser, or by the language if there is none
+   - The time zone and the language stay in the view; no location service is used
 
 ### Prompts (Guided Workflows)
 
