@@ -348,5 +348,7 @@ func TestCardViewHTMLIsSelfContained(t *testing.T) {
 		t.Errorf("view contains %q", match)
 	}
 	assertContainsAll(t, cardViewHTML, "<!doctype html>", "ui/initialize", "textContent",
-		`"`+cardPrintingsTool+`", { `+paramOracleID+`: `)
+		`"`+cardPrintingsTool+`", { `+paramOracleID+`: `,
+		string(PriceMarketCardmarket)+": {", string(PriceMarketTCGplayer)+": {",
+		"data."+paramPriceMarket)
 }

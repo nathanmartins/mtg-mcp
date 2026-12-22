@@ -147,10 +147,10 @@
   let current = null;
   let cards = [];
   let arrange = () => {};
-  // Scryfall has the prices of these two marketplaces only.
+  // Scryfall has the prices of printed cards of these two marketplaces only.
   const markets = {
-    eur: { name: "Cardmarket", currency: "EUR" },
-    usd: { name: "TCGplayer", currency: "USD" },
+    cardmarket: { name: "Cardmarket", currency: "EUR", field: "eur" },
+    tcgplayer: { name: "TCGplayer", currency: "USD", field: "usd" },
   };
   // Cardmarket is the nearest marketplace for all of Europe, with its islands and Cyprus.
   const europeanZones = new RegExp("^(Europe|Arctic)/|^Atlantic/(Azores|Canary|Faeroe|Faroe|Madeira|Reykjavik)$"
@@ -158,6 +158,7 @@
   const europeanCountries = new Set(("AD AL AT AX BA BE BG BY CH CY CZ DE DK EE ES FI FO FR GB GG GI GR HR HU IE IM "
     + "IS IT JE LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS RU SE SI SJ SK SM TR UA VA XK").split(" "));
   let timeZone, locale;
+  let requested;
   let market = localMarket();
 
   const send = (message) => parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
@@ -184,8 +185,11 @@
     const european = zone
       ? europeanZones.test(zone)
       : europeanCountries.has(new Intl.Locale(locale ?? navigator.language).maximize().region);
-    return european ? "eur" : "usd";
+    return european ? "cardmarket" : "tcgplayer";
   }
+
+  // preferredMarket is the one asked for in the chat or set for the server, or else the local one.
+  const preferredMarket = () => (Object.hasOwn(markets, requested ?? "") ? requested : localMarket());
 
   // validLocale returns undefined, which means the language of the browser, for unusable names.
   function validLocale(name) {
@@ -198,33 +202,40 @@
 
   // applyRegion takes what a context says about the place of the user; it may say nothing.
   function applyRegion(context) {
-    const before = `${market} ${locale}`;
+    const before = locale;
     timeZone = context.timeZone ?? timeZone;
     locale = validLocale(context.locale) ?? locale;
-    market = localMarket();
-    if (`${market} ${locale}` === before) return;
+    updatePrices(locale !== before);
+  }
+
+  // updatePrices rewrites the prices in place if they change; the selection stays as it is.
+  function updatePrices(reformat) {
+    const before = market;
+    market = preferredMarket();
+    if (market === before && !reformat) return;
     cards.forEach(tagPrice);
     if (!current) return;
     describe();
-    if (current.card.printings) listPrintings(current.card);
+    for (const button of choices.children) button.updatePrice();
+    place();
   }
 
-  // priceOf returns the price on the local marketplace, or else the one on the other marketplace
+  // priceOf returns the price on the preferred marketplace, or else the one on the other marketplace
   // in its own currency. Prices are never converted.
   function priceOf({ prices }) {
-    const from = [market, ...Object.keys(markets)].find((key) => prices?.[key]);
+    const from = [market, ...Object.keys(markets)].find((key) => prices?.[markets[key].field]);
     if (!from) return null;
-    const { name, currency } = markets[from];
-    const amount = new Intl.NumberFormat(locale, { style: "currency", currency }).format(prices[from]);
-    return { amount, seller: name, local: from === market, finish: prices.finish };
+    const { name, currency, field } = markets[from];
+    const amount = new Intl.NumberFormat(locale, { style: "currency", currency }).format(prices[field]);
+    return { amount, seller: name, preferred: from === market, finish: prices.finish };
   }
 
   const priceLabel = ({ amount, finish }) => [amount, finish].filter(Boolean).join(" ");
 
   function priceLine(printing) {
     const found = priceOf(printing);
-    if (!found) return `No price on ${markets.eur.name} or ${markets.usd.name}`;
-    return `${priceLabel(found)} on ${found.seller}${found.local ? "" : ` (no price on ${markets[market].name})`}`;
+    if (!found) return `No price on ${markets.cardmarket.name} or ${markets.tcgplayer.name}`;
+    return `${priceLabel(found)} on ${found.seller}${found.preferred ? "" : ` (no price on ${markets[market].name})`}`;
   }
 
   // tagPrice writes the price of the chosen printing beside the name of its card.
@@ -320,11 +331,15 @@
     img.loading = "lazy";
     img.src = other.thumb;
     button.append(img, say(label));
-    const found = priceOf(printing);
-    // The label already says that a printing is foil only.
-    const cost = found ? (foilOnly(other) ? found.amount : priceLabel(found)) : "No price";
-    button.append(say(cost, "strong"));
-    button.setAttribute("aria-label", `${label}, #${other.collector_number}, ${cost}`);
+    const cost = say("", "strong");
+    button.append(cost);
+    button.updatePrice = () => {
+      const found = priceOf(printing);
+      // The label already says that a printing is foil only.
+      cost.textContent = found ? (foilOnly(other) ? found.amount : priceLabel(found)) : "No price";
+      button.setAttribute("aria-label", `${label}, #${other.collector_number}, ${cost.textContent}`);
+    };
+    button.updatePrice();
     onHover(button, () => show(printing));
     button.addEventListener("click", () => keep(printing, button));
     return button;
@@ -470,6 +485,9 @@
       note.textContent = result.content?.find((part) => part.type === "text")?.text ?? "No cards to show.";
       return;
     }
+    requested = data.price_market;
+    cards = [];
+    updatePrices();
     cards = data.cards;
     const rows = cards.map(row);
     grouping.hidden = rows.length < 2;

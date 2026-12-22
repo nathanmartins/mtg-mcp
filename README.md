@@ -104,7 +104,9 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
     - A printing without a price there shows the one of the other marketplace in its own currency, never converted
     - Only foil or etched prices, where a printing has no others, are marked as such
     - A button copies the card as `Name (SET) number`, the notation of decklists
-    - Other clients get links to the card pages and pictures, with the prices in both currencies
+    - `price_market` (`cardmarket` or `tcgplayer`) sets the marketplace for one call, if the user asks for it
+    - Other clients get links to the card pages and pictures, with the prices in both currencies;
+      if a marketplace is set, they get only its prices where it has any
 
 11. **get_card_printings** – List the printings of one card, those with the same artwork side by side
     - Called by the `show_cards` view when a card is selected; marked as hidden from the model
@@ -419,7 +421,8 @@ The rarity comes from the printings Scryfall lists, so a printing it does not kn
    - Linked from the `show_cards` tool
    - Contains no external scripts and loads only images, from `cards.scryfall.io`; the mana symbols are built in
    - Loads the printings of a card with `get_card_printings`, if the host lets views call tools
-   - Picks the marketplace by the time zone of the host or the browser, or by the language if there is none
+   - Shows prices from the marketplace of the call or of the `--price-market` setting, or else by the region
+   - Takes the region from the time zone of the host or the browser, or from the language if there is none
    - The time zone and the language stay in the view; no location service is used
 
 ### Prompts (Guided Workflows)
@@ -503,11 +506,16 @@ Command-line flags:
 | `--version` | Print the version and exit |
 | `--debug` | Enable debug logging |
 | `--log-file PATH` | Write the log file to `PATH` (also settable with the `MTG_MCP_LOG_FILE` env var) |
+| `--price-market NAME` | Show `cardmarket` or `tcgplayer` prices (also settable with `MTG_MCP_PRICE_MARKET`) |
 
 Logs go to stderr and to a log file; stdout is reserved for the MCP protocol.
 By default the log file is `mtg-mcp/mtg-commander-server.log` in the user cache directory.
 That is `~/Library/Caches` on macOS, `~/.cache` on Linux and `%LocalAppData%` on Windows.
 If the file cannot be opened, the server logs to stderr only and keeps running.
+
+The price market applies to the `show_cards` tool.
+Without it, the view goes by the region of the user.
+An unknown name stops the server with a message on stderr.
 
 #### Connecting to Claude Desktop
 
