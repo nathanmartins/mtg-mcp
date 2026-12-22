@@ -23,6 +23,7 @@ const cardViewCollectionJSON = `{"object":"list","not_found":[],"data":[
 		]},
 	{"id":"sol","name":"Sol Ring","scryfall_uri":"https://scryfall.com/card/sol",
 		"oracle_id":"sol-oracle","set":"c21","collector_number":"263",
+		"prices":{"usd":"1.58","usd_foil":null,"eur":"1.46"},
 		"image_uris":{"grid":"https://img.test/sol.webp","art":"https://img.test/art.webp"}},
 	{"id":"blank","name":"<b>Blank</b>","scryfall_uri":"https://scryfall.com/card/blank"}
 ]}`
@@ -92,18 +93,21 @@ func TestHandleShowCards(t *testing.T) {
 		}
 	}
 	if sol := data.Cards[0]; sol.OracleID != "sol-oracle" || sol.Set != "c21" || sol.CollectorNumber != "263" ||
-		sol.Quantity != 2 {
+		sol.Quantity != 2 || sol.Prices != (cardPrices{USD: "1.58", EUR: "1.46"}) {
 		t.Errorf("Sol Ring misses what the view needs: %+v", sol)
 	}
 	if !slices.Equal(data.NotFound, []string{testUnknownCard}) {
 		t.Errorf("not found = %q, want %q", data.NotFound, testUnknownCard)
+	}
+	if count := strings.Count(string(got), `"prices"`); count != 1 {
+		t.Errorf("structured content has %d prices, want none for the cards without: %s", count, got)
 	}
 	if strings.Contains(string(got), "base64") {
 		t.Error("structured content must not carry image data")
 	}
 
 	assertContainsAll(t, resultText(t, res),
-		"[Sol Ring](https://scryfall.com/card/sol) | [picture of Sol Ring](https://img.test/sol.webp)",
+		"[Sol Ring](https://scryfall.com/card/sol) | $1.58 / €1.46 | [picture of Sol Ring](https://img.test/sol.webp)",
 		"[picture of Insectile Aberration](https://img.test/back.webp)",
 		"(no picture available)",
 		"Not found: nope")

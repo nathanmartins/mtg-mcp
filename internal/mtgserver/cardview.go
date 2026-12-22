@@ -66,6 +66,7 @@ type cardViewCard struct {
 	CollectorNumber string          `json:"collector_number"`
 	URL             string          `json:"scryfall_url"`
 	OracleID        string          `json:"oracle_id,omitempty"`
+	Prices          cardPrices      `json:"prices,omitzero"`
 	Images          []cardViewImage `json:"images"`
 }
 
@@ -77,6 +78,7 @@ type cardPrinting struct {
 	Released        string            `json:"released"`
 	Artist          string            `json:"artist,omitempty"`
 	Finishes        []scryfall.Finish `json:"finishes,omitempty"`
+	Prices          cardPrices        `json:"prices,omitzero"`
 	URL             string            `json:"scryfall_url"`
 	Images          []cardViewImage   `json:"images"`
 }
@@ -97,7 +99,8 @@ func (s *Server) registerCardView(mcpServer *server.MCPServer) {
 				"Always call it before you ask the user to choose between cards, even if you know them: the user may not. "+
 				"Apps with interactive views draw one view where hovering or tapping a name shows the card "+
 				"and its other printings and artworks; "+
-				"other clients get links to the pictures. "+
+				"other clients get links to the pictures and the prices. "+
+				"Prices are per copy of the shown printing: usd from TCGplayer, eur from Cardmarket. "+
 				"Do not repeat the links in the reply unless the user asks for them or cannot see the view. "+
 				"For a certain language, edition or size, use get_card_image.",
 		),
@@ -225,6 +228,7 @@ func newCardViewCard(card scryfall.Card) cardViewCard {
 		CollectorNumber: card.CollectorNumber,
 		URL:             card.ScryfallURI,
 		OracleID:        oracleID(card),
+		Prices:          newCardPrices(card.Prices),
 		Images:          cardViewImages(card),
 	}
 }
@@ -250,6 +254,7 @@ func newCardPrinting(card scryfall.Card) cardPrinting {
 		CollectorNumber: card.CollectorNumber,
 		Released:        card.ReleasedAt.Format(time.DateOnly),
 		Finishes:        card.Finishes,
+		Prices:          newCardPrices(card.Prices),
 		URL:             card.ScryfallURI,
 		Images:          cardViewImages(card),
 	}
@@ -276,7 +281,8 @@ func cardViewImages(card scryfall.Card) []cardViewImage {
 	return images
 }
 
-// text renders the cards as Markdown links, for clients that do not draw the view.
+// text renders the cards as Markdown links, for clients that do not draw the view. The region of
+// the user is unknown here, so it gives the prices in both currencies.
 func (d cardViewData) text() string {
 	var out strings.Builder
 	out.WriteString("# Cards\n\n")
@@ -309,6 +315,9 @@ func writeCardLinks(out *strings.Builder, cards []cardViewCard) {
 		_, _ = fmt.Fprintf(out, "[%s](%s)", card.Name, card.URL)
 		if card.ManaCost != "" {
 			out.WriteString(" " + card.ManaCost)
+		}
+		if prices := card.Prices.text(); prices != "" {
+			out.WriteString(" | " + prices)
 		}
 		if len(card.Images) == 0 {
 			out.WriteString(" (no picture available)")

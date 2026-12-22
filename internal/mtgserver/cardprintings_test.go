@@ -24,6 +24,7 @@ func TestHandleCardPrintings(t *testing.T) {
 		// The last printing has the artwork of the first, the third one has no pictures.
 		jsonResponse(w, `{"object":"list","total_cards":5,"data":[
 			{"name":"A","set":"new","set_name":"New Set","collector_number":"11","released_at":"2025-11-03","artist":"Jo","finishes":["foil"],
+				"prices":{"usd":null,"usd_foil":"34.11","eur":null,"eur_foil":"36.07"},
 				"illustration_id":"art-1","scryfall_uri":"https://scryfall.com/a",
 				"image_uris":{"thumb":"https://img.test/a-thumb.webp","grid":"https://img.test/a.webp"}},
 			{"name":"A // B","released_at":"2004-06-04","card_faces":[
@@ -49,6 +50,7 @@ func TestHandleCardPrintings(t *testing.T) {
 	if first.Set != "new" || first.SetName != "New Set" || first.CollectorNumber != "11" ||
 		first.Released != "2025-11-03" ||
 		first.Artist != "Jo" || !slices.Equal(first.Finishes, []scryfall.Finish{scryfall.FinishFoil}) ||
+		first.Prices != (cardPrices{USD: "34.11", EUR: "36.07", Finish: scryfall.FinishFoil}) ||
 		first.URL != "https://scryfall.com/a" ||
 		first.Thumb != "https://img.test/a-thumb.webp" {
 		t.Errorf("first printing = %+v", first)
