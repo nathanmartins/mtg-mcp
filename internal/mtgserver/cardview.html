@@ -13,7 +13,8 @@
   }
   #view { display: flex; align-items: flex-start; gap: 16px; padding: 8px; }
   #list { flex: 0 0 clamp(130px, 36%, 260px); }
-  #grouping { display: flex; align-items: center; gap: 6px; padding: 0 8px 6px; cursor: pointer; }
+  #settings { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0 8px 6px; }
+  #settings label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
   #names { max-height: 600px; overflow-y: auto; overflow-anchor: none; }
   #names h2 {
     margin: 18px 0 4px; padding: 0 8px 4px; font-size: 13px; font-weight: 600;
@@ -30,14 +31,11 @@
   }
   .name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
   .quantity { flex: none; min-width: 1.2em; text-align: right; color: var(--color-text-secondary, inherit); }
-  .mana { flex: 0 1 auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 1px; }
-  /* The price moves below a long mana cost, so that half of the row is left for the name. */
-  .cost {
-    flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end;
-    gap: 2px 8px; max-width: 50%;
-  }
+  .mana { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 1px; max-width: 60%; }
+  /* A row has room for the mana cost or the price beside the name, not for both. */
+  #names.prices .mana, #names:not(.prices) .price { display: none; }
   .price {
-    flex: none; min-width: 4em; font-size: 12px; text-align: right; white-space: nowrap;
+    flex: none; font-size: 12px; text-align: right; white-space: nowrap;
     font-variant-numeric: tabular-nums; color: var(--color-text-secondary, inherit);
   }
   .mana img { width: 16px; height: 16px; }
@@ -87,12 +85,6 @@
   #note { margin: 0; padding: 0 16px 8px; color: var(--color-text-secondary, inherit); }
   #note:empty { display: none; }
   [hidden] { display: none !important; }
-  /* A narrow list beside the picture has room for the name only. */
-  @media (min-width: 420px) and (max-width: 559px) {
-    #names button { flex-wrap: wrap; }
-    .name { flex-basis: 70%; }
-    .cost { flex-basis: 100%; max-width: none; }
-  }
   @media (pointer: coarse) { #names button, #actions button, #lowest { min-height: 44px; } }
   @media (max-width: 419px) {
     #view { flex-direction: column; }
@@ -107,7 +99,10 @@
 <body>
 <div id="view" hidden>
   <div id="list">
-    <label id="grouping"><input id="grouped" type="checkbox">Group by type</label>
+    <div id="settings">
+      <label><input id="grouped" type="checkbox">Group by type</label>
+      <label><input id="priced" type="checkbox" role="switch">Show prices</label>
+    </div>
     <div id="names" role="group" aria-label="Cards"></div>
   </div>
   <div id="stage">
@@ -132,7 +127,7 @@
   "use strict";
   const byId = (id) => document.getElementById(id);
   const view = byId("view"), list = byId("list"), names = byId("names"), stage = byId("stage");
-  const grouping = byId("grouping"), grouped = byId("grouped");
+  const settings = byId("settings"), grouped = byId("grouped"), priced = byId("priced");
   const pictures = byId("pictures"), price = byId("price"), lowest = byId("lowest"), caption = byId("caption"), open = byId("open"), copy = byId("copy");
   const note = byId("note");
   const printings = byId("printings"), status = byId("status"), choices = byId("choices");
@@ -486,14 +481,11 @@
     const name = say(card.name);
     name.className = "name";
     button.append(name);
-    const cost = document.createElement("span");
-    cost.className = "cost";
     card.tag = say("");
     card.tag.className = "price";
     tagPrice(card);
-    if (card.mana_cost) cost.append(manaCost(card.mana_cost));
-    cost.append(card.tag);
-    button.append(cost);
+    if (card.mana_cost) button.append(manaCost(card.mana_cost));
+    button.append(card.tag);
     onHover(button, () => choose(card, button));
     button.addEventListener("focus", () => choose(card, button));
     button.addEventListener("click", () => choose(card, button));
@@ -530,7 +522,7 @@
     updatePrices();
     cards = data.cards;
     const rows = cards.map(row);
-    grouping.hidden = rows.length < 2;
+    settings.hidden = rows.length < 2;
     grouped.checked = Boolean(data.grouped);
     arrange = () => {
       names.replaceChildren(...(grouped.checked
@@ -550,6 +542,12 @@
   }
 
   grouped.addEventListener("change", () => arrange());
+
+  // The list shows the mana costs or the prices.
+  priced.addEventListener("change", () => {
+    names.classList.toggle("prices", priced.checked);
+    arrange();
+  });
 
   open.addEventListener("click", () => {
     if (current) request("ui/open-link", { url: current.shown.scryfall_url });

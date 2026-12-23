@@ -100,6 +100,7 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
     - MCP Apps hosts draw one view: hovering, focusing or tapping a name shows the complete card
     - Double-faced cards show both faces
     - Beside the card, the view lists its other printings and artworks with set, year, foil and price
+    - A switch changes the list between mana costs, shown first, and prices
     - Prices are those of the shown printing: Cardmarket in euros in Europe, TCGplayer in US dollars elsewhere
     - A printing without a price there shows the one of the other marketplace in its own currency, never converted
     - Only foil or etched prices, where a printing has no others, are marked as such
