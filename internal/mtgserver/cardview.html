@@ -13,8 +13,12 @@
   }
   #view { display: flex; align-items: flex-start; gap: 16px; padding: 8px; }
   #list { flex: 0 0 clamp(130px, 36%, 260px); }
-  #settings { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0 8px 6px; }
-  #settings label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  /* One bar above the list and the picture, so that the list keeps its height. */
+  #settings {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin: 0 8px; padding: 6px 8px;
+    border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  }
+  #settings label { display: flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; }
   #order {
     min-width: 0; min-height: 24px; padding: 2px 4px; border: 0; border-radius: 6px;
     background: var(--color-background-secondary, light-dark(#eceae2, #3a3935));
@@ -91,6 +95,11 @@
   #note:empty { display: none; }
   [hidden] { display: none !important; }
   @media (pointer: coarse) { #names button, #actions button, #lowest, #order { min-height: 44px; } }
+  @media (max-width: 499px) {
+    #settings { gap: 4px 10px; margin: 0; font-size: 12px; }
+    #settings label { gap: 3px; }
+    #sorting { display: none; }
+  }
   @media (max-width: 419px) {
     #view { flex-direction: column; }
     #list { flex: none; width: 100%; }
@@ -102,20 +111,20 @@
 </style>
 </head>
 <body>
+<div id="settings" hidden>
+  <label><input id="grouped" type="checkbox">Group by type</label>
+  <label><input id="priced" type="checkbox" role="switch">Show prices</label>
+  <label><span id="sorting">Sort by</span>
+    <select id="order" aria-label="Sort by">
+      <option value="list">List order</option>
+      <option value="name">Name</option>
+      <option value="mana">Mana value</option>
+      <option value="price">Price</option>
+    </select>
+  </label>
+</div>
 <div id="view" hidden>
   <div id="list">
-    <div id="settings">
-      <label><input id="grouped" type="checkbox">Group by type</label>
-      <label><input id="priced" type="checkbox" role="switch">Show prices</label>
-      <label>Sort by
-        <select id="order">
-          <option value="list">List order</option>
-          <option value="name">Name</option>
-          <option value="mana">Mana value</option>
-          <option value="price">Price</option>
-        </select>
-      </label>
-    </div>
     <div id="names" role="group" aria-label="Cards"></div>
   </div>
   <div id="stage">
@@ -541,7 +550,7 @@
     const data = result.structuredContent;
     current = null;
     if (result.isError || !data?.cards?.length) {
-      view.hidden = true;
+      view.hidden = settings.hidden = true;
       note.textContent = result.content?.find((part) => part.type === "text")?.text ?? "No cards to show.";
       return;
     }
