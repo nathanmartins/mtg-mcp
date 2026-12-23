@@ -15,6 +15,11 @@
   #list { flex: 0 0 clamp(130px, 36%, 260px); }
   #settings { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0 8px 6px; }
   #settings label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  #order {
+    min-width: 0; min-height: 24px; padding: 2px 4px; border: 0; border-radius: 6px;
+    background: var(--color-background-secondary, light-dark(#eceae2, #3a3935));
+    color: inherit; font: inherit; cursor: pointer;
+  }
   #names { max-height: 600px; overflow-y: auto; overflow-anchor: none; }
   #names h2 {
     margin: 18px 0 4px; padding: 0 8px 4px; font-size: 13px; font-weight: 600;
@@ -44,7 +49,7 @@
     background: #cac5c0; color: #111; font: 600 10px/16px system-ui, sans-serif; text-align: center;
   }
   .mana i.or { min-width: 0; background: none; color: inherit; }
-  button:focus-visible { outline: 2px solid var(--color-ring-primary, currentColor); outline-offset: -2px; }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--color-ring-primary, currentColor); outline-offset: -2px; }
   /* The width depends on the number of sides only, so a preview never moves the printings. */
   #stage { flex: 0 1 calc(var(--sides, 1) * 252px - 8px); min-width: 0; }
   #pictures { display: flex; align-items: flex-start; gap: 8px; }
@@ -85,7 +90,7 @@
   #note { margin: 0; padding: 0 16px 8px; color: var(--color-text-secondary, inherit); }
   #note:empty { display: none; }
   [hidden] { display: none !important; }
-  @media (pointer: coarse) { #names button, #actions button, #lowest { min-height: 44px; } }
+  @media (pointer: coarse) { #names button, #actions button, #lowest, #order { min-height: 44px; } }
   @media (max-width: 419px) {
     #view { flex-direction: column; }
     #list { flex: none; width: 100%; }
@@ -102,6 +107,14 @@
     <div id="settings">
       <label><input id="grouped" type="checkbox">Group by type</label>
       <label><input id="priced" type="checkbox" role="switch">Show prices</label>
+      <label>Sort by
+        <select id="order">
+          <option value="list">List order</option>
+          <option value="name">Name</option>
+          <option value="mana">Mana value</option>
+          <option value="price">Price</option>
+        </select>
+      </label>
     </div>
     <div id="names" role="group" aria-label="Cards"></div>
   </div>
@@ -127,7 +140,7 @@
   "use strict";
   const byId = (id) => document.getElementById(id);
   const view = byId("view"), list = byId("list"), names = byId("names"), stage = byId("stage");
-  const settings = byId("settings"), grouped = byId("grouped"), priced = byId("priced");
+  const settings = byId("settings"), grouped = byId("grouped"), priced = byId("priced"), order = byId("order");
   const pictures = byId("pictures"), price = byId("price"), lowest = byId("lowest"), caption = byId("caption"), open = byId("open"), copy = byId("copy");
   const note = byId("note");
   const printings = byId("printings"), status = byId("status"), choices = byId("choices");
@@ -219,6 +232,7 @@
     describe();
     describeLowest();
     for (const button of choices.children) button.updatePrice();
+    arrange();
     place();
   }
 
@@ -500,9 +514,23 @@
     return items;
   }
 
+  // amountOf ranks a card by the number its price shows, whatever the currency; without one it is last.
+  function amountOf(card) {
+    const { prices } = card.kept ?? card;
+    const from = pricedMarket(prices);
+    return from ? Number(prices[markets[from].field]) : -1;
+  }
+
+  const byName = (a, b) => a.card.name.localeCompare(b.card.name);
+  const orders = {
+    list: () => 0,
+    name: byName,
+    mana: (a, b) => a.card.mana_value - b.card.mana_value || byName(a, b),
+    price: (a, b) => amountOf(b.card) - amountOf(a.card) || byName(a, b),
+  };
+
   function section(title, rows) {
-    const members = rows.filter(({ card }) => card.group === title).sort((a, b) =>
-      a.card.mana_value - b.card.mana_value || a.card.name.localeCompare(b.card.name));
+    const members = rows.filter(({ card }) => card.group === title);
     const count = members.reduce((sum, { card }) => sum + card.quantity, 0);
     const part = document.createElement("section");
     part.append(say(`${title} (${count})`, "h2"), listOf(members));
@@ -524,10 +552,19 @@
     const rows = cards.map(row);
     settings.hidden = rows.length < 2;
     grouped.checked = Boolean(data.grouped);
+    // Until the user picks an order, groups are sorted by mana value and a plain list is not.
+    let picked = false;
+    order.onchange = () => {
+      picked = true;
+      if (order.value === "price") showPrices(true);
+      arrange();
+    };
     arrange = () => {
+      if (!picked) order.value = grouped.checked ? "mana" : "list";
+      const sorted = [...rows].sort(orders[order.value]);
       names.replaceChildren(...(grouped.checked
-        ? (data.groups ?? []).map((title) => section(title, rows))
-        : [listOf(rows)]));
+        ? (data.groups ?? []).map((title) => section(title, sorted))
+        : [listOf(sorted)]));
       // Keep the chosen card in sight without scrolling the page around the view.
       if (current) {
         names.scrollTop += current.button.getBoundingClientRect().top - names.getBoundingClientRect().top
@@ -544,8 +581,13 @@
   grouped.addEventListener("change", () => arrange());
 
   // The list shows the mana costs or the prices.
+  function showPrices(on) {
+    priced.checked = on;
+    names.classList.toggle("prices", on);
+  }
+
   priced.addEventListener("change", () => {
-    names.classList.toggle("prices", priced.checked);
+    showPrices(priced.checked);
     arrange();
   });
 
