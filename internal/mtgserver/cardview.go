@@ -21,6 +21,7 @@ import (
 const (
 	paramCards       = "cards"
 	paramGroupByType = "group_by_type"
+	paramPriceMarket = "price_market"
 
 	// cardViewURI is the MCP Apps view linked from show_cards.
 	cardViewURI = "ui://mtg-cards"
@@ -53,6 +54,9 @@ type cardViewData struct {
 	Groups   []string `json:"groups"`
 	Grouped  bool     `json:"grouped"`
 	NotFound []string `json:"not_found,omitempty"`
+	// PriceMarket is the marketplace asked for in this call or set for the server. If it is empty,
+	// the view goes by the region of the user.
+	PriceMarket PriceMarket `json:"price_market,omitempty"`
 }
 
 // cardViewCard is one card. The view uses its oracle ID to load the other printings.
@@ -66,6 +70,7 @@ type cardViewCard struct {
 	CollectorNumber string          `json:"collector_number"`
 	URL             string          `json:"scryfall_url"`
 	OracleID        string          `json:"oracle_id,omitempty"`
+	Prices          cardPrices      `json:"prices,omitzero"`
 	Images          []cardViewImage `json:"images"`
 }
 
@@ -77,6 +82,7 @@ type cardPrinting struct {
 	Released        string            `json:"released"`
 	Artist          string            `json:"artist,omitempty"`
 	Finishes        []scryfall.Finish `json:"finishes,omitempty"`
+	Prices          cardPrices        `json:"prices,omitzero"`
 	URL             string            `json:"scryfall_url"`
 	Images          []cardViewImage   `json:"images"`
 }
@@ -95,9 +101,10 @@ func (s *Server) registerCardView(mcpServer *server.MCPServer) {
 			"Show the user pictures of one or more cards, such as the cards of a combo, a list of suggestions "+
 				"or a whole deck. "+
 				"Always call it before you ask the user to choose between cards, even if you know them: the user may not. "+
-				"Apps with interactive views draw one view where hovering or tapping a name shows the card "+
-				"and its other printings and artworks; "+
-				"other clients get links to the pictures. "+
+				"Apps with interactive views draw one view where hovering or tapping a name shows the card, "+
+				"its price and its other printings and artworks; "+
+				"other clients get links to the pictures and the prices. "+
+				"Prices are per copy of the shown printing: usd from TCGplayer, eur from Cardmarket. "+
 				"Do not repeat the links in the reply unless the user asks for them or cannot see the view. "+
 				"For a certain language, edition or size, use get_card_image.",
 		),
@@ -116,6 +123,13 @@ func (s *Server) registerCardView(mcpServer *server.MCPServer) {
 			mcp.Description(
 				"If true, group the cards by type and sort them by mana value. Use it for decks (default: false)",
 			),
+		),
+		mcp.WithString(paramPriceMarket,
+			mcp.Description(
+				"Marketplace to show prices from. Set it only if the user asks for one; "+
+					"otherwise the server setting or the region of the user decides",
+			),
+			mcp.Enum(string(PriceMarketCardmarket), string(PriceMarketTCGplayer)),
 		),
 	)
 	tool.Meta = mcp.NewMetaFromMap(map[string]any{
@@ -143,6 +157,10 @@ func (s *Server) handleShowCards(
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
+	market, err := ParsePriceMarket(request.GetString(paramPriceMarket, ""))
+	if err != nil {
+		return mcp.NewToolResultError(fmt.Sprintf("invalid %s: %v", paramPriceMarket, err)), nil
+	}
 	commanders := parseDecklistString(request.GetString(paramCommander, ""))
 	names := slices.Concat(commanders, parseDecklistString(raw))
 	if count := countCards(names); count == 0 || count > maxCardViewCards {
@@ -162,6 +180,7 @@ func (s *Server) handleShowCards(
 	data := newCardViewData(names, len(commanders), found)
 	data.Grouped = request.GetBool(paramGroupByType, false)
 	data.NotFound = notFound
+	data.PriceMarket = cmp.Or(market, s.priceMarket)
 	return mcp.NewToolResultStructured(data, data.text()), nil
 }
 
@@ -225,6 +244,7 @@ func newCardViewCard(card scryfall.Card) cardViewCard {
 		CollectorNumber: card.CollectorNumber,
 		URL:             card.ScryfallURI,
 		OracleID:        oracleID(card),
+		Prices:          newCardPrices(card.Prices),
 		Images:          cardViewImages(card),
 	}
 }
@@ -250,6 +270,7 @@ func newCardPrinting(card scryfall.Card) cardPrinting {
 		CollectorNumber: card.CollectorNumber,
 		Released:        card.ReleasedAt.Format(time.DateOnly),
 		Finishes:        card.Finishes,
+		Prices:          newCardPrices(card.Prices),
 		URL:             card.ScryfallURI,
 		Images:          cardViewImages(card),
 	}
@@ -276,7 +297,8 @@ func cardViewImages(card scryfall.Card) []cardViewImage {
 	return images
 }
 
-// text renders the cards as Markdown links, for clients that do not draw the view.
+// text renders the cards as Markdown links, for clients that do not draw the view. The region of
+// the user is unknown here, so it gives the prices in both currencies unless a marketplace is set.
 func (d cardViewData) text() string {
 	var out strings.Builder
 	out.WriteString("# Cards\n\n")
@@ -288,11 +310,11 @@ func (d cardViewData) text() string {
 				count += card.Quantity
 			}
 			_, _ = fmt.Fprintf(&out, "**%s (%d):**\n", title, count)
-			writeCardLinks(&out, cards)
+			writeCardLinks(&out, cards, d.PriceMarket)
 			out.WriteString("\n")
 		}
 	} else {
-		writeCardLinks(&out, d.Cards)
+		writeCardLinks(&out, d.Cards, d.PriceMarket)
 	}
 	if len(d.NotFound) > 0 {
 		_, _ = fmt.Fprintf(&out, "\nNot found: %s\n", strings.Join(d.NotFound, ", "))
@@ -300,7 +322,7 @@ func (d cardViewData) text() string {
 	return out.String()
 }
 
-func writeCardLinks(out *strings.Builder, cards []cardViewCard) {
+func writeCardLinks(out *strings.Builder, cards []cardViewCard, market PriceMarket) {
 	for _, card := range cards {
 		out.WriteString("- ")
 		if card.Quantity > 1 {
@@ -309,6 +331,9 @@ func writeCardLinks(out *strings.Builder, cards []cardViewCard) {
 		_, _ = fmt.Fprintf(out, "[%s](%s)", card.Name, card.URL)
 		if card.ManaCost != "" {
 			out.WriteString(" " + card.ManaCost)
+		}
+		if prices := card.Prices.text(market); prices != "" {
+			out.WriteString(" | " + prices)
 		}
 		if len(card.Images) == 0 {
 			out.WriteString(" (no picture available)")

@@ -28,6 +28,9 @@ var (
 // flag is awkward. The --log-file flag wins over it.
 const logFileEnv = "MTG_MCP_LOG_FILE"
 
+// priceMarketEnv sets the marketplace of the card view, like the --price-market flag.
+const priceMarketEnv = "MTG_MCP_PRICE_MARKET"
+
 // exitUsage is the conventional exit status for invalid command-line usage, as the flag
 // package itself uses.
 const exitUsage = 2
@@ -37,6 +40,7 @@ type options struct {
 	showVersion bool
 	debug       bool
 	logFile     string
+	priceMarket mtgserver.PriceMarket
 }
 
 // parseOptions parses the command-line arguments (without the program name). Errors and
@@ -49,6 +53,9 @@ func parseOptions(args []string, getenv func(string) string, output io.Writer) (
 	fs.BoolVar(&opts.debug, "debug", false, "enable debug logging")
 	fs.StringVar(&opts.logFile, "log-file", cmp.Or(getenv(logFileEnv), logging.DefaultFilePath()),
 		"path of the log file (env "+logFileEnv+")")
+	priceMarket := fs.String("price-market", getenv(priceMarketEnv), fmt.Sprintf(
+		"marketplace of the prices in the card view, %s or %s; by region if empty (env %s)",
+		mtgserver.PriceMarketCardmarket, mtgserver.PriceMarketTCGplayer, priceMarketEnv))
 	if err := fs.Parse(args); err != nil {
 		return opts, fmt.Errorf("parse flags: %w", err)
 	}
@@ -58,6 +65,13 @@ func parseOptions(args []string, getenv func(string) string, output io.Writer) (
 		fs.Usage()
 		return opts, err
 	}
+	market, err := mtgserver.ParsePriceMarket(*priceMarket)
+	if err != nil {
+		err = fmt.Errorf("--price-market or %s: %w", priceMarketEnv, err)
+		_, _ = fmt.Fprintln(output, err)
+		return opts, err
+	}
+	opts.priceMarket = market
 	return opts, nil
 }
 
@@ -93,7 +107,7 @@ func main() {
 		Str("build_date", buildDate).
 		Msg("Initializing MTG Commander MCP Server")
 
-	mtgServer, err := mtgserver.New()
+	mtgServer, err := mtgserver.New(mtgserver.WithPriceMarket(opts.priceMarket))
 	if err != nil {
 		log.Fatal().Err(err).Msg("Failed to create MTG Commander server")
 	}

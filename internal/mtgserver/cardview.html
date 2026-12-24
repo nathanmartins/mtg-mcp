@@ -13,7 +13,17 @@
   }
   #view { display: flex; align-items: flex-start; gap: 16px; padding: 8px; }
   #list { flex: 0 0 clamp(130px, 36%, 260px); }
-  #grouping { display: flex; align-items: center; gap: 6px; padding: 0 8px 6px; cursor: pointer; }
+  /* One bar above the list and the picture, so that the list keeps its height. */
+  #settings {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin: 0 8px; padding: 6px 8px;
+    border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  }
+  #settings label { display: flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; }
+  #order {
+    min-width: 0; min-height: 24px; padding: 2px 4px; border: 0; border-radius: 6px;
+    background: var(--color-background-secondary, light-dark(#eceae2, #3a3935));
+    color: inherit; font: inherit; cursor: pointer;
+  }
   #names { max-height: 600px; overflow-y: auto; overflow-anchor: none; }
   #names h2 {
     margin: 18px 0 4px; padding: 0 8px 4px; font-size: 13px; font-weight: 600;
@@ -31,13 +41,19 @@
   .name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
   .quantity { flex: none; min-width: 1.2em; text-align: right; color: var(--color-text-secondary, inherit); }
   .mana { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 1px; max-width: 60%; }
+  /* A row has room for the mana cost or the price beside the name, not for both. */
+  #names.prices .mana, #names:not(.prices) .price { display: none; }
+  .price {
+    flex: none; font-size: 12px; text-align: right; white-space: nowrap;
+    font-variant-numeric: tabular-nums; color: var(--color-text-secondary, inherit);
+  }
   .mana img { width: 16px; height: 16px; }
   .mana i {
     min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 2px; border-radius: 8px;
     background: #cac5c0; color: #111; font: 600 10px/16px system-ui, sans-serif; text-align: center;
   }
   .mana i.or { min-width: 0; background: none; color: inherit; }
-  button:focus-visible { outline: 2px solid var(--color-ring-primary, currentColor); outline-offset: -2px; }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--color-ring-primary, currentColor); outline-offset: -2px; }
   /* The width depends on the number of sides only, so a preview never moves the printings. */
   #stage { flex: 0 1 calc(var(--sides, 1) * 252px - 8px); min-width: 0; }
   #pictures { display: flex; align-items: flex-start; gap: 8px; }
@@ -47,7 +63,13 @@
     flex: 0 1 244px; min-width: 0; max-width: 244px; height: auto;
     aspect-ratio: 488 / 680; border-radius: 4.75% / 3.4%;
   }
-  #caption { margin: 6px 0 0; font-size: 12px; color: var(--color-text-secondary, inherit); }
+  #price { margin: 6px 0 0; font-weight: 600; }
+  #lowest {
+    display: block; min-height: 24px; padding: 2px 0; border: 0; background: none; color: inherit;
+    font: inherit; font-size: 12px; text-align: left; text-decoration: underline; cursor: pointer;
+  }
+  #lowest:disabled { visibility: hidden; }
+  #caption { margin: 2px 0 0; font-size: 12px; color: var(--color-text-secondary, inherit); }
   /* Filled buttons, so the whole area is visibly clickable, not only the letters. */
   #actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
   #actions button {
@@ -64,6 +86,7 @@
     font: inherit; font-size: 11px; line-height: 1.3; text-align: left; overflow-wrap: anywhere; cursor: pointer;
   }
   #choices button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--color-ring-primary, currentColor) inset; }
+  #choices strong { display: block; }
   #choices img {
     display: block; width: 100%; height: auto; margin-bottom: 2px;
     aspect-ratio: 146 / 204; border-radius: 4.75% / 3.4%;
@@ -71,7 +94,12 @@
   #note { margin: 0; padding: 0 16px 8px; color: var(--color-text-secondary, inherit); }
   #note:empty { display: none; }
   [hidden] { display: none !important; }
-  @media (pointer: coarse) { #names button, #actions button { min-height: 44px; } }
+  @media (pointer: coarse) { #names button, #actions button, #lowest, #order { min-height: 44px; } }
+  @media (max-width: 499px) {
+    #settings { gap: 4px 10px; margin: 0; font-size: 12px; }
+    #settings label { gap: 3px; }
+    #sorting { display: none; }
+  }
   @media (max-width: 419px) {
     #view { flex-direction: column; }
     #list { flex: none; width: 100%; }
@@ -83,13 +111,26 @@
 </style>
 </head>
 <body>
+<div id="settings" hidden>
+  <label><input id="grouped" type="checkbox">Group by type</label>
+  <label><input id="priced" type="checkbox" role="switch">Show prices</label>
+  <label><span id="sorting">Sort by</span>
+    <select id="order" aria-label="Sort by">
+      <option value="list">List order</option>
+      <option value="name">Name</option>
+      <option value="mana">Mana value</option>
+      <option value="price">Price</option>
+    </select>
+  </label>
+</div>
 <div id="view" hidden>
   <div id="list">
-    <label id="grouping"><input id="grouped" type="checkbox">Group by type</label>
     <div id="names" role="group" aria-label="Cards"></div>
   </div>
   <div id="stage">
     <div id="pictures"></div>
+    <p id="price"></p>
+    <button id="lowest" type="button" title="Show this printing" disabled></button>
     <p id="caption"></p>
     <div id="actions">
       <button id="open" type="button" hidden>Open on Scryfall</button>
@@ -108,8 +149,8 @@
   "use strict";
   const byId = (id) => document.getElementById(id);
   const view = byId("view"), list = byId("list"), names = byId("names"), stage = byId("stage");
-  const grouping = byId("grouping"), grouped = byId("grouped");
-  const pictures = byId("pictures"), caption = byId("caption"), open = byId("open"), copy = byId("copy");
+  const settings = byId("settings"), grouped = byId("grouped"), priced = byId("priced"), order = byId("order");
+  const pictures = byId("pictures"), price = byId("price"), lowest = byId("lowest"), caption = byId("caption"), open = byId("open"), copy = byId("copy");
   const note = byId("note");
   const printings = byId("printings"), status = byId("status"), choices = byId("choices");
   // A pointer that only crosses a name or a printing on its way must not select it.
@@ -127,7 +168,21 @@
   const replies = new Map();
   const symbols = JSON.parse(byId("symbols").textContent);
   let current = null;
+  let cards = [];
   let arrange = () => {};
+  // Scryfall has the prices of printed cards of these two marketplaces only.
+  const markets = {
+    cardmarket: { name: "Cardmarket", currency: "EUR", field: "eur" },
+    tcgplayer: { name: "TCGplayer", currency: "USD", field: "usd" },
+  };
+  // Cardmarket is the nearest marketplace for all of Europe, with its islands and Cyprus.
+  const europeanZones = new RegExp("^(Europe|Arctic)/|^Atlantic/(Azores|Canary|Faeroe|Faroe|Madeira|Reykjavik)$"
+    + "|^Asia/(Nicosia|Famagusta)$|^Africa/Ceuta$");
+  const europeanCountries = new Set(("AD AL AT AX BA BE BG BY CH CY CZ DE DK EE ES FI FO FR GB GG GI GR HR HU IE IM "
+    + "IS IT JE LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS RU SE SI SJ SK SM TR UA VA XK").split(" "));
+  let timeZone, locale;
+  let requested;
+  let market = localMarket();
 
   const send = (message) => parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
   const request = (method, params) => send({ id: nextId++, method, params });
@@ -145,7 +200,87 @@
     element.addEventListener("pointerleave", () => clearTimeout(hoverTimer));
   }
 
+  // localMarket goes by the time zone, because many people outside the US use apps in en-US. The
+  // language only counts if no time zone names a place, as with UTC.
+  function localMarket() {
+    const zone = [timeZone, Intl.DateTimeFormat().resolvedOptions().timeZone]
+      .find((name) => name?.includes("/") && !name.startsWith("Etc/"));
+    const european = zone
+      ? europeanZones.test(zone)
+      : europeanCountries.has(new Intl.Locale(locale ?? navigator.language).maximize().region);
+    return european ? "cardmarket" : "tcgplayer";
+  }
+
+  // preferredMarket is the one asked for in the chat or set for the server, or else the local one.
+  const preferredMarket = () => (Object.hasOwn(markets, requested ?? "") ? requested : localMarket());
+
+  // validLocale returns undefined, which means the language of the browser, for unusable names.
+  function validLocale(name) {
+    try {
+      return Intl.getCanonicalLocales(name)[0];
+    } catch {
+      return undefined;
+    }
+  }
+
+  // applyRegion takes what a context says about the place of the user; it may say nothing.
+  function applyRegion(context) {
+    const before = locale;
+    timeZone = context.timeZone ?? timeZone;
+    locale = validLocale(context.locale) ?? locale;
+    updatePrices(locale !== before);
+  }
+
+  // updatePrices rewrites the prices in place if they change; the selection stays as it is.
+  function updatePrices(reformat) {
+    const before = market;
+    market = preferredMarket();
+    if (market === before && !reformat) return;
+    cards.forEach(tagPrice);
+    if (!current) return;
+    describe();
+    describeLowest();
+    for (const button of choices.children) button.updatePrice();
+    arrange();
+    place();
+  }
+
+  function money(name, amount) {
+    return new Intl.NumberFormat(locale, { style: "currency", currency: markets[name].currency }).format(amount);
+  }
+
+  // pricedMarket returns the preferred marketplace, or else the other one if only that has a price.
+  const pricedMarket = (prices) =>
+    [market, ...Object.keys(markets)].find((name) => prices?.[markets[name].field]);
+
+  // priceOf returns the price on the preferred marketplace, or else the one on the other marketplace
+  // in its own currency. Prices are never converted.
+  function priceOf({ prices }) {
+    const from = pricedMarket(prices);
+    if (!from) return null;
+    const { name, field } = markets[from];
+    const amount = money(from, prices[field]);
+    return { amount, seller: name, preferred: from === market, finish: prices.finish };
+  }
+
+  const priceLabel = ({ amount, finish }) => [amount, finish].filter(Boolean).join(" ");
+
+  function priceLine(printing) {
+    const found = priceOf(printing);
+    if (!found) return `No price on ${markets.cardmarket.name} or ${markets.tcgplayer.name}`;
+    return `${priceLabel(found)} on ${found.seller}${found.preferred ? "" : ` (no price on ${markets[market].name})`}`;
+  }
+
+  // tagPrice writes the price of the chosen printing beside the name of its card.
+  function tagPrice(card) {
+    const printing = card.kept ?? card;
+    const found = priceOf(printing);
+    card.tag.textContent = found ? priceLabel(found) : "–";
+    card.tag.title = priceLine(printing);
+  }
+
   function applyContext(context) {
+    applyRegion(context);
     const root = document.documentElement;
     if (context.theme) root.style.colorScheme = context.theme;
     for (const [key, value] of Object.entries(context.styles?.variables ?? {})) {
@@ -191,15 +326,38 @@
     place();
   }
 
-  // describe names the shown printing. The card itself carries no details, but its twin in the
+  // describe names the shown printing and its price. The card itself carries no details, but its twin in the
   // loaded printings does.
   function describe() {
     const { card, shown } = current;
     const details = card.printings?.find((printing) => printing.scryfall_url === shown.scryfall_url) ?? shown;
+    price.textContent = priceLine(shown);
     caption.textContent = [
       details.set_name ?? details.set.toUpperCase(), `#${details.collector_number}`,
       details.released?.slice(0, 4), details.artist, details.finishes?.join("/"),
     ].filter(Boolean).join(" · ");
+  }
+
+  // describeLowest names the cheapest copy among the loaded printings. Its space stays reserved
+  // while they load, so that nothing moves.
+  function describeLowest() {
+    const { printings: loaded = [], lowest: prices, total } = current.card;
+    const from = pricedMarket(prices);
+    const found = from && prices[markets[from].field];
+    const printing = found && loaded.find((other) => other.scryfall_url === found.scryfall_url);
+    lowest.hidden = printings.hidden || (loaded.length > 0 && (loaded.length < 2 || !printing));
+    lowest.disabled = !printing;
+    if (!printing) return;
+    const scope = loaded.length < total ? `Lowest of ${loaded.length} printings` : "Lowest price";
+    const seller = from === market ? "" : ` on ${markets[from].name}`;
+    const label = priceLabel({ amount: money(from, found.price), finish: found.finish });
+    lowest.textContent = `${scope}: ${label}${seller} · ${edition(printing)}`;
+  }
+
+  // edition names the set of a printing with its year.
+  function edition({ set_name: name, released }) {
+    const year = released.slice(0, 4);
+    return name.includes(year) ? name : `${name} ${year}`;
   }
 
   // The picture of a foil looks like that of its nonfoil twin, so the label has to tell them apart.
@@ -208,6 +366,7 @@
   // keep makes a printing the one the card goes back to after a preview.
   function keep(printing, button) {
     current.card.kept = printing;
+    tagPrice(current.card);
     for (const other of choices.children) other.setAttribute("aria-pressed", String(other === button));
     show(printing);
   }
@@ -215,9 +374,7 @@
   function choice(other) {
     const { card } = current;
     const printing = other.scryfall_url === card.scryfall_url ? card : other;
-    const year = other.released.slice(0, 4);
-    const edition = other.set_name.includes(year) ? other.set_name : `${other.set_name} ${year}`;
-    const label = `${edition}${foilOnly(other) ? " · Foil" : ""}`;
+    const label = `${edition(other)}${foilOnly(other) ? " · Foil" : ""}`;
     const button = document.createElement("button");
     button.type = "button";
     button.title = `#${other.collector_number}`;
@@ -227,7 +384,15 @@
     img.loading = "lazy";
     img.src = other.thumb;
     button.append(img, say(label));
-    button.setAttribute("aria-label", `${label}, #${other.collector_number}`);
+    const cost = say("", "strong");
+    button.append(cost);
+    button.updatePrice = () => {
+      const found = priceOf(printing);
+      // The label already says that a printing is foil only.
+      cost.textContent = found ? (foilOnly(other) ? found.amount : priceLabel(found)) : "No price";
+      button.setAttribute("aria-label", `${label}, #${other.collector_number}, ${cost.textContent}`);
+    };
+    button.updatePrice();
     onHover(button, () => show(printing));
     button.addEventListener("click", () => keep(printing, button));
     return button;
@@ -240,6 +405,7 @@
     choices.replaceChildren(...(count < 2 ? [] : card.printings.map(choice)));
     printings.scrollTop = printings.scrollLeft = 0;
     describe();
+    describeLowest();
     place();
   }
 
@@ -252,9 +418,12 @@
         if (result.isError || !result.structuredContent?.printings) throw new Error("no printings");
         card.printings = result.structuredContent.printings;
         card.total = result.structuredContent.total;
+        card.lowest = result.structuredContent.lowest;
         if (current?.card === card) listPrintings(card);
       } catch {
-        if (current?.card === card) status.textContent = "The printings could not be loaded.";
+        if (current?.card !== card) return;
+        status.textContent = "The printings could not be loaded.";
+        lowest.hidden = true;
       }
     });
   }
@@ -267,6 +436,7 @@
     clearTimeout(loadTimer);
     printings.hidden = !canCallTools || !card.oracle_id;
     open.hidden = !canOpenLinks;
+    describeLowest();
     show(card.kept ?? card);
     if (printings.hidden) return;
     if (card.printings) {
@@ -322,7 +492,7 @@
     return mana;
   }
 
-  function row(card, index, cards) {
+  function row(card) {
     const button = document.createElement("button");
     button.type = "button";
     button.setAttribute("aria-pressed", "false");
@@ -334,7 +504,11 @@
     const name = say(card.name);
     name.className = "name";
     button.append(name);
+    card.tag = say("");
+    card.tag.className = "price";
+    tagPrice(card);
     if (card.mana_cost) button.append(manaCost(card.mana_cost));
+    button.append(card.tag);
     onHover(button, () => choose(card, button));
     button.addEventListener("focus", () => choose(card, button));
     button.addEventListener("click", () => choose(card, button));
@@ -349,9 +523,23 @@
     return items;
   }
 
+  // amountOf ranks a card by the number its price shows, whatever the currency; without one it is last.
+  function amountOf(card) {
+    const { prices } = card.kept ?? card;
+    const from = pricedMarket(prices);
+    return from ? Number(prices[markets[from].field]) : -1;
+  }
+
+  const byName = (a, b) => a.card.name.localeCompare(b.card.name);
+  const orders = {
+    list: () => 0,
+    name: byName,
+    mana: (a, b) => a.card.mana_value - b.card.mana_value || byName(a, b),
+    price: (a, b) => amountOf(b.card) - amountOf(a.card) || byName(a, b),
+  };
+
   function section(title, rows) {
-    const members = rows.filter(({ card }) => card.group === title).sort((a, b) =>
-      a.card.mana_value - b.card.mana_value || a.card.name.localeCompare(b.card.name));
+    const members = rows.filter(({ card }) => card.group === title);
     const count = members.reduce((sum, { card }) => sum + card.quantity, 0);
     const part = document.createElement("section");
     part.append(say(`${title} (${count})`, "h2"), listOf(members));
@@ -362,17 +550,30 @@
     const data = result.structuredContent;
     current = null;
     if (result.isError || !data?.cards?.length) {
-      view.hidden = true;
+      view.hidden = settings.hidden = true;
       note.textContent = result.content?.find((part) => part.type === "text")?.text ?? "No cards to show.";
       return;
     }
-    const rows = data.cards.map(row);
-    grouping.hidden = rows.length < 2;
+    requested = data.price_market;
+    cards = [];
+    updatePrices();
+    cards = data.cards;
+    const rows = cards.map(row);
+    settings.hidden = rows.length < 2;
     grouped.checked = Boolean(data.grouped);
+    // Until the user picks an order, groups are sorted by mana value and a plain list is not.
+    let picked = false;
+    order.onchange = () => {
+      picked = true;
+      if (order.value === "price") showPrices(true);
+      arrange();
+    };
     arrange = () => {
+      if (!picked) order.value = grouped.checked ? "mana" : "list";
+      const sorted = [...rows].sort(orders[order.value]);
       names.replaceChildren(...(grouped.checked
-        ? (data.groups ?? []).map((title) => section(title, rows))
-        : [listOf(rows)]));
+        ? (data.groups ?? []).map((title) => section(title, sorted))
+        : [listOf(sorted)]));
       // Keep the chosen card in sight without scrolling the page around the view.
       if (current) {
         names.scrollTop += current.button.getBoundingClientRect().top - names.getBoundingClientRect().top
@@ -387,6 +588,17 @@
   }
 
   grouped.addEventListener("change", () => arrange());
+
+  // The list shows the mana costs or the prices.
+  function showPrices(on) {
+    priced.checked = on;
+    names.classList.toggle("prices", on);
+  }
+
+  priced.addEventListener("change", () => {
+    showPrices(priced.checked);
+    arrange();
+  });
 
   open.addEventListener("click", () => {
     if (current) request("ui/open-link", { url: current.shown.scryfall_url });
@@ -422,6 +634,16 @@
     clearTimeout(copyTimer);
     copy.textContent = await copyText(deckEntry()) ? "Copied" : "Copying failed";
     copyTimer = setTimeout(() => { copy.textContent = "Copy name"; }, copiedDuration);
+  });
+
+  // Choosing the cheapest copy selects its printing in the picker and scrolls the picker to it.
+  lowest.addEventListener("click", () => {
+    const url = current.card.lowest[markets[pricedMarket(current.card.lowest)].field].scryfall_url;
+    const button = choices.children[current.card.printings.findIndex((other) => other.scryfall_url === url)];
+    button.click();
+    const [from, to] = [printings, button].map((element) => element.getBoundingClientRect());
+    printings.scrollTop += to.top - from.top;
+    printings.scrollLeft += to.left - from.left;
   });
 
   printings.addEventListener("pointerleave", () => {
