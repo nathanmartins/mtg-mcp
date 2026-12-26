@@ -264,6 +264,11 @@ func TestHandleAnalyzeDeck(t *testing.T) {
 			},
 		},
 		{
+			name: "commander listed in the deck",
+			args: map[string]any{argDecklist: "1 " + anTalrand + "\n" + analysisDecklist()},
+			want: []string{"**Main deck:** 15 cards, 10 lands", "average mana value 2.40"},
+		},
+		{
 			name: "bracket 2 rules out the Game Changer",
 			args: map[string]any{paramBracket: 2.0},
 			want: []string{
