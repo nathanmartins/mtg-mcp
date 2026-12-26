@@ -2,6 +2,8 @@ package mtgserver
 
 import (
 	"math"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/BlueMonday/go-scryfall"
@@ -78,11 +80,83 @@ func TestHardCastsJointColors(t *testing.T) {
 		t.Fatalf("hard casts = %+v, want the colorless and the three-colored card", stats.hardCasts)
 	}
 	colorless, three := stats.hardCasts[0], stats.hardCasts[1]
-	if colorless.name != "Colorless" || colorless.chance != 0 || colorless.color != colorlessMana {
+	if colorless.name != "Colorless" || colorless.chance != 0 ||
+		!slices.Equal(colorless.colors, []scryfall.Color{colorlessMana}) {
 		t.Errorf("without a land that makes {C}: %+v", colorless)
 	}
 	if math.Abs(three.chance-0.506) > 0.001 || math.Abs(three.landChance-0.800) > 0.001 ||
-		three.color != scryfall.ColorBlack {
+		!slices.Equal(three.colors, []scryfall.Color{scryfall.ColorBlack}) {
 		t.Errorf("three colors: %+v, want 50.6%% of 80.0%%, held back by black", three)
+	}
+}
+
+// evenLands returns 37 lands that make white, blue and black about equally.
+func evenLands() []deckCard {
+	return []deckCard{
+		landsMaking(9, "W"), landsMaking(8, "U"), landsMaking(8, "B"), landsMaking(3, "WU"), landsMaking(3, "UB"),
+		landsMaking(3, "WB"), landsMaking(3, "WUB"),
+	}
+}
+
+// TestColorTips checks which lands the tips recommend: sources of the one color that holds cards back,
+// or lands of several colors if none stands out, both within the budget.
+func TestColorTips(t *testing.T) {
+	t.Parallel()
+	land := func(name, colors, usd string) popularCard {
+		card := landsMaking(1, colors).card
+		card.ID, card.Name, card.Prices.USD = name, name, usd
+		card.Legalities.Commander = scryfall.LegalityLegal
+		return popularCard{name: name, inclusion: 0.5, card: &card}
+	}
+	popular := []popularCard{
+		land("Dear Triome", "WUB", "50.00"), land("Black Land", "B", "1.00"), land("White Land", "W", "1.00"),
+		land("Fair Triome", "WUB", "2.00"),
+	}
+	three := spell("Three Colors", testTriCost, 3)
+	for name, tt := range map[string]struct {
+		deck    *deckAnalysis
+		budget  money
+		want    []string
+		notWant []string
+	}{
+		"one color stands out": {
+			// The other cards keep the share of black pips as low as that of black sources.
+			deck: castDeck(three, spell("White", "{2}{W}", 3), spell("Blue", "{2}{U}", 3)),
+			want: []string{
+				"**Hard to cast for {B}:** 10 of 37 lands make {B}, which holds these cards back the most. " +
+					"Chance to cast on curve: Three Colors 51% (needs {W}{U}{B}).",
+				"Add sources such as Dear Triome (50%), Black Land (50%), Fair Triome (50%), or change basics.",
+			},
+			notWant: []string{"several colors", "White Land"},
+		},
+		"no color stands out": {
+			deck: filledDeck(evenLands(), three),
+			want: []string{
+				"**Hard to cast for several colors at once:** no single color holds these cards back. " +
+					"Chance to cast on curve: Three Colors 61% (needs {W}{U}{B}).",
+				"in place of basics, such as Dear Triome (50%), Fair Triome (50%).",
+			},
+			notWant: []string{"Hard to cast for {", "White Land", "Black Land"},
+		},
+		"within the budget": {
+			deck:    filledDeck(evenLands(), three),
+			budget:  newMoney(10),
+			want:    []string{"in place of basics, such as Fair Triome (50%, $2.00)."},
+			notWant: []string{"Dear Triome"},
+		},
+	} {
+		tt.deck.popular, tt.deck.budget, tt.deck.market = popular, tt.budget, PriceMarketTCGplayer
+		stats := tt.deck.manaStats()
+		var texts []string
+		for _, tip := range tt.deck.colorTips(&stats, tt.deck.newSuggester()) {
+			texts = append(texts, tip.text)
+		}
+		text := strings.Join(texts, "\n")
+		assertContainsAll(t, text, tt.want...)
+		for _, unwanted := range tt.notWant {
+			if strings.Contains(text, unwanted) {
+				t.Errorf("%s: tips contain %q:\n%s", name, unwanted, text)
+			}
+		}
 	}
 }

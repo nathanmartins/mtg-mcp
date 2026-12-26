@@ -15,6 +15,11 @@ import (
 // to count as hard to cast.
 const hardCastPenalty = 0.15
 
+// evenGainShare defines when colors hold a card back about equally: those whose gain, if their pips were
+// generic, is at least this share of the highest gain. A single color is blamed only if no other comes
+// that close.
+const evenGainShare = 0.75
+
 // colorlessMana is colorless mana, {C}, which Scryfall lists among the colors that lands produce.
 const colorlessMana scryfall.Color = "C"
 
@@ -82,23 +87,26 @@ func (o *castOdds) chance(pips []deckstats.ColorSet, value int) float64 {
 	return chance
 }
 
-// culprit returns the color that holds a cost back the most: the one whose pips lower the chance to
-// cast it the most, compared with generic mana in their place.
-func (o *castOdds) culprit(pips []deckstats.ColorSet, value int) scryfall.Color {
-	var worst scryfall.Color
-	best := -1.0
+// culprits returns the colors that hold a cost back the most: those whose pips lower the chance to cast
+// it the most, compared with generic mana in their place. It is more than one color if they do so
+// about equally; see evenGainShare.
+func (o *castOdds) culprits(pips []deckstats.ColorSet, value int) []scryfall.Color {
+	now := o.chance(pips, value)
+	gains := make(map[scryfall.Color]float64)
+	best := 0.0
 	for _, color := range castColors() {
 		pays := func(pip deckstats.ColorSet) bool { return pip&colorSet(color) != 0 }
 		if !slices.ContainsFunc(pips, pays) {
 			continue
 		}
 		// The mana value stays: a generic pip still needs a land.
-		others := slices.DeleteFunc(slices.Clone(pips), pays)
-		if chance := o.chance(others, value); chance > best {
-			worst, best = color, chance
-		}
+		gains[color] = o.chance(slices.DeleteFunc(slices.Clone(pips), pays), value) - now
+		best = max(best, gains[color])
 	}
-	return worst
+	return slices.DeleteFunc(castColors(), func(color scryfall.Color) bool {
+		gain, needed := gains[color]
+		return !needed || gain < best*evenGainShare
+	})
 }
 
 // hardCast is a card whose colors make it much less likely to be cast on curve than its mana
@@ -107,12 +115,12 @@ type hardCast struct {
 	name string
 	// chance is the chance to cast it on curve, landChance that of having enough lands at all.
 	chance, landChance float64
-	// color holds the card back the most.
-	color scryfall.Color
-	pips  []deckstats.ColorSet
+	// colors hold the card back the most; see castOdds.culprits.
+	colors []scryfall.Color
+	pips   []deckstats.ColorSet
 }
 
-// rate returns the odds of casting a card on curve, without the color that holds it back.
+// rate returns the odds of casting a card on curve, without the colors that hold it back.
 func (o *castOdds) rate(card scryfall.Card) hardCast {
 	value, pips := int(card.CMC), castPips(card)
 	return hardCast{
@@ -149,7 +157,7 @@ func (a *deckAnalysis) hardCasts(odds *castOdds) []hardCast {
 			continue
 		}
 		if rated := odds.rate(card.card); rated.isHard() {
-			rated.color = odds.culprit(rated.pips, int(card.card.CMC))
+			rated.colors = odds.culprits(rated.pips, int(card.card.CMC))
 			hard = append(hard, rated)
 		}
 	}

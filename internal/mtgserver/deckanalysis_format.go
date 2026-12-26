@@ -250,49 +250,6 @@ func (a *deckAnalysis) landTips(stats *manaStats, add *suggester) []tip {
 	return tips
 }
 
-// colorTips flags colors with too few sources for the pips and the cards they make hard to cast.
-func (a *deckAnalysis) colorTips(stats *manaStats, add *suggester) []tip {
-	totalPips, totalSources := 0, 0
-	for _, color := range a.identity {
-		totalPips += stats.pipCounts[color]
-		totalSources += stats.sources[color]
-	}
-	var tips []tip
-	for _, color := range append(slices.Clone(a.identity), colorlessMana) {
-		var hard []string
-		for _, card := range stats.hardCasts {
-			if card.color == color && len(hard) < maxSuggestionsPerTip {
-				hard = append(hard, fmt.Sprintf("%s %.0f%% (needs %s)", card.name, card.chance*percent, card.cost()))
-			}
-		}
-		pipShare := share(stats.pipCounts[color], totalPips)
-		sourceShare := share(stats.sources[color], totalSources)
-		if len(hard) == 0 && pipShare-sourceShare <= colorShareGap {
-			continue
-		}
-		text := fmt.Sprintf("**Few {%s} sources:** %d of %d lands make {%s} (%.0f%% of the colored sources) for "+
-			"%.0f%% of the colored pips.", color, stats.sources[color], stats.library.Lands, color,
-			sourceShare*percent, pipShare*percent)
-		if pipShare-sourceShare <= colorShareGap {
-			text = fmt.Sprintf("**Hard to cast for {%s}:** %d of %d lands make {%s}, which holds these cards back "+
-				"the most.", color, stats.sources[color], stats.library.Lands, color)
-		}
-		if len(hard) > 0 {
-			text += " Chance to cast on curve: " + strings.Join(hard, ", ") + "."
-		}
-		makes := func(card scryfall.Card) bool {
-			return isLand(card) && slices.Contains(landColors(card, a.identity), color)
-		}
-		if picked := add.pick(maxSuggestionsPerTip, makes); len(picked) > 0 {
-			text += " Add sources such as " + a.formatPopular(picked) + ", or change basics."
-		} else {
-			text += " Add lands that make it, or change basics."
-		}
-		tips = append(tips, tip{impactColor, text})
-	}
-	return tips
-}
-
 func share(part, whole int) float64 {
 	if whole == 0 {
 		return 0
