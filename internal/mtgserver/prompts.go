@@ -327,7 +327,7 @@ func openOptions(args deckPromptArgs) string {
 
 // deckPromptSteps returns the workflow steps in order.
 func deckPromptSteps(args deckPromptArgs, mainDeck int) []string {
-	return []string{
+	steps := []string{
 		commanderStep(args),
 		recommendationsStep(args),
 		fmt.Sprintf("Draft the %d main-deck cards. Starting points, to adjust to the curve and plan: 36-38 lands, "+
@@ -337,8 +337,11 @@ func deckPromptSteps(args deckPromptArgs, mainDeck int) []string {
 		validateStep(args, mainDeck),
 		"Fix every problem it reports, keep the card count right, and run it again until the deck passes.",
 		bracketCheckStep(args),
-		showDeckStep(args),
 	}
+	if step := budgetCheckStep(args); step != "" {
+		steps = append(steps, step)
+	}
+	return append(steps, showDeckStep(args))
 }
 
 // partialNameHint covers a commander argument that is only part of a card name.
@@ -403,6 +406,25 @@ func bracketCheckStep(args deckPromptArgs) string {
 		"`decklist`. Judge the combos and the estimated bracket against the bracket above; the estimate counts " +
 		"Game Changers and the permanent fast mana among them. If the deck does not fit, " +
 		"swap cards and go back to `validate_deck`."
+}
+
+// budgetCheckStep checks the price of the deck. It returns "" without a budget, and for one in reais,
+// which no marketplace here has prices in.
+func budgetCheckStep(args deckPromptArgs) string {
+	amount, currency, _ := strings.Cut(args.budget, " ")
+	markets := map[string]PriceMarket{defaultBudgetCurrency: PriceMarketTCGplayer, "EUR": PriceMarketCardmarket}
+	market, priced := markets[currency]
+	if !priced {
+		return ""
+	}
+	bracket := ""
+	if args.bracket != 0 {
+		bracket = fmt.Sprintf(", `bracket` %d", args.bracket)
+	}
+	return fmt.Sprintf("Call `analyze_deck` with %s, the same `decklist`%s, `budget` %s and `price_market` \"%s\". "+
+		"If the deck is over budget, swap the cards it names and go back to `validate_deck`. "+
+		"List cards the user wants to keep in `protected_cards`.",
+		commanderParams(args), bracket, amount, market)
 }
 
 // showDeckStep presents the finished deck. One card per line keeps the quantities of basic lands.
