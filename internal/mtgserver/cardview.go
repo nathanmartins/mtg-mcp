@@ -161,8 +161,15 @@ func (s *Server) handleShowCards(
 	if err != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("invalid %s: %v", paramPriceMarket, err)), nil
 	}
-	commanders := parseDecklistString(request.GetString(paramCommander, ""))
-	names := slices.Concat(commanders, parseDecklistString(raw))
+	commanders, err := parseDecklistString(request.GetString(paramCommander, ""))
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	cards, err := parseDecklistString(raw)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	names := slices.Concat(commanders, cards)
 	if count := countCards(names); count == 0 || count > maxCardViewCards {
 		return mcp.NewToolResultError(fmt.Sprintf("invalid %s: expected 1 to %d different card names, got %d",
 			paramCards, maxCardViewCards, count)), nil

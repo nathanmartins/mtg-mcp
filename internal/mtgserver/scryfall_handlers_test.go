@@ -1,7 +1,11 @@
 package mtgserver
 
 import (
+	"errors"
+	"strings"
 	"testing"
+
+	"github.com/mark3labs/mcp-go/mcp"
 )
 
 func TestParseCardLine(t *testing.T) {
@@ -165,7 +169,10 @@ func TestParseTextDecklist(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got := parseTextDecklist(tt.decklist)
+			got, err := parseTextDecklist(tt.decklist)
+			if err != nil {
+				t.Fatalf("parseTextDecklist() error = %v", err)
+			}
 			if len(got) != len(tt.wantCards) {
 				t.Errorf("parseTextDecklist() got %d cards, want %d cards\n  got:  %v\n  want: %v",
 					len(got), len(tt.wantCards), got, tt.wantCards)
@@ -202,7 +209,10 @@ func TestParseDecklistString(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got := parseDecklistString(tt.decklist)
+			got, err := parseDecklistString(tt.decklist)
+			if err != nil {
+				t.Fatalf("parseDecklistString() error = %v", err)
+			}
 			if len(got) != len(tt.wantCards) {
 				t.Errorf("parseDecklistString() got %d cards, want %d cards\n  got:  %v\n  want: %v",
 					len(got), len(tt.wantCards), got, tt.wantCards)
@@ -214,6 +224,49 @@ func TestParseDecklistString(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDecklistLimit(t *testing.T) {
+	t.Parallel()
+	if got, err := parseDecklistString("999 Island\nForest"); err != nil || len(got) != maxDecklistCards {
+		t.Errorf("list at the limit: %d cards, error %v", len(got), err)
+	}
+	for _, list := range []string{"1001 Island", "1000 Island\nForest", "9223372036854775807 Island"} {
+		if got, err := parseDecklistString(list); !errors.Is(err, errDecklistTooLong) || got != nil {
+			t.Errorf("%q: %d cards, error %v", list, len(got), err)
+		}
+	}
+	// Every tool that takes a decklist refuses it.
+	s := &Server{}
+	const list = "2000 Island"
+	for name, call := range map[string]func() (*mcp.CallToolResult, error){
+		"deck with a commander": func() (*mcp.CallToolResult, error) {
+			return s.handleValidateDeck(t.Context(), toolRequest(map[string]any{
+				paramCommander: testAtraxa, argDecklist: list,
+			}))
+		},
+		"main deck": func() (*mcp.CallToolResult, error) {
+			return s.handleValidateDeck(t.Context(), toolRequest(map[string]any{
+				paramFormat: testPauper, argDecklist: list,
+			}))
+		},
+		"sideboard": func() (*mcp.CallToolResult, error) {
+			return s.handleValidateDeck(t.Context(), toolRequest(map[string]any{
+				paramFormat: testPauper, argDecklist: "60 Island", paramSideboard: list,
+			}))
+		},
+		"cards to show": func() (*mcp.CallToolResult, error) {
+			return s.handleShowCards(t.Context(), toolRequest(map[string]any{paramCards: list}))
+		},
+		"combo cards": func() (*mcp.CallToolResult, error) {
+			return s.handleSearchCombos(t.Context(), toolRequest(map[string]any{spellbookCardsArg: list}))
+		},
+	} {
+		res, err := call()
+		if err != nil || !res.IsError || !strings.Contains(resultText(t, res), errDecklistTooLong.Error()) {
+			t.Errorf("%s accepts an oversized list: %v, error %v", name, res, err)
+		}
 	}
 }
 

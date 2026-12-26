@@ -74,8 +74,8 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
 7. **validate_deck** – Validate a Commander deck, or a deck of a format without a commander such as Pauper
     - Optional `format` (default `commander`; see [Formats](#formats) and [Other formats](#other-formats)).
       Without it, a linked deck is checked by its own format on the site
-    - 100-card deck size check
-    - Commander eligibility (rule 903.3) and ban check
+    - 100-card deck size check; commanders that the decklist repeats are counted separately
+    - Commander eligibility (rule 903.3) and legality check
     - Two commanders via the optional `partner` parameter (98 cards plus both, in either order): Partner,
       Partner with, Partner variants such as Friends forever, Choose a Background and Doctor's companion (rule 702.124)
     - Singleton rule, exempting basic lands (including Snow-Covered) and cards like Relentless Rats
@@ -310,7 +310,8 @@ Volunteers maintain the tags, so they may be incomplete; the output says so.
           sources, roles below target, lands that enter tapped, popular EDHREC cards for the commander that the
           deck lacks, combos one card away (none below bracket 3, no two-card combos below bracket 4) and cards to cut
         - Suggested cards come from the commander's EDHREC page, legal and within the color identity,
-          without more Game Changers, or more permanent fast mana among them, than the bracket allows
+          without more Game Changers, or more permanent fast mana among them, than the bracket allows.
+          Below bracket 4, cards that would complete a two-card combo are left out
         - Requests: the deck site, Scryfall's card collection, one EDHREC page, two Commander Spellbook requests and
           the tag data, which is kept for a day. If EDHREC or Commander Spellbook fail, the analysis goes on without them
     - Formats without a commander, such as `pauper` or `modern` (the formats `validate_deck` checks by the

@@ -79,7 +79,7 @@ func TestValidatePauperCommanderDeck(t *testing.T) {
 			[]string{"This card cannot be a commander: in Pauper Commander it must be a creature that is not a land"},
 		},
 		"errors in the 99": {
-			pdhFixture(tatyova(), tatyova()), "2 Llanowar Elves\n1 Rhystic Study\n1 Lightning Bolt\n1 Tatyova, Benthic Druid\n90 Forest",
+			pdhFixture(tatyova(), tatyova()), "2 Llanowar Elves\n1 Rhystic Study\n1 Lightning Bolt\n2 Tatyova, Benthic Druid\n90 Forest",
 			[]string{
 				"**Deck Size:** 95 cards ❌", "Llanowar Elves (x2)", testLightningBolt + " (R)",
 				"Rhystic Study (banned)", "Tatyova, Benthic Druid (not legal in Pauper Commander)",
