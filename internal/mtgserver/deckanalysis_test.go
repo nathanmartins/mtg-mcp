@@ -486,18 +486,23 @@ func TestCardsWithALandFace(t *testing.T) {
 	modal := spell("Front // Back",
 		scryfall.CardFace{Name: "Front", TypeLine: sorcery, ManaCost: "{U}{U}{U}"},
 		scryfall.CardFace{Name: "Back", TypeLine: "Land"})
+	modal.Layout = scryfall.LayoutModalDFC
+	transforming := spell("Quest // Reward", modal.CardFaces...)
+	transforming.Layout = scryfall.LayoutTransform
 	analysis := &deckAnalysis{
 		identity: blue, target: 3, tags: tags, edhrecSet: true,
 		cards: []deckCard{
 			{card: island, copies: 10, land: true}, {card: modal, copies: 1}, {card: spell("Plain Spell"), copies: 1},
+			{card: transforming, copies: 1},
 		},
 	}
 	wastes := scryfall.Card{Name: "Wastes", TypeLine: "Basic Land", ProducedMana: []scryfall.Color{"C"}}
 	analysis.cards = append(analysis.cards, deckCard{card: wastes, copies: 25, land: true},
-		deckCard{card: scryfall.Card{Name: "Filler", CMC: 2}, copies: 62})
+		deckCard{card: scryfall.Card{Name: "Filler", CMC: 2}, copies: 61})
 	stats := analysis.manaStats()
-	if len(stats.hardCasts) != 1 || stats.hardCasts[0].name != "Plain Spell" {
-		t.Errorf("hard casts = %+v, want only Plain Spell", stats.hardCasts)
+	if len(stats.hardCasts) != 2 || stats.hardCasts[0].name != "Plain Spell" ||
+		stats.hardCasts[1].name != transforming.Name {
+		t.Errorf("hard casts = %+v, want all but the modal card", stats.hardCasts)
 	}
 	for _, cut := range analysis.cutCandidates() {
 		if strings.HasPrefix(cut, "Front") {
