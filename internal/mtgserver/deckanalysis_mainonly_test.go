@@ -55,7 +55,7 @@ func TestHandleAnalyzeMainDeck(t *testing.T) {
 					"2 Lightning Bolt $2.00",
 				"1. **Lands: 17**: by the lands alone, the nonland cards can be cast on curve in 65% of games on " +
 					"average, below 70% (mana screw by turn 4: 41%). About 3 more lands in place of spells reach it (73%).",
-				"**Hard to cast for {R}:** 2 of 17 lands make {R}, too few for the cards that need it. " +
+				"**Hard to cast for {R}:** 2 of 17 lands make {R}, which holds these cards back the most. " +
 					"Chance to cast on curve: Lightning Bolt",
 				"**5 lands always enter tapped**: Coral Atoll, Halimar Depths.",
 				"assume you are on the play",

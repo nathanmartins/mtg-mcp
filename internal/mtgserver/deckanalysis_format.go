@@ -258,14 +258,11 @@ func (a *deckAnalysis) colorTips(stats *manaStats, add *suggester) []tip {
 		totalSources += stats.sources[color]
 	}
 	var tips []tip
-	for _, color := range a.identity {
+	for _, color := range append(slices.Clone(a.identity), colorlessMana) {
 		var hard []string
-		needsMore := true
 		for _, card := range stats.hardCasts {
 			if card.color == color && len(hard) < maxSuggestionsPerTip {
-				hard = append(hard, fmt.Sprintf("%s %.0f%% (needs %s)", card.name, card.chance*percent,
-					strings.Repeat("{"+string(color)+"}", card.pips)))
-				needsMore = needsMore && card.pips > 1
+				hard = append(hard, fmt.Sprintf("%s %.0f%% (needs %s)", card.name, card.chance*percent, card.cost()))
 			}
 		}
 		pipShare := share(stats.pipCounts[color], totalPips)
@@ -277,12 +274,8 @@ func (a *deckAnalysis) colorTips(stats *manaStats, add *suggester) []tip {
 			"%.0f%% of the colored pips.", color, stats.sources[color], stats.library.Lands, color,
 			sourceShare*percent, pipShare*percent)
 		if pipShare-sourceShare <= colorShareGap {
-			need := "that need it"
-			if needsMore {
-				need += " more than once"
-			}
-			text = fmt.Sprintf("**Hard to cast for {%s}:** %d of %d lands make {%s}, too few for the cards %s.",
-				color, stats.sources[color], stats.library.Lands, color, need)
+			text = fmt.Sprintf("**Hard to cast for {%s}:** %d of %d lands make {%s}, which holds these cards back "+
+				"the most.", color, stats.sources[color], stats.library.Lands, color)
 		}
 		if len(hard) > 0 {
 			text += " Chance to cast on curve: " + strings.Join(hard, ", ") + "."

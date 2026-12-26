@@ -1,0 +1,160 @@
+package mtgserver
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+
+	"github.com/BlueMonday/go-scryfall"
+	"github.com/nathanmartins/mtg-mcp/internal/deckstats"
+)
+
+// The odds of casting the cards of a deck on curve, with all the colors of their costs at once.
+
+// hardCastPenalty is how far the colors must lower the chance of casting a card on curve for it
+// to count as hard to cast.
+const hardCastPenalty = 0.15
+
+// colorlessMana is colorless mana, {C}, which Scryfall lists among the colors that lands produce.
+const colorlessMana scryfall.Color = "C"
+
+// castColors lists the kinds of mana that a pip can ask for: the colors and colorless.
+func castColors() []scryfall.Color {
+	return append(wubrg(), colorlessMana)
+}
+
+// colorSet returns the set of one color for deckstats, or no color for anything but castColors.
+func colorSet(color scryfall.Color) deckstats.ColorSet {
+	for i, other := range castColors() {
+		if color == other {
+			return 1 << i
+		}
+	}
+	return 0
+}
+
+// castPips returns the symbols in the cost of a card's front face that need certain lands, each as the
+// colors that pay it: colored and colorless symbols, and hybrids of two of these. Symbols that can be
+// paid without the color are left out: Phyrexian ones with life, {2/W} with any mana.
+func castPips(card scryfall.Card) []deckstats.ColorSet {
+	var pips []deckstats.ColorSet
+	for _, match := range manaSymbol.FindAllStringSubmatch(frontCost(card), -1) {
+		var pip deckstats.ColorSet
+		for part := range strings.SplitSeq(match[1], "/") {
+			set := colorSet(scryfall.Color(part))
+			if set == 0 {
+				pip = 0
+				break
+			}
+			pip |= set
+		}
+		if pip != 0 {
+			pips = append(pips, pip)
+		}
+	}
+	return pips
+}
+
+// castOdds computes the odds of casting cards with the lands of a deck. It keeps the results, as many
+// cards share a cost.
+type castOdds struct {
+	library deckstats.Library
+	// lands counts the lands by all the colors they make.
+	lands map[deckstats.ColorSet]int
+	known map[castKey]float64
+}
+
+// castKey is a cost: its pips in a fixed order and its mana value.
+type castKey struct {
+	pips  string
+	value int
+}
+
+// chance returns the chance to pay pips and a mana value on curve.
+func (o *castOdds) chance(pips []deckstats.ColorSet, value int) float64 {
+	pips = slices.Sorted(slices.Values(pips))
+	key := castKey{string(pips), value}
+	chance, known := o.known[key]
+	if !known {
+		chance = o.library.CastOnCurve(o.lands, pips, value)
+		o.known[key] = chance
+	}
+	return chance
+}
+
+// culprit returns the color that holds a cost back the most: the one whose pips lower the chance to
+// cast it the most, compared with generic mana in their place.
+func (o *castOdds) culprit(pips []deckstats.ColorSet, value int) scryfall.Color {
+	var worst scryfall.Color
+	best := -1.0
+	for _, color := range castColors() {
+		pays := func(pip deckstats.ColorSet) bool { return pip&colorSet(color) != 0 }
+		if !slices.ContainsFunc(pips, pays) {
+			continue
+		}
+		// The mana value stays: a generic pip still needs a land.
+		others := slices.DeleteFunc(slices.Clone(pips), pays)
+		if chance := o.chance(others, value); chance > best {
+			worst, best = color, chance
+		}
+	}
+	return worst
+}
+
+// hardCast is a card whose colors make it much less likely to be cast on curve than its mana
+// value alone.
+type hardCast struct {
+	name string
+	// chance is the chance to cast it on curve, landChance that of having enough lands at all.
+	chance, landChance float64
+	// color holds the card back the most.
+	color scryfall.Color
+	pips  []deckstats.ColorSet
+}
+
+// rate returns the odds of casting a card on curve, without the color that holds it back.
+func (o *castOdds) rate(card scryfall.Card) hardCast {
+	value, pips := int(card.CMC), castPips(card)
+	return hardCast{
+		name: card.Name, chance: o.chance(pips, value), landChance: o.library.LandsOnCurve(value), pips: pips,
+	}
+}
+
+// isHard reports whether the colors lower the chance enough for the card to count as hard to cast.
+func (c hardCast) isHard() bool {
+	return c.landChance-c.chance >= hardCastPenalty
+}
+
+// cost renders the pips that need certain lands, such as {W}{W/U}.
+func (c hardCast) cost() string {
+	var cost strings.Builder
+	for _, pip := range c.pips {
+		var colors []string
+		for _, color := range castColors() {
+			if pip&colorSet(color) != 0 {
+				colors = append(colors, string(color))
+			}
+		}
+		cost.WriteString("{" + strings.Join(colors, "/") + "}")
+	}
+	return cost.String()
+}
+
+// hardCasts finds the cards that their colors make hard to cast on curve, the hardest first. Cards
+// with a land face are left out: they need not be cast.
+func (a *deckAnalysis) hardCasts(odds *castOdds) []hardCast {
+	var hard []hardCast
+	for _, card := range a.cards {
+		if card.land || hasLandFace(card.card) {
+			continue
+		}
+		if rated := odds.rate(card.card); rated.isHard() {
+			rated.color = odds.culprit(rated.pips, int(card.card.CMC))
+			hard = append(hard, rated)
+		}
+	}
+	slices.SortFunc(hard, func(x, y hardCast) int {
+		return cmp.Or(cmp.Compare(x.chance-x.landChance, y.chance-y.landChance), strings.Compare(x.name, y.name))
+	})
+	return hard
+}

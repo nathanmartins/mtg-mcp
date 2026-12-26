@@ -1,7 +1,6 @@
 package mtgserver
 
 import (
-	"cmp"
 	"regexp"
 	"slices"
 	"strings"
@@ -147,15 +146,20 @@ var (
 	fetchesLand = regexp.MustCompile(`(?i)search your library for an? .*(land|plains|island|swamp|mountain|forest)`)
 )
 
-// pips counts the colored mana symbols in the cost of a card's front face. Hybrid, Phyrexian and
-// colorless symbols are left out: they can be paid in more than one way.
-func pips(card scryfall.Card) map[scryfall.Color]int {
-	cost := card.ManaCost
+// frontCost returns the mana cost of a card's front face.
+func frontCost(card scryfall.Card) string {
 	if len(card.CardFaces) > 0 {
-		cost = card.CardFaces[0].ManaCost
+		return card.CardFaces[0].ManaCost
 	}
+	return card.ManaCost
+}
+
+// pips counts the symbols of a single color in the cost of a card's front face, which show how much the
+// deck wants each color. Hybrid, Phyrexian and colorless symbols are left out: they do not ask for one
+// color. The odds of casting a card take more of them into account; see castPips.
+func pips(card scryfall.Card) map[scryfall.Color]int {
 	counts := make(map[scryfall.Color]int)
-	for _, match := range manaSymbol.FindAllStringSubmatch(cost, -1) {
+	for _, match := range manaSymbol.FindAllStringSubmatch(frontCost(card), -1) {
 		if color := scryfall.Color(match[1]); slices.Contains(wubrg(), color) {
 			counts[color]++
 		}
@@ -219,34 +223,22 @@ type manaStats struct {
 	maybeTapped  []string
 	// tappedCopies and maybeTappedCopies count the copies of those lands.
 	tappedCopies, maybeTappedCopies int
-	// sources counts the lands that make each color; pipCounts the colored symbols in costs.
+	// sources counts the lands that make each color or {C}; pipCounts the colored symbols in costs.
 	sources   map[scryfall.Color]int
 	pipCounts map[scryfall.Color]int
+	odds      *castOdds
 	hardCasts []hardCast
 }
 
 // curveSlots are the mana values 0 to 6 and one slot for 7 and more.
 const curveSlots = 8
 
-// hardCast is a card whose colors make it much less likely to be cast on curve than its mana
-// value alone.
-type hardCast struct {
-	name string
-	// chance is the chance to cast it on curve, landChance that of having enough lands at all.
-	chance, landChance float64
-	color              scryfall.Color
-	pips               int
-}
-
-// hardCastPenalty is how far the colors must lower the chance of casting a card on curve for it
-// to count as hard to cast.
-const hardCastPenalty = 0.15
-
 func (a *deckAnalysis) manaStats() manaStats {
 	stats := manaStats{sources: make(map[scryfall.Color]int), pipCounts: make(map[scryfall.Color]int)}
 	// A deck without a commander is played by two players, and the odds are for the one who goes first.
 	stats.library.OnThePlay = a.withoutCommander()
 	nonland, totalValue := 0, 0.0
+	lands := make(map[deckstats.ColorSet]int)
 	for _, card := range a.cards {
 		stats.library.Cards += card.copies
 		if !card.land {
@@ -259,11 +251,14 @@ func (a *deckAnalysis) manaStats() manaStats {
 			continue
 		}
 		stats.library.Lands += card.copies
+		var makes deckstats.ColorSet
 		for _, color := range landColors(card.card, a.identity) {
-			if slices.Contains(a.identity, color) {
+			if color == colorlessMana || slices.Contains(a.identity, color) {
 				stats.sources[color] += card.copies
+				makes |= colorSet(color)
 			}
 		}
+		lands[makes] += card.copies
 		switch landTapState(card.card) {
 		case entersTappedAlways:
 			stats.tapped = append(stats.tapped, card.card.Name)
@@ -277,7 +272,8 @@ func (a *deckAnalysis) manaStats() manaStats {
 	if nonland > 0 {
 		stats.averageValue = totalValue / float64(nonland)
 	}
-	stats.hardCasts = a.hardCasts(stats)
+	stats.odds = &castOdds{library: stats.library, lands: lands, known: make(map[castKey]float64)}
+	stats.hardCasts = a.hardCasts(stats.odds)
 	return stats
 }
 
@@ -287,30 +283,4 @@ func (a *deckAnalysis) manaStats() manaStats {
 func hasLandFace(card scryfall.Card) bool {
 	isLandFace := func(face scryfall.CardFace) bool { return strings.Contains(face.TypeLine, "Land") }
 	return card.Layout == scryfall.LayoutModalDFC && slices.ContainsFunc(card.CardFaces, isLandFace)
-}
-
-// hardCasts finds the cards that their colors make hard to cast on curve, the hardest first. Cards
-// with a land face are left out: they need not be cast.
-func (a *deckAnalysis) hardCasts(stats manaStats) []hardCast {
-	var hard []hardCast
-	for _, card := range a.cards {
-		if card.land || hasLandFace(card.card) {
-			continue
-		}
-		value := int(card.card.CMC)
-		landChance := stats.library.LandsOnCurve(value)
-		worst := hardCast{name: card.card.Name, chance: landChance, landChance: landChance}
-		for color, count := range pips(card.card) {
-			if chance := stats.library.OnCurve(stats.sources[color], count, value); chance < worst.chance {
-				worst.chance, worst.color, worst.pips = chance, color, count
-			}
-		}
-		if landChance-worst.chance >= hardCastPenalty {
-			hard = append(hard, worst)
-		}
-	}
-	slices.SortFunc(hard, func(x, y hardCast) int {
-		return cmp.Or(cmp.Compare(x.chance-x.landChance, y.chance-y.landChance), strings.Compare(x.name, y.name))
-	})
-	return hard
 }

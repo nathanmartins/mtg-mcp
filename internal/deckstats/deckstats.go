@@ -119,31 +119,6 @@ func (l Library) Seen(turn int) int {
 	return l.seen(turn)
 }
 
-// OnCurve returns the chance of having seen, by the turn of a card's mana value, as many lands as
-// that mana value and at least pips lands of the color it needs, of which there are sources. The
-// sources are part of the lands. Ramp is not counted, so the chance is a floor for decks with ramp.
-func (l Library) OnCurve(sources, pips, manaValue int) float64 {
-	landsNeeded := max(manaValue, pips)
-	if landsNeeded <= 0 {
-		return 1
-	}
-	sources = min(sources, l.Lands)
-	others := l.Lands - sources
-	rest := l.Cards - l.Lands
-	draws := l.seen(manaValue)
-	total := 0.0
-	for colored := max(pips, 0); colored <= min(sources, draws); colored++ {
-		for other := max(landsNeeded-colored, 0); other <= min(others, draws-colored); other++ {
-			if draws-colored-other > rest {
-				continue
-			}
-			total += math.Exp(logChoose(sources, colored) + logChoose(others, other) +
-				logChoose(rest, draws-colored-other) - logChoose(l.Cards, draws))
-		}
-	}
-	return min(total, 1)
-}
-
 // LandsOnCurve returns the chance of having seen as many lands as a mana value by that turn,
 // whatever their colors.
 func (l Library) LandsOnCurve(manaValue int) float64 {
