@@ -204,11 +204,8 @@ func (a *deckAnalysis) bracketTips() []tip {
 	}
 	var tips []tip
 	for _, excess := range a.estimate.Excess(a.target) {
-		action := "Cut: " + strings.Join(excess.Cards, ", ")
-		if excess.Remove < len(excess.Cards) {
-			action = fmt.Sprintf("Cut %d of: %s", excess.Remove, strings.Join(excess.Cards, ", "))
-		}
-		tips = append(tips, tip{impactBracket, fmt.Sprintf("**Bracket %d:** %s. %s.", a.target, excess.Reason, action)})
+		tips = append(tips, tip{impactBracket, fmt.Sprintf("**Bracket %d:** %s. %s.", a.target, excess.Reason,
+			a.excessAction(excess))})
 	}
 	return tips
 }
@@ -237,17 +234,18 @@ func (a *deckAnalysis) landTips(stats *manaStats, add *suggester) []tip {
 	case lands > high:
 		text := fmt.Sprintf("**Lands: %d**: aim for %d-%d in bracket %d (mana flood by turn %d: %.0f%%). Cut %d",
 			lands, low, high, a.target, a.turn, stats.library.Flood(a.turn)*percent, lands-high)
-		if len(stats.tapped) > 0 {
+		if tapped, _ := a.split(stats.tapped); len(tapped) > 0 {
 			text += ", starting with lands that enter tapped: " +
-				strings.Join(stats.tapped[:min(lands-high, len(stats.tapped))], ", ")
+				strings.Join(tapped[:min(lands-high, len(tapped))], ", ")
 		}
 		tips = append(tips, tip{impactManyLand, text + "."})
 	}
-	if limit := maxTappedLands(a.target); len(stats.tapped) > limit {
+	swap := a.tappedToSwap(stats.tapped)
+	if limit := maxTappedLands(a.target); len(stats.tapped) > limit && swap != "" {
 		tips = append(tips, tip{impactTapped, fmt.Sprintf(
 			"**%d lands always enter tapped**, more than the %d a bracket %d deck can afford: %s. "+
 				"Swap some for lands that enter untapped.",
-			len(stats.tapped), limit, a.target, strings.Join(stats.tapped, ", "))})
+			len(stats.tapped), limit, a.target, swap)})
 	}
 	return tips
 }
@@ -364,7 +362,7 @@ func (a *deckAnalysis) comboTips(add *suggester) []tip {
 	return []tip{{impactCombo, "**Combos one card away:** " + strings.Join(parts, "; ") + "."}}
 }
 
-// cutCandidates lists nonland cards without a role, the least played with the commander first.
+// cutCandidates lists unprotected nonland cards without a role, the least played with the commander first.
 func (a *deckAnalysis) cutCandidates() []string {
 	if !a.edhrecSet || a.tags == nil {
 		return nil
@@ -383,7 +381,8 @@ func (a *deckAnalysis) cutCandidates() []string {
 	}
 	var candidates []deckCard
 	for _, card := range a.cards {
-		if !card.land && !hasLandFace(card.card) && len(card.roles) == 0 && !inCombo[cardKey(card.card.Name)] {
+		if !card.land && !hasLandFace(card.card) && len(card.roles) == 0 && !inCombo[cardKey(card.card.Name)] &&
+			!a.isProtected(card.card.Name) {
 			candidates = append(candidates, card)
 		}
 	}
@@ -425,6 +424,8 @@ func (a *deckAnalysis) format() string {
 	if len(a.unknown) > 0 {
 		_, _ = fmt.Fprintf(&out, "⚠️ **Not found on Scryfall, left out:** %s\n", strings.Join(a.unknown, ", "))
 	}
+
+	a.writeProtected(&out)
 
 	out.WriteString("\n## Stats\n\n")
 	a.writeManaStats(&out, &stats)

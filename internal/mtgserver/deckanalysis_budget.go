@@ -84,11 +84,11 @@ func (a *deckAnalysis) checkBudget() budgetCheck {
 }
 
 // replaceable reports whether a card may be named as one to replace for the budget. The commanders
-// define the deck, and nothing is cheaper than a basic land.
+// define the deck, nothing is cheaper than a basic land, and protected cards stay.
 func (a *deckAnalysis) replaceable(card scryfall.Card) bool {
 	isCommander := func(commander scryfall.Card) bool { return commander.ID == card.ID }
 	return !slices.ContainsFunc(a.commanders, isCommander) &&
-		!strings.HasPrefix(frontFace(card).typeLine, "Basic ")
+		!strings.HasPrefix(frontFace(card).typeLine, "Basic ") && !a.isProtected(card.Name)
 }
 
 // writeBudget compares the price with the budget, if there is one.

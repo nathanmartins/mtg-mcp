@@ -199,11 +199,11 @@ func (a *deckAnalysis) mainDeckTips(stats *manaStats) []tip {
 		tips = append(tips, tip{impactFewLands, text +
 			" Cheap ramp and card draw are not counted, so a deck with many can do with fewer lands."})
 	}
-	if stats.tappedCopies > maxTappedMainDeckLands {
+	if swap := a.tappedToSwap(stats.tapped); stats.tappedCopies > maxTappedMainDeckLands && swap != "" {
 		tips = append(tips, tip{impactTapped, fmt.Sprintf(
 			"**%d lands always enter tapped**: %s. Each can cost a turn's play; a 60-card deck that is not slow "+
 				"plays about %d at most. Swap some for lands that enter untapped.",
-			stats.tappedCopies, strings.Join(stats.tapped, ", "), maxTappedMainDeckLands)})
+			stats.tappedCopies, swap, maxTappedMainDeckLands)})
 	}
 	tips = append(tips, a.colorTips(stats, a.newSuggester())...)
 	slices.SortStableFunc(tips, func(x, y tip) int { return cmp.Compare(y.impact, x.impact) })
@@ -238,6 +238,8 @@ func (a *deckAnalysis) formatMainDeck() string {
 	if len(a.unknown) > 0 {
 		_, _ = fmt.Fprintf(&out, "⚠️ **Not found on Scryfall, left out:** %s\n", strings.Join(a.unknown, ", "))
 	}
+
+	a.writeProtected(&out)
 
 	out.WriteString("\n## Stats\n\n")
 	a.writeCurve(&out, &stats)

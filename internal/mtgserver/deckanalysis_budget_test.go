@@ -136,7 +136,7 @@ func TestHandleAnalyzeDeckBudget(t *testing.T) {
 	}{
 		// $1.25 left: Pongify and Arcane Signet cost $0.50 each, Halimar Depths $0.30, Mystic Remora $10.
 		"money left": {
-			args: map[string]any{paramPriceMarket: "tcgplayer", paramBudget: 50.0},
+			args: map[string]any{paramPriceMarket: string(PriceMarketTCGplayer), paramBudget: 50.0},
 			want: []string{
 				"- **Budget, TCGplayer:** the deck costs $48.75 of $50.00, commanders included: $1.25 left; " +
 					"the price of 2 cards (Evolving Wilds, Notacard) is unknown and comes on top",
@@ -192,7 +192,7 @@ func TestHandleAnalyzeMainDeckBudget(t *testing.T) {
 	t.Parallel()
 	text, failed := analyzeText(t, (&analysisFixture{}).server(t), map[string]any{
 		argDecklist: mainDeckList(), paramFormat: testPauper, paramSideboard: "1 Rhystic Study\n1 Counterspell",
-		paramPriceMarket: "tcgplayer", paramBudget: 100.0,
+		paramPriceMarket: string(PriceMarketTCGplayer), paramBudget: 100.0,
 	})
 	if failed {
 		t.Fatalf("error result: %s", text)

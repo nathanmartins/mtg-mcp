@@ -80,6 +80,12 @@ func (s *Server) registerDeckAnalysisTool(mcpServer *server.MCPServer) {
 						"Needs price_market, unless the server sets one. Suggested cards then fit the money left together.",
 				),
 			),
+			mcp.WithString(paramProtectedCards,
+				mcp.Description(
+					"Cards the user wants to keep, one name per line or a JSON array of names. They are never named as "+
+						"cards to cut or to replace; if one breaks the target bracket, the tip says so and marks it.",
+				),
+			),
 		)...,
 	)
 	mcpServer.AddTool(tool, s.handleAnalyzeDeck)
@@ -130,6 +136,8 @@ type deckAnalysis struct {
 	// cost there, or 0 for no budget.
 	market PriceMarket
 	budget money
+	// protected holds the names of the cards the caller wants to keep.
+	protected []string
 	// The sources below may be missing; notes says why.
 	tags      *cardtags.Tags
 	estimate  *spellbook.Estimate
@@ -165,6 +173,10 @@ func (s *Server) analyzeDeck(ctx context.Context, request mcp.CallToolRequest) (
 	if err != nil {
 		return nil, err
 	}
+	protected, err := protectedArg(args)
+	if err != nil {
+		return nil, err
+	}
 	deck, err := s.readDeckArgsIn(ctx, request, analyzedFormat(given))
 	if err != nil {
 		return nil, err
@@ -175,6 +187,7 @@ func (s *Server) analyzeDeck(ctx context.Context, request mcp.CallToolRequest) (
 
 	analysis := &deckAnalysis{
 		deck: deck, turn: turn, target: target, targetGiven: target > 0, market: market, budget: budget,
+		protected: protected,
 	}
 	if analysis.withoutCommander() {
 		if analysis.targetGiven {
