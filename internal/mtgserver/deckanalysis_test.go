@@ -46,9 +46,13 @@ func analysisCard(name, typeLine, cost string, value float64, text string, ident
 	return map[string]any{
 		"id": "id-" + name, "oracle_id": "oracle-" + name, paramName: name,
 		"type_line": typeLine, "mana_cost": cost, "cmc": value, "oracle_text": text,
-		"color_identity": identity, "produced_mana": produced, "prices": map[string]any{"usd": usd},
+		"color_identity": identity, "produced_mana": produced, "prices": scryfallPrices(usd, ""),
 		"legalities": map[string]string{defaultFormat: testLegal},
 	}
+}
+
+func scryfallPrices(usd, eur string) map[string]string {
+	return map[string]string{"usd": usd, "eur": eur}
 }
 
 func analysisCards() map[string]map[string]any {
@@ -88,6 +92,8 @@ func analysisCards() map[string]map[string]any {
 			testMountain, "Basic Land — Mountain", "", 0, "", nil, []string{"R"}, "0.10"),
 	}
 	cards[anRhystic]["game_changer"] = true
+	cards[anRhystic]["prices"] = scryfallPrices("40.00", "35.00")
+	cards[testSolRing]["prices"] = scryfallPrices("2.00", "1.80")
 	cards[anCrypt]["legalities"] = map[string]string{defaultFormat: "banned"}
 	return cards
 }
@@ -247,7 +253,11 @@ func TestHandleAnalyzeDeck(t *testing.T) {
 				"always enter tapped: 1, may enter tapped: 0",
 				"{U} 10 / 4", // the basic land fetch counts for blue
 				"Ramp 1/10 ⚠️ · Card draw 1/10 ⚠️ · Spot removal 0/8 ⚠️ · Board wipes 0/3 ⚠️ · Counterspells 1/2 ⚠️",
-				"$48.75 by Scryfall's USD prices (1 cards without a price); most expensive: Rhystic Study $40.00",
+				"- **Price, Cardmarket:** €36.80; most expensive: Rhystic Study €35.00, Sol Ring €1.80; " +
+					"not counted, without a price: 7 cards (Island, Coral Atoll, Evolving Wilds, Counterspell, Ponder, …)",
+				"- **Price, TCGplayer:** $48.75; most expensive: Rhystic Study $40.00",
+				"not counted, without a price: 1 card (Evolving Wilds)",
+				"Prices are Scryfall's estimates for one printing of each card, without shipping",
 				"**Combos:** 0 in the deck, 2 one card away",
 				"Add e.g. Arcane Signet (50%).", // ramp
 				"Add e.g. Mystic Remora (70%).", // draw, not the cantrip Ponder already in the deck
@@ -324,9 +334,11 @@ func TestHandleAnalyzeDeckArguments(t *testing.T) {
 		"bracket too high": {paramBracket: 6.0},
 		"bracket zero":     {paramBracket: 0.0},
 		"turn zero":        {paramTurn: 0.0},
+		"unknown market":   {paramPriceMarket: "ebay"},
+		"market no text":   {paramPriceMarket: 1.0},
 		"no deck":          {},
 	} {
-		if _, given := args[paramBracket]; given || name == "turn zero" {
+		if name != "no deck" {
 			args[paramCommander], args[argDecklist] = anTalrand, analysisDecklist()
 		}
 		res, err := s.handleAnalyzeDeck(t.Context(), toolRequest(args))

@@ -66,6 +66,13 @@ func (s *Server) registerDeckAnalysisTool(mcpServer *server.MCPServer) {
 					"Turn for the mana screw and flood odds (default: %d, max: %d)",
 					defaultAnalysisTurn, maxAnalysisTurn)),
 			),
+			mcp.WithString(paramPriceMarket,
+				mcp.Description(
+					"Marketplace of the prices: cardmarket in euros, for users in Europe, or tcgplayer in US dollars. "+
+						"Default: the server setting, or else both, each in its own currency.",
+				),
+				mcp.Enum(string(PriceMarketCardmarket), string(PriceMarketTCGplayer)),
+			),
 		)...,
 	)
 	mcpServer.AddTool(tool, s.handleAnalyzeDeck)
@@ -112,6 +119,8 @@ type deckAnalysis struct {
 	// target is the bracket the tips aim at; targetGiven tells whether the caller chose it.
 	target      int
 	targetGiven bool
+	// market is the marketplace of the prices, or empty for both.
+	market PriceMarket
 	// The sources below may be missing; notes says why.
 	tags      *cardtags.Tags
 	estimate  *spellbook.Estimate
@@ -139,6 +148,10 @@ func (s *Server) analyzeDeck(ctx context.Context, request mcp.CallToolRequest) (
 	if err != nil {
 		return nil, err
 	}
+	market, err := s.priceMarketArg(args)
+	if err != nil {
+		return nil, err
+	}
 	deck, err := s.readDeckArgsIn(ctx, request, analyzedFormat(given))
 	if err != nil {
 		return nil, err
@@ -147,7 +160,7 @@ func (s *Server) analyzeDeck(ctx context.Context, request mcp.CallToolRequest) (
 		return nil, errEmptyDecklist
 	}
 
-	analysis := &deckAnalysis{deck: deck, turn: turn, target: target, targetGiven: target > 0}
+	analysis := &deckAnalysis{deck: deck, turn: turn, target: target, targetGiven: target > 0, market: market}
 	if analysis.withoutCommander() {
 		if analysis.targetGiven {
 			return nil, fmt.Errorf("%w %s: brackets are for Commander decks, not %s", errInvalid, paramBracket,

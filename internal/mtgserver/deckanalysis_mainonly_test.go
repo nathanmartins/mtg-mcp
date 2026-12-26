@@ -48,9 +48,11 @@ func TestHandleAnalyzeMainDeck(t *testing.T) {
 				// 10 cards seen on the play, not 11.
 				"**By turn 4 on the play (10 cards seen):** 2.8 lands expected; mana screw (2 or fewer) 41%",
 				"Ramp 8 · Card draw 8 · Spot removal 4 · Board wipes 0 · Counterspells 4 · Tutors 0 · Protection 0",
-				"**Price, main deck:** $239.05 by Scryfall's USD prices; most expensive: Rhystic Study $160.00",
-				"**Price, sideboard:** $12.00 by Scryfall's USD prices; most expensive: Mystic Remora $10.00, " +
-					"Lightning Bolt $2.00",
+				"**Price of the main deck, Cardmarket:** €147.20; most expensive: 4 Rhystic Study €140.00",
+				"**Price of the main deck, TCGplayer:** $239.05; most expensive: 4 Rhystic Study $160.00",
+				"**Price of the sideboard, Cardmarket:** no prices for these cards",
+				"**Price of the sideboard, TCGplayer:** $12.00; most expensive: Mystic Remora $10.00, " +
+					"2 Lightning Bolt $2.00",
 				"1. **Lands: 17**: by the lands alone, the nonland cards can be cast on curve in 65% of games on " +
 					"average, below 70% (mana screw by turn 4: 41%). About 3 more lands in place of spells reach it (73%).",
 				"**Hard to cast for {R}:** 2 of 17 lands make {R}, too few for the cards that need it. " +
@@ -69,7 +71,7 @@ func TestHandleAnalyzeMainDeck(t *testing.T) {
 				"# Deck analysis: Modern deck", "**Sideboard:** 0 cards", "**By turn 3 on the play (9 cards seen):**",
 				"call `search_combos` with `format` modern",
 			},
-			notWant: []string{"Price, sideboard", "Not found on Scryfall"},
+			notWant: []string{"Price of the sideboard", "Not found on Scryfall"},
 		},
 	}
 	for _, tt := range tests {
@@ -179,7 +181,7 @@ func TestHandleAnalyzeLinkedMainDeck(t *testing.T) {
 	}{
 		"its own format": {6, nil, []string{
 			testAnalyzedPauper, "**Format:** Pauper, the linked deck's format", "**Deck:** Blue — Archidekt",
-			"**Main deck:** 60 cards, 20 lands · **Sideboard:** 3 cards", "**Price, sideboard:** $3.00",
+			"**Main deck:** 60 cards, 20 lands · **Sideboard:** 3 cards", "**Price of the sideboard, TCGplayer:** $3.00",
 			"Nothing stands out in the mana base",
 		}, false},
 		"another format": {6, map[string]any{paramFormat: "legacy"}, []string{

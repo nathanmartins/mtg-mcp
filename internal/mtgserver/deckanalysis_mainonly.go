@@ -256,9 +256,9 @@ func (a *deckAnalysis) formatMainDeck() string {
 		}
 		_, _ = fmt.Fprintf(&out, "- **Card roles (counts, no targets):** %s\n", strings.Join(parts, " · "))
 	}
-	_, _ = fmt.Fprintf(&out, "- **Price, main deck:** %s\n", formatPrice(priceCards(a.cards)))
+	a.writePrices(&out, "Price of the main deck", a.cards)
 	if len(a.sideboard) > 0 {
-		_, _ = fmt.Fprintf(&out, "- **Price, sideboard:** %s\n", formatPrice(priceCards(a.sideboard)))
+		a.writePrices(&out, "Price of the sideboard", a.sideboard)
 	}
 
 	out.WriteString("\n## Tips on the mana base (most impact first)\n\n")
@@ -280,7 +280,7 @@ func (a *deckAnalysis) formatMainDeck() string {
 		_, _ = fmt.Fprintf(&out, " For combos, call `search_combos` with `format` %s and the deck's key cards.",
 			format.Name)
 	}
-	out.WriteString("*\n")
+	out.WriteString(a.priceNote() + "*\n")
 	for _, note := range a.notes {
 		_, _ = fmt.Fprintf(&out, "\nℹ️ %s\n", note)
 	}

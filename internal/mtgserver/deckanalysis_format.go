@@ -428,7 +428,7 @@ func (a *deckAnalysis) format() string {
 		"and are counted for the main deck without the commanders. " +
 		"Odds count lands only (no ramp, no mulligans) and a draw on every turn, as in multiplayer games. " +
 		"Percentages after suggested cards are their share of the commander's decks on EDHREC. " +
-		"Show suggested cards with `show_cards`.*\n")
+		"Show suggested cards with `show_cards`." + a.priceNote() + "*\n")
 	for _, note := range a.notes {
 		_, _ = fmt.Fprintf(&out, "\nℹ️ %s\n", note)
 	}
@@ -511,7 +511,7 @@ func (a *deckAnalysis) writeRoles(out *strings.Builder) {
 }
 
 func (a *deckAnalysis) writeOtherStats(out *strings.Builder) {
-	_, _ = fmt.Fprintf(out, "- **Price:** %s\n", formatPrice(a.prices()))
+	a.writePrices(out, "Price", a.withCommanders())
 	if a.estimate != nil {
 		_, _ = fmt.Fprintf(out, "- **Bracket now:** fits %s at the lowest, by Game Changers, permanent fast "+
 			"mana, extra turns, mass land denial and two-card combos (see `estimate_bracket`)\n", bracketName(a.estimate.LowestBracket()))
@@ -520,17 +520,4 @@ func (a *deckAnalysis) writeOtherStats(out *strings.Builder) {
 		_, _ = fmt.Fprintf(out, "- **Combos:** %d in the deck, %d one card away within the colors (see "+
 			"`find_deck_combos`)\n", len(a.combos.Included), len(a.combos.MissingOne))
 	}
-}
-
-// formatPrice renders a total price, the cards without a price and the most expensive cards.
-func formatPrice(total float64, priced []pricedCard, unpriced int) string {
-	expensive := make([]string, 0, maxPriceList)
-	for _, card := range priced[:min(len(priced), maxPriceList)] {
-		expensive = append(expensive, fmt.Sprintf("%s $%.2f", card.name, card.price))
-	}
-	text := fmt.Sprintf("$%.2f by Scryfall's USD prices", total)
-	if unpriced > 0 {
-		text += fmt.Sprintf(" (%d cards without a price)", unpriced)
-	}
-	return text + "; most expensive: " + strings.Join(expensive, ", ")
 }

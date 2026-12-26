@@ -2,10 +2,8 @@ package mtgserver
 
 import (
 	"cmp"
-	"math"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/BlueMonday/go-scryfall"
@@ -315,40 +313,4 @@ func (a *deckAnalysis) hardCasts(stats manaStats) []hardCast {
 		return cmp.Or(cmp.Compare(x.chance-x.landChance, y.chance-y.landChance), strings.Compare(x.name, y.name))
 	})
 	return hard
-}
-
-// pricedCard is a card and the price of all its copies, in US dollars.
-type pricedCard struct {
-	name  string
-	price float64
-}
-
-// prices adds up the US dollar prices of the deck's cards and its commanders, and lists them, the
-// most expensive first. It also returns how many distinct cards have no price.
-func (a *deckAnalysis) prices() (float64, []pricedCard, int) {
-	cards := slices.Clone(a.cards)
-	for _, card := range a.commanders {
-		cards = append(cards, deckCard{card: card, copies: 1})
-	}
-	return priceCards(cards)
-}
-
-// priceCards adds up the US dollar prices of cards and lists them, the most expensive first. It also
-// returns how many distinct cards have no price.
-func priceCards(cards []deckCard) (float64, []pricedCard, int) {
-	total, unpriced := 0.0, 0
-	var priced []pricedCard
-	for _, card := range cards {
-		price, err := strconv.ParseFloat(card.card.Prices.USD, 64)
-		if err != nil || math.IsNaN(price) {
-			unpriced++
-			continue
-		}
-		total += price * float64(card.copies)
-		priced = append(priced, pricedCard{card.card.Name, price * float64(card.copies)})
-	}
-	slices.SortFunc(priced, func(x, y pricedCard) int {
-		return cmp.Or(cmp.Compare(y.price, x.price), strings.Compare(x.name, y.name))
-	})
-	return total, priced, unpriced
 }
