@@ -40,11 +40,12 @@ func (s *Server) registerDeckAnalysisTool(mcpServer *server.MCPServer) {
 				"Analyze a deck (a decklist, or a Moxfield or Archidekt link) and suggest upgrades. Commander: card "+
 					"roles (ramp, draw, removal, board wipes, counterspells, tutors, protection) against rough targets "+
 					"for the bracket, land count, colored sources, the odds of casting each card on curve, mana "+
-					"screw and flood, mana curve, price, combos one card away, popular EDHREC cards it lacks, cards "+
-					"to cut and what keeps it out of the target bracket. Formats without a commander, such as Pauper "+
-					"or Modern: the same mana base figures for the real deck size, curve, card role counts and the "+
-					"price of main deck and sideboard, with tips on the mana base only. Returns stats and up to 10 "+
-					"tips. Use it after the deck passes validate_deck; show suggested cards with show_cards.",
+					"screw and flood, mana curve, combos one card away, popular EDHREC cards it lacks, cards to cut "+
+					"and what keeps it out of the target bracket. Formats without a commander, such as Pauper or "+
+					"Modern: the same mana base figures for the real deck size, curve and card role counts, with tips "+
+					"on the mana base only. Both: the price, and with a budget what to replace if the deck is over "+
+					"it. Returns stats and up to 10 tips. Use it after the deck passes validate_deck; show suggested "+
+					"cards with show_cards.",
 			),
 			formatOption(analyzable,
 				"Without it, a linked deck is analyzed by its own format if listed here, otherwise as a Commander "+
@@ -65,6 +66,25 @@ func (s *Server) registerDeckAnalysisTool(mcpServer *server.MCPServer) {
 				mcp.Description(fmt.Sprintf(
 					"Turn for the mana screw and flood odds (default: %d, max: %d)",
 					defaultAnalysisTurn, maxAnalysisTurn)),
+			),
+			mcp.WithString(paramPriceMarket,
+				mcp.Description(
+					"Marketplace of the prices: cardmarket in euros, for users in Europe, or tcgplayer in US dollars. "+
+						"Default: the server setting, or else both, each in its own currency.",
+				),
+				mcp.Enum(string(PriceMarketCardmarket), string(PriceMarketTCGplayer)),
+			),
+			mcp.WithNumber(paramBudget,
+				mcp.Description(
+					"What the whole deck may cost, commanders and sideboard included, in the currency of price_market. "+
+						"Needs price_market, unless the server sets one. Suggested cards then fit the money left together.",
+				),
+			),
+			mcp.WithString(paramProtectedCards,
+				mcp.Description(
+					"Cards the user wants to keep, one name per line or a JSON array of names. They are never named as "+
+						"cards to cut or to replace; if one breaks the target bracket, the tip says so and marks it.",
+				),
 			),
 		)...,
 	)
@@ -112,6 +132,12 @@ type deckAnalysis struct {
 	// target is the bracket the tips aim at; targetGiven tells whether the caller chose it.
 	target      int
 	targetGiven bool
+	// market is the marketplace of the prices, or empty for both, and budget what the whole deck may
+	// cost there, or 0 for no budget.
+	market PriceMarket
+	budget money
+	// protected holds the names of the cards the caller wants to keep.
+	protected []string
 	// The sources below may be missing; notes says why.
 	tags      *cardtags.Tags
 	estimate  *spellbook.Estimate
@@ -139,6 +165,18 @@ func (s *Server) analyzeDeck(ctx context.Context, request mcp.CallToolRequest) (
 	if err != nil {
 		return nil, err
 	}
+	market, err := s.priceMarketArg(args)
+	if err != nil {
+		return nil, err
+	}
+	budget, err := budgetArg(args, market)
+	if err != nil {
+		return nil, err
+	}
+	protected, err := protectedArg(args)
+	if err != nil {
+		return nil, err
+	}
 	deck, err := s.readDeckArgsIn(ctx, request, analyzedFormat(given))
 	if err != nil {
 		return nil, err
@@ -147,7 +185,10 @@ func (s *Server) analyzeDeck(ctx context.Context, request mcp.CallToolRequest) (
 		return nil, errEmptyDecklist
 	}
 
-	analysis := &deckAnalysis{deck: deck, turn: turn, target: target, targetGiven: target > 0}
+	analysis := &deckAnalysis{
+		deck: deck, turn: turn, target: target, targetGiven: target > 0, market: market, budget: budget,
+		protected: protected,
+	}
 	if analysis.withoutCommander() {
 		if analysis.targetGiven {
 			return nil, fmt.Errorf("%w %s: brackets are for Commander decks, not %s", errInvalid, paramBracket,
@@ -163,6 +204,7 @@ func (s *Server) analyzeDeck(ctx context.Context, request mcp.CallToolRequest) (
 		}
 		analysis.commanders = append(analysis.commanders, card)
 	}
+	deck.takeOutListed(analysis.commanders) // it is no card of the library
 	analysis.identity = combinedColorIdentity(analysis.commanders[0], analysis.commanders[len(analysis.commanders)-1])
 
 	s.loadPopularCards(ctx, analysis)

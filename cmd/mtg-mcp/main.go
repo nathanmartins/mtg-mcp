@@ -28,7 +28,7 @@ var (
 // flag is awkward. The --log-file flag wins over it.
 const logFileEnv = "MTG_MCP_LOG_FILE"
 
-// priceMarketEnv sets the marketplace of the card view, like the --price-market flag.
+// priceMarketEnv sets the marketplace of the prices, like the --price-market flag.
 const priceMarketEnv = "MTG_MCP_PRICE_MARKET"
 
 // exitUsage is the conventional exit status for invalid command-line usage, as the flag
@@ -54,7 +54,8 @@ func parseOptions(args []string, getenv func(string) string, output io.Writer) (
 	fs.StringVar(&opts.logFile, "log-file", cmp.Or(getenv(logFileEnv), logging.DefaultFilePath()),
 		"path of the log file (env "+logFileEnv+")")
 	priceMarket := fs.String("price-market", getenv(priceMarketEnv), fmt.Sprintf(
-		"marketplace of the prices in the card view, %s or %s; by region if empty (env %s)",
+		"marketplace of the prices in the card view and analyze_deck, %s or %s; "+
+			"if empty, the view goes by region and analyze_deck shows both (env %s)",
 		mtgserver.PriceMarketCardmarket, mtgserver.PriceMarketTCGplayer, priceMarketEnv))
 	if err := fs.Parse(args); err != nil {
 		return opts, fmt.Errorf("parse flags: %w", err)

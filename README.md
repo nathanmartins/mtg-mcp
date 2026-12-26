@@ -74,8 +74,8 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
 7. **validate_deck** – Validate a Commander deck, or a deck of a format without a commander such as Pauper
     - Optional `format` (default `commander`; see [Formats](#formats) and [Other formats](#other-formats)).
       Without it, a linked deck is checked by its own format on the site
-    - 100-card deck size check
-    - Commander eligibility (rule 903.3) and ban check
+    - 100-card deck size check; commanders that the decklist repeats are counted separately
+    - Commander eligibility (rule 903.3) and legality check
     - Two commanders via the optional `partner` parameter (98 cards plus both, in either order): Partner,
       Partner with, Partner variants such as Friends forever, Choose a Background and Doctor's companion (rule 702.124)
     - Singleton rule, exempting basic lands (including Snow-Covered) and cards like Relentless Rats
@@ -299,18 +299,41 @@ Volunteers maintain the tags, so they may be incomplete; the output says so.
     - Optional `turn` (default 4) for the odds of mana screw (two land drops behind) and flood (three lands ahead)
     - The chance to cast each card on curve, by the hypergeometric distribution over its lands of the right color;
       cards whose colors lower that chance by 15 points or more are flagged
+    - Prices:
+        - Optional `price_market`: `cardmarket` in euros or `tcgplayer` in US dollars.
+          Without it, the `--price-market` setting decides. If that is not set either, the output shows both totals,
+          because the server does not know the user's region
+        - Prices are never converted, and those of the two marketplaces are never added up
+        - The output counts and names cards without a price in the currency; they are not part of the total
+        - A foil or etched price is used only for a printing without a nonfoil one, and is marked as such
+        - Prices are Scryfall's estimates for one printing of each card, without shipping
+    - Optional `budget` for the whole deck, with the commanders or the sideboard, in the currency of the marketplace:
+        - It needs `price_market`, unless the server sets one; otherwise the currency would be a guess
+        - The output compares the total with the budget and says which prices are unknown
+        - Over budget, a tip names up to five of the most expensive cards to replace, and how many of them are enough.
+          Commanders, basic lands and protected cards are not named
+        - All suggested cards together fit the money left. Over budget, that is the money left once the cards
+          that are enough are gone; if all named cards are not enough, nothing is suggested
+        - Cards without a known price are not suggested. The missing card of a combo has one only if it is
+          among the commander's popular cards, since prices cost no additional request
+    - Optional `protected_cards`, one name per line or a JSON array:
+        - They are never named as cards to cut, swap or replace
+        - If the target bracket leaves no other choice, the tip still names them, marked as protected
+        - A double-faced card is found by its full name or its front face
+        - Names that are not in the deck are reported
     - Commander:
         - Optional `bracket` (1–5) to aim at; by default the lowest bracket the deck fits now,
           as `estimate_bracket` finds it
         - Stats: mana curve and average mana value, land count, lands that enter tapped,
-          lands making each color against the colored pips, opening hand odds and the price by Scryfall's USD prices
+          lands making each color against the colored pips, opening hand odds and the price
         - Card roles from Scryfall's community tags: ramp, card draw, spot removal, board wipes, counterspells,
           tutors and protection, against rough targets for the bracket. The output says they are guidance
         - Tips: what keeps the deck out of the target bracket, too few or too many lands, colors with too few
           sources, roles below target, lands that enter tapped, popular EDHREC cards for the commander that the
           deck lacks, combos one card away (none below bracket 3, no two-card combos below bracket 4) and cards to cut
         - Suggested cards come from the commander's EDHREC page, legal and within the color identity,
-          without more Game Changers, or more permanent fast mana among them, than the bracket allows
+          without more Game Changers, or more permanent fast mana among them, than the bracket allows.
+          Below bracket 4, cards that would complete a two-card combo are left out
         - Requests: the deck site, Scryfall's card collection, one EDHREC page, two Commander Spellbook requests and
           the tag data, which is kept for a day. If EDHREC or Commander Spellbook fail, the analysis goes on without them
     - Formats without a commander, such as `pauper` or `modern` (the formats `validate_deck` checks by the
@@ -320,8 +343,9 @@ Volunteers maintain the tags, so they may be incomplete; the output says so.
         - Card role counts from the same tags, without targets: there are no common targets for 60-card decks
         - The price of the main deck and of the sideboard
         - Tips on the mana base only: too few lands, colors with too few sources, and more than four lands that
-          always enter tapped. "Too few lands" means that, by the lands alone, the nonland cards can be cast on
-          curve in less than 70% of games on average; the tip says how many more lands reach it.
+          always enter tapped. A deck over its budget gets the tip on that as well.
+          "Too few lands" means that, by the lands alone, the nonland cards can be cast on curve in less
+          than 70% of games on average; the tip says how many more lands reach it.
           These thresholds are this server's rough guidance, not a published standard
         - No brackets, Game Changers, EDHREC suggestions or Commander Spellbook requests; the output points to
           `search_combos` with `format` for combos
@@ -437,6 +461,7 @@ The rarity comes from the printings Scryfall lists, so a printing it does not kn
       `budget` for the whole deck (e.g. `150` or `150 EUR`; USD, EUR or BRL) and `theme`
     - Uses this server's own tools: card details, EDHREC recommendations, card search, `validate_deck`
       until the deck passes, then `find_deck_combos` and `estimate_bracket`, and `show_cards` for the finished deck
+    - With a budget in USD or EUR, `analyze_deck` checks the price of the deck
     - Without `bracket`, the client is told to ask for it; `budget` and `theme` are only mentioned as optional
     - Covers color identity, the singleton rule, card count, rough land/ramp/draw/removal targets and the
       official Commander bracket guidance

@@ -46,9 +46,13 @@ func analysisCard(name, typeLine, cost string, value float64, text string, ident
 	return map[string]any{
 		"id": "id-" + name, "oracle_id": "oracle-" + name, paramName: name,
 		"type_line": typeLine, "mana_cost": cost, "cmc": value, "oracle_text": text,
-		"color_identity": identity, "produced_mana": produced, "prices": map[string]any{"usd": usd},
+		"color_identity": identity, "produced_mana": produced, "prices": scryfallPrices(usd, ""),
 		"legalities": map[string]string{defaultFormat: testLegal},
 	}
+}
+
+func scryfallPrices(usd, eur string) map[string]string {
+	return map[string]string{"usd": usd, "eur": eur}
 }
 
 func analysisCards() map[string]map[string]any {
@@ -88,6 +92,8 @@ func analysisCards() map[string]map[string]any {
 			testMountain, "Basic Land — Mountain", "", 0, "", nil, []string{"R"}, "0.10"),
 	}
 	cards[anRhystic]["game_changer"] = true
+	cards[anRhystic]["prices"] = scryfallPrices("40.00", "35.00")
+	cards[testSolRing]["prices"] = scryfallPrices("2.00", "1.80")
 	cards[anCrypt]["legalities"] = map[string]string{defaultFormat: "banned"}
 	return cards
 }
@@ -247,7 +253,11 @@ func TestHandleAnalyzeDeck(t *testing.T) {
 				"always enter tapped: 1, may enter tapped: 0",
 				"{U} 10 / 4", // the basic land fetch counts for blue
 				"Ramp 1/10 ⚠️ · Card draw 1/10 ⚠️ · Spot removal 0/8 ⚠️ · Board wipes 0/3 ⚠️ · Counterspells 1/2 ⚠️",
-				"$48.75 by Scryfall's USD prices (1 cards without a price); most expensive: Rhystic Study $40.00",
+				"- **Price, Cardmarket:** €36.80; most expensive: Rhystic Study €35.00, Sol Ring €1.80; " +
+					"not counted, without a price: 7 cards (Island, Coral Atoll, Evolving Wilds, Counterspell, Ponder, …)",
+				"- **Price, TCGplayer:** $48.75; most expensive: Rhystic Study $40.00",
+				"not counted, without a price: 1 card (Evolving Wilds)",
+				"Prices are Scryfall's estimates for one printing of each card, without shipping",
 				"**Combos:** 0 in the deck, 2 one card away",
 				"Add e.g. Arcane Signet (50%).", // ramp
 				"Add e.g. Mystic Remora (70%).", // draw, not the cantrip Ponder already in the deck
@@ -262,6 +272,11 @@ func TestHandleAnalyzeDeck(t *testing.T) {
 				anReversal, // a two-card combo is not suggested below bracket 4
 				"**Bracket 3:**",
 			},
+		},
+		{
+			name: "commander listed in the deck",
+			args: map[string]any{argDecklist: "1 " + anTalrand + "\n" + analysisDecklist()},
+			want: []string{"**Main deck:** 15 cards, 10 lands", "average mana value 2.40"},
 		},
 		{
 			name: "bracket 2 rules out the Game Changer",
@@ -319,9 +334,11 @@ func TestHandleAnalyzeDeckArguments(t *testing.T) {
 		"bracket too high": {paramBracket: 6.0},
 		"bracket zero":     {paramBracket: 0.0},
 		"turn zero":        {paramTurn: 0.0},
+		"unknown market":   {paramPriceMarket: "ebay"},
+		"market no text":   {paramPriceMarket: 1.0},
 		"no deck":          {},
 	} {
-		if _, given := args[paramBracket]; given || name == "turn zero" {
+		if name != "no deck" {
 			args[paramCommander], args[argDecklist] = anTalrand, analysisDecklist()
 		}
 		res, err := s.handleAnalyzeDeck(t.Context(), toolRequest(args))
@@ -481,22 +498,53 @@ func TestCardsWithALandFace(t *testing.T) {
 	modal := spell("Front // Back",
 		scryfall.CardFace{Name: "Front", TypeLine: sorcery, ManaCost: "{U}{U}{U}"},
 		scryfall.CardFace{Name: "Back", TypeLine: "Land"})
+	modal.Layout = scryfall.LayoutModalDFC
+	transforming := spell("Quest // Reward", modal.CardFaces...)
+	transforming.Layout = scryfall.LayoutTransform
 	analysis := &deckAnalysis{
 		identity: blue, target: 3, tags: tags, edhrecSet: true,
 		cards: []deckCard{
 			{card: island, copies: 10, land: true}, {card: modal, copies: 1}, {card: spell("Plain Spell"), copies: 1},
+			{card: transforming, copies: 1},
 		},
 	}
 	wastes := scryfall.Card{Name: "Wastes", TypeLine: "Basic Land", ProducedMana: []scryfall.Color{"C"}}
 	analysis.cards = append(analysis.cards, deckCard{card: wastes, copies: 25, land: true},
-		deckCard{card: scryfall.Card{Name: "Filler", CMC: 2}, copies: 62})
+		deckCard{card: scryfall.Card{Name: "Filler", CMC: 2}, copies: 61})
 	stats := analysis.manaStats()
-	if len(stats.hardCasts) != 1 || stats.hardCasts[0].name != "Plain Spell" {
-		t.Errorf("hard casts = %+v, want only Plain Spell", stats.hardCasts)
+	if len(stats.hardCasts) != 2 || stats.hardCasts[0].name != "Plain Spell" ||
+		stats.hardCasts[1].name != transforming.Name {
+		t.Errorf("hard casts = %+v, want all but the modal card", stats.hardCasts)
 	}
 	for _, cut := range analysis.cutCandidates() {
 		if strings.HasPrefix(cut, "Front") {
 			t.Errorf("cut candidates include the modal card: %v", analysis.cutCandidates())
+		}
+	}
+}
+
+// TestSuggesterTwoCardCombos checks that a popular card is not suggested where it would complete a
+// combo of two cards that the bracket rules out.
+func TestSuggesterTwoCardCombos(t *testing.T) {
+	t.Parallel()
+	missing := func(name string, pieces int) spellbook.DeckCombo {
+		return spellbook.DeckCombo{
+			Uses: []spellbook.CardUse{{Quantity: pieces}}, Missing: name,
+		}
+	}
+	var popular []popularCard
+	for _, name := range []string{anReversal, anPiece} {
+		popular = append(popular, popularCard{name: name, card: &scryfall.Card{
+			Name: name, Legalities: scryfall.Legalities{Commander: scryfall.LegalityLegal},
+		}})
+	}
+	for target, want := range map[int]int{3: 1, 4: 2} {
+		analysis := &deckAnalysis{popular: popular, target: target, combos: &spellbook.DeckCombos{
+			MissingOne: []spellbook.DeckCombo{missing(anReversal, 2), missing(anPiece, 3)},
+		}}
+		picked := analysis.newSuggester().pick(len(popular), func(scryfall.Card) bool { return true })
+		if len(picked) != want || picked[len(picked)-1].name != anPiece {
+			t.Errorf("bracket %d: picked %v, want %d cards", target, picked, want)
 		}
 	}
 }
@@ -517,6 +565,15 @@ func TestSuggesterFastMana(t *testing.T) {
 		card("Mox Diamond", true), card("Chrome Mox", true), card(anRhystic, true), card(testSolRing, false),
 	} {
 		popular = append(popular, popularCard{name: c.Name, inclusion: 1, card: &c})
+	}
+	// A commander that is a Game Changer uses up a slot as well.
+	withCommander := &deckAnalysis{
+		cards: deck, commanders: []scryfall.Card{card("Tergrid", true)}, popular: popular, target: 3,
+	}
+	for _, picked := range withCommander.newSuggester().pick(1, func(scryfall.Card) bool { return true }) {
+		if picked.name != testSolRing {
+			t.Errorf("picked %s beside a Game Changer commander, want %s", picked.name, testSolRing)
+		}
 	}
 	for target, want := range map[int][]string{
 		2: {testSolRing},

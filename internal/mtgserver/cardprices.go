@@ -10,8 +10,8 @@ import (
 	"github.com/BlueMonday/go-scryfall"
 )
 
-// PriceMarket is a marketplace whose prices the card view can show. The zero value leaves the
-// choice to the view, which goes by the region of the user.
+// PriceMarket is a marketplace whose prices the card view and analyze_deck can show. The zero value
+// leaves the choice open: the view goes by the region of the user, and analyze_deck shows both.
 type PriceMarket string
 
 // The marketplaces Scryfall has prices of printed cards from.
