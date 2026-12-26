@@ -1157,19 +1157,19 @@ func (r *deckReport) verdict() {
 }
 
 // parseDecklistString converts a decklist from JSON or text format to card names.
-func parseDecklistString(decklistStr string) []string {
+func parseDecklistString(decklistStr string) ([]string, error) {
 	var cardNames []string
 
 	if unmarshalErr := json.Unmarshal([]byte(decklistStr), &cardNames); unmarshalErr != nil {
-		cardNames = parseTextDecklist(decklistStr)
+		return parseTextDecklist(decklistStr)
 	}
 
-	return cardNames
+	return cardNames, nil
 }
 
 // parseTextDecklist parses a text-format decklist into card names.
-// Supports grouped quantities (e.g., "9 Plains" produces 9 entries).
-func parseTextDecklist(decklistStr string) []string {
+// Supports grouped quantities (e.g., "9 Plains" produces 9 entries), up to maxDecklistCards in total.
+func parseTextDecklist(decklistStr string) ([]string, error) {
 	var cardNames []string
 	lines := strings.SplitSeq(decklistStr, "\n")
 
@@ -1179,12 +1179,15 @@ func parseTextDecklist(decklistStr string) []string {
 			continue
 		}
 		name, qty := parseCardLine(line)
+		if qty > maxDecklistCards-len(cardNames) {
+			return nil, errDecklistTooLong
+		}
 		for range qty {
 			cardNames = append(cardNames, name)
 		}
 	}
 
-	return cardNames
+	return cardNames, nil
 }
 
 // parseCardLine extracts card name and quantity from a line (e.g., "4 Lightning Bolt" -> ("Lightning Bolt", 4)).

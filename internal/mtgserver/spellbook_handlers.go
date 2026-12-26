@@ -69,7 +69,11 @@ func comboSearchParams(args map[string]any) (spellbook.SearchParams, error) {
 	if err != nil {
 		return params, err
 	}
-	params.Cards = distinctNames(parseDecklistString(rawCards))
+	names, err := parseDecklistString(rawCards)
+	if err != nil {
+		return params, err
+	}
+	params.Cards = distinctNames(names)
 	if len(params.Cards) > spellbook.MaxSearchCards {
 		return params, fmt.Errorf("%w %s: expected at most %d card names, got %d",
 			errInvalid, spellbookCardsArg, spellbook.MaxSearchCards, len(params.Cards))

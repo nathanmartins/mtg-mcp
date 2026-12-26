@@ -34,8 +34,8 @@ const (
 	siteArchidekt = "Archidekt"
 )
 
-// maxLinkedDeckCards bounds the size of a linked deck, whose quantities anyone can set.
-const maxLinkedDeckCards = 1000
+// maxDecklistCards bounds the size of a pasted or linked deck, whose quantities can be any number.
+const maxDecklistCards = 1000
 
 var (
 	errDeckURLAndDecklist = errors.New("pass either " + paramDeckURL + " or " + paramDecklist + ", not both")
@@ -44,6 +44,7 @@ var (
 	errDeckRefused        = errors.New("access refused (the deck may be private, or the site may be blocking requests)")
 	errDeckRateLimited    = errors.New("too many requests, wait a minute and try again")
 	errLinkedDeck         = errors.New("cannot check the linked deck")
+	errDecklistTooLong    = fmt.Errorf("the decklist has more than %d cards", maxDecklistCards)
 	errNoCommander        = errors.New("the format has no commander")
 	errNoSideboard        = errors.New(
 		"pass " + paramSideboard + " only for a pasted deck in a format without a commander")
@@ -207,7 +208,11 @@ func pastedDeck(request mcp.CallToolRequest, partner string) (*deckArgs, error) 
 	if err != nil {
 		return nil, fmt.Errorf("%w (%w)", err, errMissingDeck)
 	}
-	deck := &deckArgs{commanders: []string{commander}, main: parseDecklistString(pasted)}
+	main, err := parseDecklistString(pasted)
+	if err != nil {
+		return nil, err
+	}
+	deck := &deckArgs{commanders: []string{commander}, main: main}
 	if partner != "" {
 		deck.commanders = append(deck.commanders, partner)
 	}
@@ -223,12 +228,18 @@ func pastedMainDeck(request mcp.CallToolRequest, format formats.Format, sideboar
 	if err != nil {
 		return nil, fmt.Errorf("%w (a %s deck needs a %s)", err, format.Label, paramDecklist)
 	}
-	deck := &deckArgs{main: parseDecklistString(pasted), format: format}
+	main, err := parseDecklistString(pasted)
+	if err != nil {
+		return nil, err
+	}
+	deck := &deckArgs{main: main, format: format}
 	if slices.ContainsFunc(deck.main, sideboardHeadingPattern.MatchString) {
 		return nil, errSideboardHeading
 	}
 	if sideboard != "" {
-		deck.sideboard = parseDecklistString(sideboard)
+		if deck.sideboard, err = parseDecklistString(sideboard); err != nil {
+			return nil, err
+		}
 	}
 	return deck, nil
 }
@@ -438,8 +449,8 @@ func expandCards(cards []decklist.Card) ([]string, error) {
 		if name == "" {
 			continue
 		}
-		if card.Quantity > maxLinkedDeckCards-len(names) {
-			return nil, fmt.Errorf("%w: it has more than %d cards", errLinkedDeck, maxLinkedDeckCards)
+		if card.Quantity > maxDecklistCards-len(names) {
+			return nil, fmt.Errorf("%w: it has more than %d cards", errLinkedDeck, maxDecklistCards)
 		}
 		for range card.Quantity {
 			names = append(names, name)
