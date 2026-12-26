@@ -74,8 +74,8 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
 7. **validate_deck** – Validate a Commander deck, or a deck of a format without a commander such as Pauper
     - Optional `format` (default `commander`; see [Formats](#formats) and [Other formats](#other-formats)).
       Without it, a linked deck is checked by its own format on the site
-    - 100-card deck size check
-    - Commander eligibility (rule 903.3) and ban check
+    - 100-card deck size check; commanders that the decklist repeats are counted separately
+    - Commander eligibility (rule 903.3) and legality check
     - Two commanders via the optional `partner` parameter (98 cards plus both, in either order): Partner,
       Partner with, Partner variants such as Friends forever, Choose a Background and Doctor's companion (rule 702.124)
     - Singleton rule, exempting basic lands (including Snow-Covered) and cards like Relentless Rats

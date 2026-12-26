@@ -241,8 +241,7 @@ func TestHandleValidateDeckWithTwoCommanders(t *testing.T) {
 			"**Commander Pair:** ✅ Partner", "98 cards ✅", passes,
 		}, []string{errorTag}},
 		{"legal pair, swapped", kraum, tymna, 98, []string{"**Color Identity:** W, U, B, R\n", passes}, nil},
-		{"commanders listed too", tymna, kraum, 100,
-			[]string{"100 cards including both commanders, should be 98", passes}, nil},
+		{"100 cards besides the commanders", tymna, kraum, 100, []string{sizeErr}, []string{passes}},
 		{"one card too many", tymna, kraum, 99, []string{sizeErr, "**Result:** ❌"}, []string{passes}},
 		{"one card short", tymna, kraum, 97, []string{sizeErr}, []string{passes}},
 		{

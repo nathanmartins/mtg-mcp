@@ -829,7 +829,6 @@ func (s *Server) handleValidateDeck(
 	if !deck.format.HasCommander {
 		return s.validateMainDeck(ctx, deck, given == (formats.Format{})), nil
 	}
-	separated := deck.linked != nil && deck.linked.separated
 
 	commander, err := s.findCard(ctx, deck.commanders[0])
 	if err != nil {
@@ -853,18 +852,22 @@ func (s *Server) handleValidateDeck(
 	if deck.format.Name == pauperCommanderFormat {
 		s.uncommonCommanders(ctx, report, commanders...)
 	}
+	if deck.takeOutListed(commanders) {
+		report.printf("ℹ️ Commanders listed in the decklist are counted separately.\n")
+	}
 	if len(commanders) == 1 {
-		report.deckSize(len(deck.main), separated)
+		report.deckSize(len(deck.main))
 	} else {
-		report.pairDeckSize(len(deck.main), separated)
+		report.pairDeckSize(len(deck.main))
 	}
 
 	cards, unknown, lookupErr := s.lookupCards(ctx, deck.main)
-	if separated { // a commander in the main deck as well is a second copy, not a slip
-		report.singleton(slices.Concat(deck.commanders, deck.main), cards)
-	} else {
-		report.singleton(deck.main, cards)
+	// A commander that is still in the main deck is a second copy.
+	names := slices.Clone(deck.main)
+	for _, card := range commanders {
+		names = append(names, card.Name)
 	}
+	report.singleton(names, cards)
 	if lookupErr != nil {
 		logging.Get().Warn().Err(lookupErr).Str("tool", "validate_deck").Msg("Card lookup failed")
 		report.problem(fmt.Sprintf("\n⚠️ **Could not check color identity or card legality:** %v\n", lookupErr))
@@ -999,38 +1002,45 @@ func (r *deckReport) singleCommander(commander scryfall.Card, format formats.For
 	r.printf("**Commander:** %s\n", commander.Name)
 	r.printf("**Color Identity:** %s\n\n", formatColorIdentity(commander.ColorIdentity))
 
-	if legalitiesByFormat(commander.Legalities)[format.Name] == scryfall.LegalityBanned {
-		r.problem(fmt.Sprintf("❌ **ERROR:** Your commander is banned in %s format!\n\n", format.Label))
-	}
+	r.commanderLegality(commander, format)
 	if eligible, requirement := commanderRule(format); !eligible(commander) {
 		r.problem("❌ **ERROR:** This card cannot be a commander: " + requirement + "\n\n")
 	}
 	return commander.ColorIdentity
 }
 
-// deckSize checks the number of cards besides the commander. Unless the two are known to be
-// separated, a list of 100 is taken to include the commander.
-func (r *deckReport) deckSize(total int, separated bool) {
+// commanderLegality reports a commander that is banned or not legal in format. Pauper Commander has
+// its own rule: Scryfall's status covers only the other 99 cards there, and uncommonCommanders checks
+// the commander.
+func (r *deckReport) commanderLegality(card scryfall.Card, format formats.Format) {
+	switch legalitiesByFormat(card.Legalities)[format.Name] {
+	case scryfall.LegalityBanned:
+		r.problem(fmt.Sprintf("❌ **ERROR:** Your commander %s is banned in %s format!\n\n", card.Name, format.Label))
+	case scryfall.LegalityNotLegal:
+		if format.Name != pauperCommanderFormat {
+			r.problem(fmt.Sprintf("❌ **ERROR:** Your commander %s is not legal in %s format!\n\n",
+				card.Name, format.Label))
+		}
+	case scryfall.LegalityLegal, scryfall.LegalityRestricted:
+	}
+}
+
+// deckSize checks the number of cards besides the commander.
+func (r *deckReport) deckSize(total int) {
 	r.printf("**Deck Size:** %d cards ", total)
-	switch {
-	case total == deckValidationBasicCardCount:
+	if total == deckValidationBasicCardCount {
 		r.out.WriteString("✅\n")
-	case total == deckValidationCommanderCount && !separated:
-		r.out.WriteString("(Note: 100 cards including commander, should be 99 in decklist)\n")
-	default:
+	} else {
 		r.problem("❌ (should be 99 cards plus commander)\n")
 	}
 }
 
 // pairDeckSize is deckSize for a deck with two commanders (rule 702.124b).
-func (r *deckReport) pairDeckSize(total int, separated bool) {
+func (r *deckReport) pairDeckSize(total int) {
 	r.printf("**Deck Size:** %d cards ", total)
-	switch {
-	case total == deckValidationCommanderCount-commanderPairSize:
+	if total == deckValidationCommanderCount-commanderPairSize {
 		r.out.WriteString("✅\n")
-	case total == deckValidationCommanderCount && !separated:
-		r.out.WriteString("(Note: 100 cards including both commanders, should be 98 in decklist)\n")
-	default:
+	} else {
 		r.problem("❌ (should be 98 cards plus two commanders)\n")
 	}
 }

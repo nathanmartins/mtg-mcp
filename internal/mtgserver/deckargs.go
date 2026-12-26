@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BlueMonday/go-scryfall"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/nathanmartins/mtg-mcp/internal/archidekt"
 	"github.com/nathanmartins/mtg-mcp/internal/decklist"
@@ -409,6 +410,24 @@ func (d *deckArgs) takeOutCommanders(names []string) {
 		d.commanders = append(d.commanders, d.main[position])
 		d.main = slices.Delete(d.main, position, position+1)
 	}
+}
+
+// takeOutListed removes one copy of each commander from main if the decklist may include them, and
+// reports whether it found any. It takes the cards as looked up, since the caller may have given only
+// a part of a commander's name.
+func (d *deckArgs) takeOutListed(commanders []scryfall.Card) bool {
+	if d.linked != nil && d.linked.separated {
+		return false
+	}
+	found := false
+	for _, commander := range commanders {
+		position := slices.IndexFunc(d.main, func(name string) bool { return sameCard(name, commander.Name) })
+		if position >= 0 {
+			d.main = slices.Delete(d.main, position, position+1)
+			found = true
+		}
+	}
+	return found
 }
 
 // expandCards lists every card once per copy, the form parseDecklistString returns.
