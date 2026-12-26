@@ -511,6 +511,32 @@ func TestCardsWithALandFace(t *testing.T) {
 	}
 }
 
+// TestSuggesterTwoCardCombos checks that a popular card is not suggested where it would complete a
+// combo of two cards that the bracket rules out.
+func TestSuggesterTwoCardCombos(t *testing.T) {
+	t.Parallel()
+	missing := func(name string, pieces int) spellbook.DeckCombo {
+		return spellbook.DeckCombo{
+			Uses: []spellbook.CardUse{{Quantity: pieces}}, Missing: name,
+		}
+	}
+	var popular []popularCard
+	for _, name := range []string{anReversal, anPiece} {
+		popular = append(popular, popularCard{name: name, card: &scryfall.Card{
+			Name: name, Legalities: scryfall.Legalities{Commander: scryfall.LegalityLegal},
+		}})
+	}
+	for target, want := range map[int]int{3: 1, 4: 2} {
+		analysis := &deckAnalysis{popular: popular, target: target, combos: &spellbook.DeckCombos{
+			MissingOne: []spellbook.DeckCombo{missing(anReversal, 2), missing(anPiece, 3)},
+		}}
+		picked := analysis.newSuggester().pick(len(popular), func(scryfall.Card) bool { return true })
+		if len(picked) != want || picked[len(picked)-1].name != anPiece {
+			t.Errorf("bracket %d: picked %v, want %d cards", target, picked, want)
+		}
+	}
+}
+
 // TestSuggesterFastMana checks that suggestions keep to the target's limits on Game Changers and on
 // the permanent fast mana among them.
 func TestSuggesterFastMana(t *testing.T) {

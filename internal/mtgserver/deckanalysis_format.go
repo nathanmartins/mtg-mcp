@@ -113,10 +113,13 @@ func (s *suggester) pick(limit int, keep func(scryfall.Card) bool) []popularCard
 	return picked
 }
 
-// fits reports whether a card is legal in the deck and stays within the target's limits on Game
-// Changers and on the permanent fast mana among them.
+// fits reports whether a card is legal in the deck, completes no two-card combo that the target rules
+// out, and stays within the target's limits on Game Changers and on the permanent fast mana among them.
 func (s *suggester) fits(card scryfall.Card) bool {
 	if card.Legalities.Commander != scryfall.LegalityLegal || !colorIdentityWithin(card, s.analysis.identity) {
+		return false
+	}
+	if s.analysis.target < minComboBracket && s.analysis.completesTwoCardCombo(card.Name) {
 		return false
 	}
 	if !isGameChanger(card) {
@@ -126,6 +129,13 @@ func (s *suggester) fits(card scryfall.Card) bool {
 	return within(s.gameChangers, maxGameChangers(s.analysis.target)) &&
 		(!spellbook.IsPermanentFastMana(card.Name) ||
 			within(s.fastMana, spellbook.MaxPermanentFastMana(s.analysis.target)))
+}
+
+// completesTwoCardCombo reports whether a card makes a combo of two cards with one in the deck.
+func (a *deckAnalysis) completesTwoCardCombo(name string) bool {
+	return a.combos != nil && slices.ContainsFunc(a.combos.MissingOne, func(combo spellbook.DeckCombo) bool {
+		return combo.Pieces() <= 2 && sameCard(combo.Missing, name)
+	})
 }
 
 // bracketName shortens the guidance to "Bracket 3 (Clash)".
