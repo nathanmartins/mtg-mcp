@@ -15,7 +15,7 @@ import (
 )
 
 // analyze_deck for formats without a commander, such as Pauper or Modern. It reports the mana base, the
-// curve, card role counts and the price, and gives tips on the mana base only: the Commander advice
+// curve, card role counts and the price, and gives tips on the mana base and the budget only: the Commander advice
 // rests on brackets, Game Changers and EDHREC data, which these formats lack.
 
 const (
@@ -176,9 +176,9 @@ func (a *deckAnalysis) extraLandsNeeded(library deckstats.Library) int {
 	return 0
 }
 
-// mainDeckTips collects the tips on the mana base, the most important first.
+// mainDeckTips collects the tips on the budget and the mana base, the most important first.
 func (a *deckAnalysis) mainDeckTips(stats *manaStats) []tip {
-	var tips []tip
+	tips := a.budgetTips()
 	library := stats.library
 	if chance := a.curveChance(library); chance < curveChanceTarget {
 		text := fmt.Sprintf("**Lands: %d**: by the lands alone, the nonland cards can be cast on curve in %.0f%% "+
@@ -199,11 +199,11 @@ func (a *deckAnalysis) mainDeckTips(stats *manaStats) []tip {
 		tips = append(tips, tip{impactFewLands, text +
 			" Cheap ramp and card draw are not counted, so a deck with many can do with fewer lands."})
 	}
-	if stats.tappedCopies > maxTappedMainDeckLands {
+	if swap := a.tappedToSwap(stats.tapped); stats.tappedCopies > maxTappedMainDeckLands && swap != "" {
 		tips = append(tips, tip{impactTapped, fmt.Sprintf(
 			"**%d lands always enter tapped**: %s. Each can cost a turn's play; a 60-card deck that is not slow "+
 				"plays about %d at most. Swap some for lands that enter untapped.",
-			stats.tappedCopies, strings.Join(stats.tapped, ", "), maxTappedMainDeckLands)})
+			stats.tappedCopies, swap, maxTappedMainDeckLands)})
 	}
 	tips = append(tips, a.colorTips(stats, a.newSuggester())...)
 	slices.SortStableFunc(tips, func(x, y tip) int { return cmp.Compare(y.impact, x.impact) })
@@ -239,6 +239,8 @@ func (a *deckAnalysis) formatMainDeck() string {
 		_, _ = fmt.Fprintf(&out, "⚠️ **Not found on Scryfall, left out:** %s\n", strings.Join(a.unknown, ", "))
 	}
 
+	a.writeProtected(&out)
+
 	out.WriteString("\n## Stats\n\n")
 	a.writeCurve(&out, &stats)
 	tapped := ""
@@ -256,12 +258,17 @@ func (a *deckAnalysis) formatMainDeck() string {
 		}
 		_, _ = fmt.Fprintf(&out, "- **Card roles (counts, no targets):** %s\n", strings.Join(parts, " · "))
 	}
-	_, _ = fmt.Fprintf(&out, "- **Price, main deck:** %s\n", formatPrice(priceCards(a.cards)))
+	a.writePrices(&out, "Price of the main deck", a.cards)
 	if len(a.sideboard) > 0 {
-		_, _ = fmt.Fprintf(&out, "- **Price, sideboard:** %s\n", formatPrice(priceCards(a.sideboard)))
+		a.writePrices(&out, "Price of the sideboard", a.sideboard)
 	}
+	a.writeBudget(&out)
 
-	out.WriteString("\n## Tips on the mana base (most impact first)\n\n")
+	topic := "the mana base"
+	if a.budget > 0 {
+		topic = "the budget and the mana base"
+	}
+	_, _ = fmt.Fprintf(&out, "\n## Tips on %s (most impact first)\n\n", topic)
 	tips := a.mainDeckTips(&stats)
 	if len(tips) == 0 {
 		out.WriteString("Nothing stands out in the mana base by the checks here.\n")
@@ -271,8 +278,8 @@ func (a *deckAnalysis) formatMainDeck() string {
 	}
 
 	_, _ = fmt.Fprintf(&out, "\n*Odds count the lands of the %d-card main deck only, without the sideboard, ramp, "+
-		"card draw or mulligans, and assume you are on the play: no draw on turn 1. On the draw you see one card "+
-		"more by each turn, and the odds are a little better. The thresholds of the tips are this server's rough "+
+		"card draw or mulligans, and all as untapped. They assume you are on the play: no draw on turn 1. On the "+
+		"draw you see one card more by each turn, and the odds are a little better. The thresholds of the tips are this server's rough "+
 		"guidance, not a published standard. Card roles come from Scryfall community tags, which may be "+
 		"incomplete; they are counts only, as there are no common targets for 60-card decks. EDHREC suggestions, "+
 		"brackets and Game Changers are for Commander and left out.", stats.library.Cards)
@@ -280,7 +287,7 @@ func (a *deckAnalysis) formatMainDeck() string {
 		_, _ = fmt.Fprintf(&out, " For combos, call `search_combos` with `format` %s and the deck's key cards.",
 			format.Name)
 	}
-	out.WriteString("*\n")
+	out.WriteString(a.priceNote() + "*\n")
 	for _, note := range a.notes {
 		_, _ = fmt.Fprintf(&out, "\nℹ️ %s\n", note)
 	}

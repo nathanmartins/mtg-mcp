@@ -243,7 +243,15 @@ func TestRenderDeckPrompt(t *testing.T) {
 				"If it lists several cards instead, show the possible commanders with `show_cards` first",
 				"call `show_cards` once with the commander as `commander`",
 			},
-			notWant: []string{"`partner`", "Second commander", "Budget for", "To stay in budget", "Theme:", "%!"},
+			notWant: []string{
+				"`partner`",
+				"Second commander",
+				"Budget for",
+				"To stay in budget",
+				"`analyze_deck`",
+				"Theme:",
+				"%!",
+			},
 		},
 		"two commanders": {
 			args: deckPromptArgs{commander: testTymna, partner: testThrasios},
@@ -261,6 +269,13 @@ func TestRenderDeckPrompt(t *testing.T) {
 		"BRL budget": {
 			args:    deckPromptArgs{commander: testAtraxa, budget: "500 BRL"},
 			want:    []string{"there is no BRL filter", "may also name a theme."},
+			notWant: []string{"`analyze_deck`", "%!"},
+		},
+		"USD budget": {
+			args: deckPromptArgs{commander: testAtraxa, budget: "99.5 USD"},
+			want: []string{
+				"`analyze_deck` with `commander`, the same `decklist`, `budget` 99.5 and `price_market` \"tcgplayer\"",
+			},
 			notWant: []string{"%!"},
 		},
 		"all options": {
@@ -271,6 +286,7 @@ func TestRenderDeckPrompt(t *testing.T) {
 				"the estimate counts Game Changers and the permanent fast mana among them",
 				"- Budget for the whole deck: 150 EUR", "`get_card_price`", "`price_tier`",
 				"- Theme: " + testThemeInfect,
+				"the same `decklist`, `bracket` 3, `budget` 150 and `price_market` \"cardmarket\"",
 			},
 			notWant: []string{
 				"`search_combos`",

@@ -34,7 +34,12 @@ func TestExtractPublicID(t *testing.T) {
 		{
 			name:  "URL with query parameters",
 			input: "https://www.moxfield.com/decks/ghi789?tab=visual",
-			want:  "ghi789?tab=visual",
+			want:  "ghi789",
+		},
+		{
+			name:  "URL with fragment",
+			input: "https://moxfield.com/decks/ghi789#main",
+			want:  "ghi789",
 		},
 	}
 
