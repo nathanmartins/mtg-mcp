@@ -15,7 +15,7 @@ import (
 )
 
 // analyze_deck for formats without a commander, such as Pauper or Modern. It reports the mana base, the
-// curve, card role counts and the price, and gives tips on the mana base only: the Commander advice
+// curve, card role counts and the price, and gives tips on the mana base and the budget only: the Commander advice
 // rests on brackets, Game Changers and EDHREC data, which these formats lack.
 
 const (
@@ -176,9 +176,9 @@ func (a *deckAnalysis) extraLandsNeeded(library deckstats.Library) int {
 	return 0
 }
 
-// mainDeckTips collects the tips on the mana base, the most important first.
+// mainDeckTips collects the tips on the budget and the mana base, the most important first.
 func (a *deckAnalysis) mainDeckTips(stats *manaStats) []tip {
-	var tips []tip
+	tips := a.budgetTips()
 	library := stats.library
 	if chance := a.curveChance(library); chance < curveChanceTarget {
 		text := fmt.Sprintf("**Lands: %d**: by the lands alone, the nonland cards can be cast on curve in %.0f%% "+
@@ -260,8 +260,13 @@ func (a *deckAnalysis) formatMainDeck() string {
 	if len(a.sideboard) > 0 {
 		a.writePrices(&out, "Price of the sideboard", a.sideboard)
 	}
+	a.writeBudget(&out)
 
-	out.WriteString("\n## Tips on the mana base (most impact first)\n\n")
+	topic := "the mana base"
+	if a.budget > 0 {
+		topic = "the budget and the mana base"
+	}
+	_, _ = fmt.Fprintf(&out, "\n## Tips on %s (most impact first)\n\n", topic)
 	tips := a.mainDeckTips(&stats)
 	if len(tips) == 0 {
 		out.WriteString("Nothing stands out in the mana base by the checks here.\n")

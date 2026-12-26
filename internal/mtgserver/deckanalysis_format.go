@@ -35,6 +35,8 @@ const (
 
 // Impact orders the tips: what breaks the target bracket first, then the mana, roles and the rest.
 const (
+	// impactBudget is the highest, so that a long list of bracket tips cannot push the budget out.
+	impactBudget   = 105
 	impactBracket  = 100
 	impactFewLands = 85
 	impactColor    = 70
@@ -63,16 +65,22 @@ func maxGameChangers(bracket int) int {
 }
 
 // suggester picks cards to add from the popular cards the deck lacks, each card once. It counts
-// the Game Changers, and the permanent fast mana among them, that the deck and the picks have.
+// the Game Changers, and the permanent fast mana among them, that the deck and the picks have. With a
+// budget, left is the money for the cards not yet in paid.
 type suggester struct {
 	analysis     *deckAnalysis
 	used         map[string]bool
 	gameChangers int
 	fastMana     int
+	left         money
+	paid         map[string]bool
 }
 
 func (a *deckAnalysis) newSuggester() *suggester {
-	s := &suggester{analysis: a, used: map[string]bool{}}
+	s := &suggester{analysis: a, used: map[string]bool{}, paid: map[string]bool{}}
+	if a.budget > 0 {
+		s.left = a.checkBudget().left
+	}
 	for _, card := range a.cards {
 		s.count(card.card, card.copies)
 	}
@@ -96,14 +104,15 @@ func (s *suggester) count(card scryfall.Card, copies int) {
 	}
 }
 
-// pick returns up to limit cards that fit the deck and pass keep, most played first.
+// pick returns up to limit cards that fit the deck and the money left and pass keep, most played first.
 func (s *suggester) pick(limit int, keep func(scryfall.Card) bool) []popularCard {
 	var picked []popularCard
 	for _, popular := range s.analysis.popular {
 		if len(picked) == limit {
 			break
 		}
-		if popular.card == nil || s.used[popular.name] || !s.fits(*popular.card) || !keep(*popular.card) {
+		if popular.card == nil || s.used[popular.name] || !s.fits(*popular.card) || !keep(*popular.card) ||
+			!s.pay(popular.card) {
 			continue
 		}
 		s.count(*popular.card, 1)
@@ -144,10 +153,11 @@ func bracketName(number int) string {
 	return name
 }
 
-func formatPopular(cards []popularCard) string {
+// formatPopular renders cards with their share of the commander's decks and, with a budget, their price.
+func (a *deckAnalysis) formatPopular(cards []popularCard) string {
 	parts := make([]string, len(cards))
 	for i, card := range cards {
-		parts[i] = fmt.Sprintf("%s (%.0f%%)", card.card.Name, card.inclusion*percent)
+		parts[i] = fmt.Sprintf("%s (%.0f%%%s)", card.card.Name, card.inclusion*percent, a.newCardPrice(", ", card.card))
 	}
 	return strings.Join(parts, ", ")
 }
@@ -159,16 +169,17 @@ func isLand(card scryfall.Card) bool {
 // tips collects the tips, the most important first.
 func (a *deckAnalysis) tips(stats *manaStats) []tip {
 	add := a.newSuggester()
-	tips := a.bracketTips()
+	tips := a.budgetTips()
+	tips = append(tips, a.bracketTips()...)
 	tips = append(tips, a.landTips(stats, add)...)
 	tips = append(tips, a.colorTips(stats, add)...)
 	tips = append(tips, a.roleTips(add)...)
-	tips = append(tips, a.comboTips()...)
+	tips = append(tips, a.comboTips(add)...)
 	if popular := add.pick(maxPopularTips, func(scryfall.Card) bool { return true }); len(popular) > 0 &&
 		popular[0].inclusion >= popularInclusion {
 		popular = slices.DeleteFunc(popular, func(card popularCard) bool { return card.inclusion < popularInclusion })
 		tips = append(tips, tip{impactPopular, fmt.Sprintf("**Popular with %s, but missing:** %s.",
-			a.commanderNames(), formatPopular(popular))})
+			a.commanderNames(), a.formatPopular(popular))})
 	}
 	if cuts := a.cutCandidates(); len(cuts) > 0 {
 		tips = append(tips, tip{impactCut, "**Cut candidates** (no role found, rarely played with this commander; " +
@@ -220,7 +231,7 @@ func (a *deckAnalysis) landTips(stats *manaStats, add *suggester) []tip {
 		text := fmt.Sprintf("%s: aim for %d-%d in bracket %d (mana screw by turn %d: %.0f%%). Add %d lands",
 			counted, low, high, a.target, a.turn, stats.library.Screw(a.turn)*percent, low-effective)
 		if picked := add.pick(min(low-effective, maxSuggestionsPerTip), isLand); len(picked) > 0 {
-			text += ", e.g. " + formatPopular(picked)
+			text += ", e.g. " + a.formatPopular(picked)
 		}
 		tips = append(tips, tip{impactFewLands, text + "."})
 	case lands > high:
@@ -282,7 +293,7 @@ func (a *deckAnalysis) colorTips(stats *manaStats, add *suggester) []tip {
 			return isLand(card) && slices.Contains(landColors(card, a.identity), color)
 		}
 		if picked := add.pick(maxSuggestionsPerTip, makes); len(picked) > 0 {
-			text += " Add sources such as " + formatPopular(picked) + ", or change basics."
+			text += " Add sources such as " + a.formatPopular(picked) + ", or change basics."
 		} else {
 			text += " Add lands that make it, or change basics."
 		}
@@ -315,7 +326,7 @@ func (a *deckAnalysis) roleTips(add *suggester) []tip {
 			return !isLand(card) && a.hasRole(card, role)
 		})
 		if len(picked) > 0 {
-			text += " Add e.g. " + formatPopular(picked) + "."
+			text += " Add e.g. " + a.formatPopular(picked) + "."
 		}
 		text += fmt.Sprintf(" More: `%s` with tag `%s`.", toolSuggestCardsByTag, role.tag)
 		tips = append(tips, tip{impactRole + (impactColor-impactRole)*(target-have)/target, text})
@@ -323,8 +334,9 @@ func (a *deckAnalysis) roleTips(add *suggester) []tip {
 	return tips
 }
 
-// comboTips lists combos one card away that the target bracket allows, most popular first.
-func (a *deckAnalysis) comboTips() []tip {
+// comboTips lists combos one card away that the target bracket and the money left allow, most popular
+// first. The price of the missing card is known only if it is also a popular card.
+func (a *deckAnalysis) comboTips(add *suggester) []tip {
 	if a.combos == nil || a.target < minComboTipBracket {
 		return nil
 	}
@@ -339,7 +351,12 @@ func (a *deckAnalysis) comboTips() []tip {
 			slices.ContainsFunc(parts, suggested) {
 			continue
 		}
-		parts = append(parts, fmt.Sprintf("add %s for %s (%s)", combo.Missing, combo.LinkedName(), combo.Results()))
+		card := a.popularCardNamed(combo.Missing)
+		if !add.pay(card) {
+			continue
+		}
+		parts = append(parts, fmt.Sprintf("add %s%s for %s (%s)", combo.Missing, a.newCardPrice(" at ", card),
+			combo.LinkedName(), combo.Results()))
 	}
 	if len(parts) == 0 {
 		return nil
@@ -428,7 +445,7 @@ func (a *deckAnalysis) format() string {
 		"and are counted for the main deck without the commanders. " +
 		"Odds count lands only (no ramp, no mulligans) and a draw on every turn, as in multiplayer games. " +
 		"Percentages after suggested cards are their share of the commander's decks on EDHREC. " +
-		"Show suggested cards with `show_cards`." + a.priceNote() + "*\n")
+		"Show suggested cards with `show_cards`." + a.priceNote() + a.budgetNote() + "*\n")
 	for _, note := range a.notes {
 		_, _ = fmt.Fprintf(&out, "\nℹ️ %s\n", note)
 	}
@@ -512,6 +529,7 @@ func (a *deckAnalysis) writeRoles(out *strings.Builder) {
 
 func (a *deckAnalysis) writeOtherStats(out *strings.Builder) {
 	a.writePrices(out, "Price", a.withCommanders())
+	a.writeBudget(out)
 	if a.estimate != nil {
 		_, _ = fmt.Fprintf(out, "- **Bracket now:** fits %s at the lowest, by Game Changers, permanent fast "+
 			"mana, extra turns, mass land denial and two-card combos (see `estimate_bracket`)\n", bracketName(a.estimate.LowestBracket()))
