@@ -76,6 +76,9 @@ func (a *deckAnalysis) newSuggester() *suggester {
 	for _, card := range a.cards {
 		s.count(card.card, card.copies)
 	}
+	for _, card := range a.commanders {
+		s.count(card, 1)
+	}
 	return s
 }
 

@@ -528,6 +528,15 @@ func TestSuggesterFastMana(t *testing.T) {
 	} {
 		popular = append(popular, popularCard{name: c.Name, inclusion: 1, card: &c})
 	}
+	// A commander that is a Game Changer uses up a slot as well.
+	withCommander := &deckAnalysis{
+		cards: deck, commanders: []scryfall.Card{card("Tergrid", true)}, popular: popular, target: 3,
+	}
+	for _, picked := range withCommander.newSuggester().pick(1, func(scryfall.Card) bool { return true }) {
+		if picked.name != testSolRing {
+			t.Errorf("picked %s beside a Game Changer commander, want %s", picked.name, testSolRing)
+		}
+	}
 	for target, want := range map[int][]string{
 		2: {testSolRing},
 		3: {anRhystic, testSolRing},
