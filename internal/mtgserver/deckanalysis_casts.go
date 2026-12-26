@@ -2,6 +2,7 @@ package mtgserver
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -19,6 +20,11 @@ const hardCastPenalty = 0.15
 // generic, is at least this share of the highest gain. A single color is blamed only if no other comes
 // that close.
 const evenGainShare = 0.75
+
+// maxCommanderValue is the highest mana value of a commander whose odds are shown. With 37 lands in 99
+// cards, the lands alone cast a card on curve in about 49% of games at mana value 5, 34% at 6 and 22% at 7.
+// From 7 on, a deck gets its commander out with ramp or later, so the odds say nothing about its mana base.
+const maxCommanderValue = 6
 
 // colorlessMana is colorless mana, {C}, which Scryfall lists among the colors that lands produce.
 const colorlessMana scryfall.Color = "C"
@@ -109,32 +115,28 @@ func (o *castOdds) culprits(pips []deckstats.ColorSet, value int) []scryfall.Col
 	})
 }
 
-// hardCast is a card whose colors make it much less likely to be cast on curve than its mana
-// value alone.
-type hardCast struct {
+// cardCast is how likely a card is to be cast on curve.
+type cardCast struct {
 	name string
 	// chance is the chance to cast it on curve, landChance that of having enough lands at all.
 	chance, landChance float64
-	// colors hold the card back the most; see castOdds.culprits.
+	// colors hold the card back the most, if it is hard to cast; see castOdds.culprits.
 	colors []scryfall.Color
 	pips   []deckstats.ColorSet
 }
 
-// rate returns the odds of casting a card on curve, without the colors that hold it back.
-func (o *castOdds) rate(card scryfall.Card) hardCast {
-	value, pips := int(card.CMC), castPips(card)
-	return hardCast{
-		name: card.Name, chance: o.chance(pips, value), landChance: o.library.LandsOnCurve(value), pips: pips,
-	}
-}
-
 // isHard reports whether the colors lower the chance enough for the card to count as hard to cast.
-func (c hardCast) isHard() bool {
+func (c cardCast) isHard() bool {
 	return c.landChance-c.chance >= hardCastPenalty
 }
 
+// odds renders the chance to cast the card beside that of its mana value alone.
+func (c cardCast) odds() string {
+	return fmt.Sprintf("%s %.0f%% (lands alone: %.0f%%)", c.name, c.chance*percent, c.landChance*percent)
+}
+
 // cost renders the pips that need certain lands, such as {W}{W/U}.
-func (c hardCast) cost() string {
+func (c cardCast) cost() string {
 	var cost strings.Builder
 	for _, pip := range c.pips {
 		var colors []string
@@ -148,20 +150,46 @@ func (c hardCast) cost() string {
 	return cost.String()
 }
 
+// rate returns the odds of casting a card on curve, with the colors that hold it back if it is hard
+// to cast.
+func (o *castOdds) rate(card scryfall.Card) cardCast {
+	value, pips := int(card.CMC), castPips(card)
+	rated := cardCast{
+		name: card.Name, chance: o.chance(pips, value), landChance: o.library.LandsOnCurve(value), pips: pips,
+	}
+	if rated.isHard() {
+		rated.colors = o.culprits(pips, value)
+	}
+	return rated
+}
+
+// commanderCasts returns the odds of casting each commander on curve for the first time. They ignore the
+// commander tax: later casts cost {2} more each (rule 903.8). A commander is not part of the library,
+// so it is rated apart from the cards of the deck. Free commanders, which need no lands, and those
+// above maxCommanderValue are left out.
+func (a *deckAnalysis) commanderCasts(odds *castOdds) []cardCast {
+	var casts []cardCast
+	for _, card := range a.commanders {
+		if card.CMC > 0 && card.CMC <= maxCommanderValue {
+			casts = append(casts, odds.rate(card))
+		}
+	}
+	return casts
+}
+
 // hardCasts finds the cards that their colors make hard to cast on curve, the hardest first. Cards
 // with a land face are left out: they need not be cast.
-func (a *deckAnalysis) hardCasts(odds *castOdds) []hardCast {
-	var hard []hardCast
+func (a *deckAnalysis) hardCasts(odds *castOdds) []cardCast {
+	var hard []cardCast
 	for _, card := range a.cards {
 		if card.land || hasLandFace(card.card) {
 			continue
 		}
 		if rated := odds.rate(card.card); rated.isHard() {
-			rated.colors = odds.culprits(rated.pips, int(card.card.CMC))
 			hard = append(hard, rated)
 		}
 	}
-	slices.SortFunc(hard, func(x, y hardCast) int {
+	slices.SortFunc(hard, func(x, y cardCast) int {
 		return cmp.Or(cmp.Compare(x.chance-x.landChance, y.chance-y.landChance), strings.Compare(x.name, y.name))
 	})
 	return hard

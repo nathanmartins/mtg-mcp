@@ -226,8 +226,9 @@ type manaStats struct {
 	// sources counts the lands that make each color or {C}; pipCounts the colored symbols in costs.
 	sources   map[scryfall.Color]int
 	pipCounts map[scryfall.Color]int
-	odds      *castOdds
-	hardCasts []hardCast
+	hardCasts []cardCast
+	// commanderCasts are the odds of the commanders; see deckAnalysis.commanderCasts.
+	commanderCasts []cardCast
 }
 
 // curveSlots are the mana values 0 to 6 and one slot for 7 and more.
@@ -272,8 +273,9 @@ func (a *deckAnalysis) manaStats() manaStats {
 	if nonland > 0 {
 		stats.averageValue = totalValue / float64(nonland)
 	}
-	stats.odds = &castOdds{library: stats.library, lands: lands, known: make(map[castKey]float64)}
-	stats.hardCasts = a.hardCasts(stats.odds)
+	odds := &castOdds{library: stats.library, lands: lands, known: make(map[castKey]float64)}
+	stats.hardCasts = a.hardCasts(odds)
+	stats.commanderCasts = a.commanderCasts(odds)
 	return stats
 }
 

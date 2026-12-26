@@ -58,12 +58,12 @@ func TestCastPips(t *testing.T) {
 		"{B/P}{2/W}{G/U/P}{S}": "",
 		"":                     "",
 	} {
-		if got := (hardCast{pips: castPips(scryfall.Card{ManaCost: cost})}).cost(); got != want {
+		if got := (cardCast{pips: castPips(scryfall.Card{ManaCost: cost})}).cost(); got != want {
 			t.Errorf("castPips(%q) = %q, want %q", cost, got, want)
 		}
 	}
 	faces := scryfall.Card{CardFaces: []scryfall.CardFace{{ManaCost: "{C}"}, {ManaCost: "{G}"}}}
-	if got := (hardCast{pips: castPips(faces)}).cost(); got != "{C}" {
+	if got := (cardCast{pips: castPips(faces)}).cost(); got != "{C}" {
 		t.Errorf("a double-faced card counts its front face only, got %s", got)
 	}
 }
@@ -159,4 +159,26 @@ func TestColorTips(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestCommanderCasts checks which commanders are rated, and that a hard one leads the color tip.
+func TestCommanderCasts(t *testing.T) {
+	t.Parallel()
+	deck := castDeck(spell("Three Colors", testTriCost, 3))
+	deck.commanders = []scryfall.Card{
+		spell("Hard", "{1}{W}{U}{B}", 4), spell("Easy", "{3}{W}", 4), spell("Free", "{0}", 0),
+		spell("Late", "{4}{W}{U}{B}", 7),
+	}
+	stats := deck.manaStats()
+	var out strings.Builder
+	deck.writeOdds(&out, &stats)
+	assertContainsAll(t, out.String(),
+		"- **Commander on curve, first cast:** Hard 48% (lands alone: 65%), Easy 64% (lands alone: 65%)\n",
+		"- **Hardest to cast on curve (1 cards):** Three Colors 51% (lands alone: 80%)\n")
+	tips := deck.colorTips(&stats, deck.newSuggester())
+	if len(tips) != 1 {
+		t.Fatalf("tips = %+v, want one", tips)
+	}
+	assertContainsAll(t, tips[0].text,
+		"Chance to cast on curve: your commander Hard 48% (needs {W}{U}{B}), Three Colors 51% (needs {W}{U}{B}).")
 }

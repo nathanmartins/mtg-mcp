@@ -394,7 +394,8 @@ func (a *deckAnalysis) format() string {
 	out.WriteString("\n*Role targets and land ranges are rough guidance from common Commander deck building " +
 		"advice, adjusted by bracket, not rules. Roles come from Scryfall community tags, which may be incomplete, " +
 		"and are counted for the main deck without the commanders. " +
-		"Odds count lands only (no ramp, no mulligans) and a draw on every turn, as in multiplayer games. " +
+		"Odds count lands only, all as untapped, and a draw on every turn, as in multiplayer games; ramp, " +
+		"mulligans and commander tax are not counted. " +
 		"Percentages after suggested cards are their share of the commander's decks on EDHREC. " +
 		"Show suggested cards with `show_cards`." + a.priceNote() + a.budgetNote() + "*\n")
 	for _, note := range a.notes {
@@ -447,11 +448,17 @@ func (a *deckAnalysis) writeOdds(out *strings.Builder, stats *manaStats) {
 		"%.0f%%; mana flood (%d or more) %.0f%%\n", a.turn, play, library.Seen(a.turn),
 		library.ExpectedLands(a.turn), deckstats.ScrewLands(a.turn), library.Screw(a.turn)*percent,
 		deckstats.FloodLands(a.turn), library.Flood(a.turn)*percent)
+	if len(stats.commanderCasts) > 0 {
+		casts := make([]string, len(stats.commanderCasts))
+		for i, card := range stats.commanderCasts {
+			casts[i] = card.odds()
+		}
+		_, _ = fmt.Fprintf(out, "- **Commander on curve, first cast:** %s\n", strings.Join(casts, ", "))
+	}
 	if len(stats.hardCasts) > 0 {
 		hard := make([]string, 0, maxSuggestionsPerTip)
 		for _, card := range stats.hardCasts[:min(len(stats.hardCasts), maxSuggestionsPerTip)] {
-			hard = append(hard, fmt.Sprintf("%s %.0f%% (lands alone: %.0f%%)", card.name, card.chance*percent,
-				card.landChance*percent))
+			hard = append(hard, card.odds())
 		}
 		_, _ = fmt.Fprintf(out, "- **Hardest to cast on curve (%d cards):** %s\n", len(stats.hardCasts),
 			strings.Join(hard, ", "))
