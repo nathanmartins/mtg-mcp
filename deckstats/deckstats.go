@@ -68,16 +68,30 @@ type Library struct {
 	// OnThePlay skips the draw of the first turn, as for the starting player of a two-player game
 	// (rule 103.8a). Without it every turn draws a card, as in multiplayer games.
 	OnThePlay bool
+	// held counts cards that are among those seen but no longer in the library; see Holding.
+	held int
 }
 
-// seen caps the cards seen by a turn at the size of the library.
+// Holding returns the library of a player known to have drawn a certain nonland card. The card takes up
+// one of the cards seen by any turn, so one fewer of them can be a land. It is the library to ask for the
+// odds of casting that card: they matter only in games in which it was drawn. A commander is not
+// drawn, so it takes the library as it is.
+func (l Library) Holding() Library {
+	if l.Cards > l.Lands {
+		l.Cards--
+		l.held++
+	}
+	return l
+}
+
+// seen returns how many cards of the library a player has seen by a turn, besides those held.
 func (l Library) seen(turn int) int {
 	turn = max(turn, 0)
 	cards := CardsSeen(turn)
 	if l.OnThePlay && turn > 0 {
 		cards--
 	}
-	return min(cards, l.Cards)
+	return min(cards-l.held, l.Cards)
 }
 
 // ExpectedLands returns the mean number of lands seen by a turn.
@@ -116,7 +130,7 @@ func (l Library) Flood(turn int) float64 {
 
 // Seen returns how many cards a player has seen by a turn, at most the whole library.
 func (l Library) Seen(turn int) int {
-	return l.seen(turn)
+	return l.seen(turn) + l.held
 }
 
 // LandsOnCurve returns the chance of having seen as many lands as a mana value by that turn,

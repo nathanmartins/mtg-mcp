@@ -289,6 +289,8 @@ Volunteers maintain the tags, so they may be incomplete; the output says so.
     - The chance to cast each card on curve, that is by the turn of its mana value:
         - It counts all colors of the cost at once: every pip needs a land of its own that makes the color.
           The chance is computed exactly from the lands of the deck, not by random samples
+        - The card itself is one of the cards seen by that turn, so one fewer can be a land.
+          This does not apply to a commander, which need not be drawn
         - Hybrid pips such as `{W/U}` and colorless `{C}` count as well.
           Phyrexian pips and `{2/W}` do not, since they can be paid without the color
         - Cards whose colors lower the chance by 15 points or more, compared with the lands alone, are flagged
@@ -343,7 +345,7 @@ Volunteers maintain the tags, so they may be incomplete; the output says so.
         - Tips on the mana base only: too few lands, colors with too few sources, and more than four lands that
           always enter tapped. A deck over its budget gets the tip on that as well.
           "Too few lands" means that, by the lands alone, the nonland cards can be cast on curve in less
-          than 70% of games on average; the tip says how many more lands reach it.
+          than 65% of games on average; the tip says how many more lands reach it.
           These thresholds are this server's rough guidance, not a published standard
         - No brackets, Game Changers, EDHREC suggestions or Commander Spellbook requests; the output points to
           `search_combos` with `format` for combos

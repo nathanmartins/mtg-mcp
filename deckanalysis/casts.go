@@ -70,10 +70,16 @@ func castPips(card scryfall.Card) []deckstats.ColorSet {
 // castOdds computes the odds of casting cards with the lands of a deck. It keeps the results, as many
 // cards share a cost.
 type castOdds struct {
+	// library is the deck as the player of the cards sees it: without the card to cast, which is in
+	// hand, or whole for a commander.
 	library deckstats.Library
 	// lands counts the lands by all the colors they make.
 	lands map[deckstats.ColorSet]int
 	known map[castKey]float64
+}
+
+func newCastOdds(library deckstats.Library, lands map[deckstats.ColorSet]int) *castOdds {
+	return &castOdds{library: library, lands: lands, known: make(map[castKey]float64)}
 }
 
 // castKey is a cost: its pips in a fixed order and its mana value.
@@ -165,8 +171,8 @@ func (o *castOdds) rate(card scryfall.Card) cardCast {
 }
 
 // commanderCasts returns the odds of casting each commander on curve for the first time. They ignore the
-// commander tax: later casts cost {2} more each (rule 903.8). A commander is not part of the library,
-// so it is rated apart from the cards of the deck. Free commanders, which need no lands, and those
+// commander tax: later casts cost {2} more each (rule 903.8). A commander is not part of the library
+// and need not be drawn, so its odds are better than those of a card of the deck with the same cost. Free commanders, which need no lands, and those
 // above maxCommanderValue are left out.
 func (a *Analysis) commanderCasts(odds *castOdds) []cardCast {
 	var casts []cardCast

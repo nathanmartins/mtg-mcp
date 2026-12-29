@@ -104,6 +104,34 @@ func TestLibraryOnThePlay(t *testing.T) {
 	}
 }
 
+// TestLibraryHolding checks the odds of a player who holds the card to cast: the other nine of ten cards
+// seen by turn 3 come from the 98 other cards. The expected values come from binomial coefficients.
+func TestLibraryHolding(t *testing.T) {
+	t.Parallel()
+	deck := deckstats.Library{Cards: 99, Lands: 37}
+	play := deckstats.Library{Cards: 60, Lands: 24, OnThePlay: true}
+	for _, tt := range []struct {
+		name      string
+		got, want float64
+	}{
+		{"three lands by turn 3", deck.Holding().LandsOnCurve(3), 0.7351044448553129},
+		{"three lands by turn 3 on the play", play.Holding().LandsOnCurve(3), 0.7145773964501086},
+		{"two pips of a color with 20 sources by turn 3", oneColor(deck.Holding(), 20, 2, 3), 0.5334496591887665},
+		{"screw by turn 4", deck.Holding().Screw(4), 0.19228558694846465},
+	} {
+		if !near(tt.got, tt.want) {
+			t.Errorf("%s: got %.12f, want %.12f", tt.name, tt.got, tt.want)
+		}
+	}
+	if got := deck.Holding().Seen(3); got != 10 {
+		t.Errorf("Seen(3) = %d, want 10 with the card held", got)
+	}
+	lands := deckstats.Library{Cards: 5, Lands: 5}
+	if got := lands.Holding(); got != lands {
+		t.Errorf("a library of lands has no card to hold, got %+v", got)
+	}
+}
+
 func TestLibraryCapsCardsSeen(t *testing.T) {
 	t.Parallel()
 	small := deckstats.Library{Cards: 10, Lands: 4}
