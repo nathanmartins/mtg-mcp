@@ -102,7 +102,7 @@ func (s *Server) registerCardView(mcpServer *server.MCPServer) {
 		"show_cards",
 		mcp.WithDescription(
 			"Show the user pictures of one or more cards, such as the cards of a combo, a list of suggestions "+
-				"or a whole deck. "+
+				"or a whole deck. Call it whenever your answer lists several cards, except for drafts of a deck. "+
 				"Always call it before you ask the user to choose between cards, even if you know them: the user may not. "+
 				"Apps with interactive views draw one view where hovering or tapping a name shows the card, "+
 				"its price and its other printings and artworks; "+

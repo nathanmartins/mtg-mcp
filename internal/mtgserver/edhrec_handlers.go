@@ -127,7 +127,7 @@ func (s *Server) handleGetEDHRECRecommendations(
 		Int("card_lists", len(page.Container.JSONDict.CardLists)).
 		Msg("Successfully fetched EDHREC recommendations")
 
-	output := edhrec.FormatCommanderRecs(page, filter, limit)
+	output := edhrec.FormatCommanderRecs(page, filter, limit) + readCardsNote()
 	if filter == (edhrec.RecFilter{}) { // the first call for a commander; the next ones need no repetition
 		output += bracketNote()
 	}
@@ -191,7 +191,7 @@ func (s *Server) handleGetEDHRECCombos(
 		return mcp.NewToolResultError(fmt.Sprintf("Failed to fetch EDHREC combos: %v", err)), nil
 	}
 
-	output := edhrec.FormatCombos(data, limit)
+	output := edhrec.FormatCombos(data, limit) + comboStepsNote()
 	return mcp.NewToolResultText(output), nil
 }
 

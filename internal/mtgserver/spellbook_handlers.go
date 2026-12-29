@@ -264,7 +264,7 @@ func (s *Server) handleFindDeckCombos(
 		return mcp.NewToolResultError(fmt.Sprintf("Failed to find deck combos: %v", err)), nil
 	}
 	return mcp.NewToolResultText(resolved.args.describe(
-		spellbook.FormatDeckCombos(combos, resolved.deck, resolved.unknown, limit),
+		spellbook.FormatDeckCombos(combos, resolved.deck, resolved.unknown, limit) + comboStepsNote(),
 	)), nil
 }
 

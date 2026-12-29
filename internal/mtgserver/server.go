@@ -107,7 +107,8 @@ func (s *Server) registerTools(mcpServer *server.MCPServer) {
 	searchCardsTool := mcp.NewTool(
 		"search_cards",
 		mcp.WithDescription(
-			"Search for Magic: The Gathering cards by name, type, color, or other criteria using Scryfall search syntax",
+			"Search for Magic: The Gathering cards by name, type, color, or other criteria using Scryfall search syntax. "+
+				"Returns their texts; show the user the cards you list with show_cards.",
 		),
 		mcp.WithString("query",
 			mcp.Required(),

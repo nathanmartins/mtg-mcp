@@ -200,6 +200,7 @@ func constructedRules(args constructedPromptArgs) []string {
 	}
 	rules = append(rules,
 		"Bans and the card pool change; take legality and card facts from the tools, not from memory.",
+		readCardsHint(),
 		"This server has no metagame or tournament data. Do not claim win rates, tiers or tournament results; "+
 			"decks found on Archidekt are lists people published, not results.",
 		"Lands, as rough guidance: about 16-20 for a low curve (most spells at one or two mana), 21-24 for a "+

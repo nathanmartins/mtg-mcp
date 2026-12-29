@@ -210,9 +210,7 @@ func TestHandleFindDeckCombosResolvesDoubleFacedCards(t *testing.T) {
 		t.Fatalf("unexpected failure: %v %s", err, resultText(t, res))
 	}
 	text := resultText(t, res)
-	if !strings.Contains(text, "Complete in this deck (1)") || !strings.Contains(text, "- "+testUnknownCard+"\n") {
-		t.Errorf("output lacks the combo or the unknown name:\n%s", text)
-	}
+	assertContainsAll(t, text, "Complete in this deck (1)", "- "+testUnknownCard+"\n", comboStepsNote())
 	if strings.Contains(text, testDelver) {
 		t.Errorf("the double-faced card should have been recognized:\n%s", text)
 	}
