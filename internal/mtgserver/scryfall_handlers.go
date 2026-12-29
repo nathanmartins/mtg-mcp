@@ -13,6 +13,8 @@ import (
 
 	"github.com/BlueMonday/go-scryfall"
 	"github.com/mark3labs/mcp-go/mcp"
+
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/decklist"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/httpx"
@@ -861,7 +863,7 @@ func (s *Server) handleValidateDeck(
 		report.pairDeckSize(len(deck.main))
 	}
 
-	cards, unknown, lookupErr := s.lookupCards(ctx, deck.main)
+	cards, unknown, lookupErr := s.scryfallClient.Lookup(ctx, deck.main)
 	// A commander that is still in the main deck is a second copy.
 	names := slices.Clone(deck.main)
 	for _, card := range commanders {
@@ -915,7 +917,7 @@ func (s *Server) validateMainDeck(ctx context.Context, deck *deckArgs, ownFormat
 
 	// The copy limit counts the deck and the sideboard together (rule 100.4a).
 	names := slices.Concat(deck.main, deck.sideboard)
-	cards, unknown, lookupErr := s.lookupCards(ctx, names)
+	cards, unknown, lookupErr := s.scryfallClient.Lookup(ctx, names)
 	limit := func(card scryfall.Card) int {
 		if legalitiesByFormat(card.Legalities)[format.Name] == scryfall.LegalityRestricted {
 			return 1
@@ -1074,10 +1076,10 @@ func excessCopies(
 	display := make(map[string]string)
 	limits := make(map[string]int)
 	for _, name := range names {
-		key := cardKey(name)
+		key := cardlookup.Key(name)
 		limit := fallback
 		if card, ok := cards[key]; ok {
-			key, limit = cardKey(card.Name), limitOf(card)
+			key, limit = cardlookup.Key(card.Name), limitOf(card)
 			display[key] = card.Name
 		} else if slices.Contains(basicLandNames(), key) {
 			limit = unlimitedCopies
@@ -1110,7 +1112,7 @@ func (r *deckReport) cardChecks(
 	var offColor []string
 	checked := make(map[string]bool)
 	for _, name := range names {
-		card, ok := cards[cardKey(name)]
+		card, ok := cards[cardlookup.Key(name)]
 		if !ok || checked[card.Name] {
 			continue
 		}
@@ -1131,7 +1133,7 @@ func illegalCards(names []string, cards map[string]scryfall.Card, format formats
 	var illegal []string
 	checked := make(map[string]bool)
 	for _, name := range names {
-		card, ok := cards[cardKey(name)]
+		card, ok := cards[cardlookup.Key(name)]
 		if !ok || checked[card.Name] {
 			continue
 		}

@@ -1,8 +1,9 @@
-package mtgserver
+package cardlookup
 
 import (
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -16,9 +17,43 @@ import (
 )
 
 const (
-	testSmelt      = "Smelt"
-	testSmeltSplit = "Smelt // Herd // Saw"
+	testSmelt               = "Smelt"
+	testSmeltSplit          = "Smelt // Herd // Saw"
+	testSol                 = "sol"
+	testSolRing             = "Sol Ring"
+	testDelver              = "Delver of Secrets"
+	testInsectileAberration = "Insectile Aberration"
+	testIsland              = "Island"
+	testSetC21              = "c21"
+	testUnknownCard         = "nope"
+	unreachableURL          = "http://127.0.0.1:1"
 )
+
+// scryfallCardJSON is the subset of a Scryfall card object these tests need.
+type scryfallCardJSON struct {
+	Object    string             `json:"object"`
+	Name      string             `json:"name"`
+	CardFaces []scryfallFaceJSON `json:"card_faces,omitempty"`
+}
+
+type scryfallFaceJSON struct {
+	Name string `json:"name"`
+}
+
+func writeJSON(t *testing.T, w http.ResponseWriter, v any) {
+	t.Helper()
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.MarshalWrite(w, v); err != nil {
+		t.Errorf("writing fixture: %v", err)
+	}
+}
+
+// scryfallError writes a Scryfall-style error response with the given status.
+func scryfallError(w http.ResponseWriter, status int) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = fmt.Fprintf(w, `{"object":"error","code":"error","status":%d,"details":"test error"}`, status)
+}
 
 // cardCacheUpstream answers name lookups and records which names were requested.
 type cardCacheUpstream struct {
@@ -33,9 +68,9 @@ func (u *cardCacheUpstream) requests() [][]string {
 	return slices.Clone(u.requested)
 }
 
-// client returns a cardClient backed by u. The fuzzy name "sol" finds Sol Ring, testDelver is
+// client returns a Client backed by u. The fuzzy name "sol" finds Sol Ring, testDelver is
 // double-faced, and testUnknownCard is not a card.
-func (u *cardCacheUpstream) client(t *testing.T) *cardClient {
+func (u *cardCacheUpstream) client(t *testing.T) *Client {
 	t.Helper()
 	card := func(name string) *scryfallCardJSON {
 		switch name {
@@ -86,7 +121,7 @@ func (u *cardCacheUpstream) client(t *testing.T) *cardClient {
 				data = append(data, card(name))
 			}
 		}
-		writeJSON(t, w, scryfallList(data, nil))
+		writeJSON(t, w, map[string]any{"object": "list", "data": data})
 	}))
 	t.Cleanup(ts.Close)
 
@@ -94,11 +129,11 @@ func (u *cardCacheUpstream) client(t *testing.T) *cardClient {
 	if err != nil {
 		t.Fatalf("failed to create scryfall test client: %v", err)
 	}
-	return newCardClient(client)
+	return Wrap(client)
 }
 
 // lookupByName fetches a card the way the single-card tools do and returns its full name.
-func lookupByName(t *testing.T, c *cardClient, name string, opts scryfall.GetCardByNameOptions) string {
+func lookupByName(t *testing.T, c *Client, name string, opts scryfall.GetCardByNameOptions) string {
 	t.Helper()
 	card, err := c.GetCardByName(t.Context(), name, false, opts)
 	if err != nil {
@@ -108,7 +143,7 @@ func lookupByName(t *testing.T, c *cardClient, name string, opts scryfall.GetCar
 }
 
 // lookupCollection fetches cards the way the deck tools do and returns their sorted full names.
-func lookupCollection(t *testing.T, c *cardClient, names ...string) []string {
+func lookupCollection(t *testing.T, c *Client, names ...string) []string {
 	t.Helper()
 	identifiers := make([]scryfall.CardIdentifier, len(names))
 	for i, name := range names {
@@ -190,7 +225,7 @@ func TestCardClientReportsCollectionErrors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create scryfall test client: %v", err)
 	}
-	c := newCardClient(client)
+	c := Wrap(client)
 	if _, err = c.GetCardsByIdentifiers(t.Context(), []scryfall.CardIdentifier{{Name: testSolRing}}); err == nil {
 		t.Error("expected an error from an unreachable Scryfall")
 	}
@@ -212,7 +247,7 @@ func TestCardNamedPrefersFullName(t *testing.T) {
 func TestCardClientForgetsOldCards(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		c := newCardClient(nil)
+		c := Wrap(nil)
 		c.remember(testSolRing, scryfall.Card{Name: testSolRing})
 
 		time.Sleep(cardCacheTTL - time.Second)
@@ -228,7 +263,7 @@ func TestCardClientForgetsOldCards(t *testing.T) {
 
 func TestCardClientStaysBounded(t *testing.T) {
 	t.Parallel()
-	c := newCardClient(nil)
+	c := Wrap(nil)
 	for i := range cardCacheMaxEntries + 1 {
 		c.remember(strconv.Itoa(i), scryfall.Card{})
 	}

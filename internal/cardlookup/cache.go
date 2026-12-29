@@ -1,4 +1,4 @@
-package mtgserver
+package cardlookup
 
 import (
 	"context"
@@ -17,10 +17,10 @@ const (
 	cardCacheMaxEntries = 2000
 )
 
-// cardClient is a Scryfall client that keeps cards looked up by name in memory. It sits above the
+// Client is a Scryfall client that keeps cards looked up by name in memory. It sits above the
 // client's rate limiter, so a remembered card costs neither a request nor the wait for one.
 // Searches, rulings and lookups of a certain printing always go to Scryfall.
-type cardClient struct {
+type Client struct {
 	*scryfall.Client
 
 	mu    sync.Mutex
@@ -33,12 +33,13 @@ type cachedCard struct {
 	fetched time.Time
 }
 
-func newCardClient(client *scryfall.Client) *cardClient {
-	return &cardClient{Client: client, cards: make(map[string]cachedCard)}
+// Wrap returns a Client that keeps the cards client looks up by name in memory.
+func Wrap(client *scryfall.Client) *Client {
+	return &Client{Client: client, cards: make(map[string]cachedCard)}
 }
 
 // GetCardByName answers from memory unless a certain set is requested.
-func (c *cardClient) GetCardByName(
+func (c *Client) GetCardByName(
 	ctx context.Context,
 	name string,
 	exact bool,
@@ -63,7 +64,7 @@ func (c *cardClient) GetCardByName(
 }
 
 // GetCardsByIdentifiers requests only the names that are not in memory.
-func (c *cardClient) GetCardsByIdentifiers(
+func (c *Client) GetCardsByIdentifiers(
 	ctx context.Context,
 	identifiers []scryfall.CardIdentifier,
 ) (scryfall.GetCardsByIdentifiersResponse, error) {
@@ -97,15 +98,15 @@ func (c *cardClient) GetCardsByIdentifiers(
 // goes first because a face can share its name with another card: Smelt is also a face of
 // Smelt // Herd // Saw.
 func cardNamed(cards []scryfall.Card, name string) (scryfall.Card, bool) {
-	key := cardKey(name)
+	key := Key(name)
 	for _, card := range cards {
-		if cardKey(card.Name) == key {
+		if Key(card.Name) == key {
 			return card, true
 		}
 	}
 	for _, card := range cards {
 		for _, side := range card.CardFaces {
-			if cardKey(side.Name) == key {
+			if Key(side.Name) == key {
 				return card, true
 			}
 		}
@@ -114,11 +115,11 @@ func cardNamed(cards []scryfall.Card, name string) (scryfall.Card, bool) {
 }
 
 // recall returns the card remembered under name, unless it is too old.
-func (c *cardClient) recall(name string) (scryfall.Card, bool) {
+func (c *Client) recall(name string) (scryfall.Card, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	entry, ok := c.cards[cardKey(name)]
+	entry, ok := c.cards[Key(name)]
 	if !ok || time.Since(entry.fetched) >= cardCacheTTL {
 		return scryfall.Card{}, false
 	}
@@ -127,7 +128,7 @@ func (c *cardClient) recall(name string) (scryfall.Card, bool) {
 
 // remember stores card under name. A full cache starts over, which needs no bookkeeping and costs
 // at most a few repeated lookups.
-func (c *cardClient) remember(name string, card scryfall.Card) {
+func (c *Client) remember(name string, card scryfall.Card) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -135,5 +136,5 @@ func (c *cardClient) remember(name string, card scryfall.Card) {
 		clear(c.cards)
 	}
 	// Round(0) drops the monotonic clock, which stands still while the computer sleeps.
-	c.cards[cardKey(name)] = cachedCard{card: card, fetched: time.Now().Round(0)}
+	c.cards[Key(name)] = cachedCard{card: card, fetched: time.Now().Round(0)}
 }

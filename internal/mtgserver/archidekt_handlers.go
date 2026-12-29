@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
+
 	"github.com/nathanmartins/mtg-mcp/v4/internal/archidekt"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/logging"

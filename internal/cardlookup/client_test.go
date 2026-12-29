@@ -1,4 +1,4 @@
-package mtgserver
+package cardlookup
 
 import (
 	"testing"

@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/BlueMonday/go-scryfall"
+
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
 )
 
 // maxBudget is the highest budget accepted, in units of the currency. Anything above is a mistake.
@@ -172,7 +174,7 @@ func (s *suggester) pay(card *scryfall.Card) bool {
 	if card == nil {
 		return false
 	}
-	key := cardKey(card.Name)
+	key := cardlookup.Key(card.Name)
 	if s.paid[key] {
 		return true
 	}

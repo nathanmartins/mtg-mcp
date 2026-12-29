@@ -10,6 +10,8 @@ import (
 	"github.com/BlueMonday/go-scryfall"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
+
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardtags"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/edhrec"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
@@ -27,7 +29,7 @@ const (
 	maxAnalysisTurn     = 10
 	// candidateLimit is how many popular cards missing from the deck are looked up for
 	// suggestions: one batch of /cards/collection.
-	candidateLimit = collectionBatchSize
+	candidateLimit = cardlookup.CollectionBatchSize
 )
 
 // registerDeckAnalysisTool registers analyze_deck.
@@ -209,7 +211,7 @@ func (s *Server) analyzeDeck(ctx context.Context, request mcp.CallToolRequest) (
 
 	s.loadPopularCards(ctx, analysis)
 	candidates := analysis.candidateNames()
-	found, unknown, err := s.lookupCards(ctx, slices.Concat(deck.main, candidates))
+	found, unknown, err := s.scryfallClient.Lookup(ctx, slices.Concat(deck.main, candidates))
 	if err != nil {
 		return nil, err
 	}
@@ -240,9 +242,9 @@ func (a *deckAnalysis) notef(format string, args ...any) {
 func (s *Server) loadPopularCards(ctx context.Context, a *deckAnalysis) {
 	partner := ""
 	if len(a.commanders) > 1 {
-		partner = frontName(a.commanders[1].Name)
+		partner = cardlookup.FrontName(a.commanders[1].Name)
 	}
-	page, err := s.commanderPage(ctx, frontName(a.commanders[0].Name), partner, edhrec.RecFilter{})
+	page, err := s.commanderPage(ctx, cardlookup.FrontName(a.commanders[0].Name), partner, edhrec.RecFilter{})
 	if err != nil {
 		a.notef("No EDHREC data for this commander, so no popular cards are suggested (%v).", err)
 		return
@@ -257,11 +259,11 @@ func (s *Server) loadPopularCards(ctx context.Context, a *deckAnalysis) {
 				continue
 			}
 			inclusion := float64(view.NumDecks) / float64(decks)
-			if index, seen := best[cardKey(frontName(view.Name))]; seen {
+			if index, seen := best[cardlookup.Key(cardlookup.FrontName(view.Name))]; seen {
 				a.popular[index].inclusion = max(a.popular[index].inclusion, inclusion)
 				continue
 			}
-			best[cardKey(frontName(view.Name))] = len(a.popular)
+			best[cardlookup.Key(cardlookup.FrontName(view.Name))] = len(a.popular)
 			a.popular = append(a.popular, popularCard{name: view.Name, inclusion: inclusion})
 		}
 	}
@@ -297,7 +299,7 @@ func (a *deckAnalysis) collect(found map[string]scryfall.Card, unknown, candidat
 		}
 	}
 	for i := range a.popular {
-		if card, ok := found[cardKey(a.popular[i].name)]; ok && !a.has(a.popular[i].name) {
+		if card, ok := found[cardlookup.Key(a.popular[i].name)]; ok && !a.has(a.popular[i].name) {
 			a.popular[i].card = &card
 		}
 	}
@@ -308,7 +310,7 @@ func groupCards(names []string, found map[string]scryfall.Card) []deckCard {
 	var cards []deckCard
 	position := map[string]int{}
 	for _, name := range names {
-		card, ok := found[cardKey(name)]
+		card, ok := found[cardlookup.Key(name)]
 		if !ok {
 			continue
 		}

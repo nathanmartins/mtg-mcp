@@ -13,7 +13,9 @@ import (
 
 	"github.com/BlueMonday/go-scryfall"
 	"github.com/mark3labs/mcp-go/mcp"
+
 	"github.com/nathanmartins/mtg-mcp/v4/internal/archidekt"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/decklist"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/httpx"
@@ -462,7 +464,7 @@ func expandCards(cards []decklist.Card) ([]string, error) {
 // sameCard reports whether two names mean the same card, when either may be shortened to the front
 // face of a double-faced card.
 func sameCard(a, b string) bool {
-	return cardKey(frontName(a)) == cardKey(frontName(b))
+	return cardlookup.Key(cardlookup.FrontName(a)) == cardlookup.Key(cardlookup.FrontName(b))
 }
 
 func formatLabel(deck decklist.Deck) string {

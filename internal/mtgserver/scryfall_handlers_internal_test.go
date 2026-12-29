@@ -13,6 +13,8 @@ import (
 
 	"github.com/BlueMonday/go-scryfall"
 	"github.com/mark3labs/mcp-go/mcp"
+
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
 )
 
@@ -32,7 +34,7 @@ func newTestScryfallServer(t *testing.T, handler http.HandlerFunc) *Server {
 	// Stub the currency API so handler tests never reach it; tests of the failure path
 	// override the field on their own server.
 	return &Server{
-		scryfallClient:    newCardClient(client),
+		scryfallClient:    cardlookup.Wrap(client),
 		fetchExchangeRate: func(context.Context) (float64, error) { return 5.0, nil },
 	}
 }

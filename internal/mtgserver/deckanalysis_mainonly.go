@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/BlueMonday/go-scryfall"
+
 	"github.com/nathanmartins/mtg-mcp/v4/internal/decklist"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/deckstats"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
@@ -113,7 +114,7 @@ func knownFormat(name string) (formats.Format, bool) {
 // analyzeMainDeck collects what the analysis of a deck without a commander needs: its cards and
 // sideboard in one Scryfall lookup, its colors and the role tags.
 func (s *Server) analyzeMainDeck(ctx context.Context, a *deckAnalysis) error {
-	found, unknown, err := s.lookupCards(ctx, slices.Concat(a.deck.main, a.deck.sideboard))
+	found, unknown, err := s.scryfallClient.Lookup(ctx, slices.Concat(a.deck.main, a.deck.sideboard))
 	if err != nil {
 		return err
 	}

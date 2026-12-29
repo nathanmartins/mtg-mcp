@@ -8,7 +8,9 @@ import (
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
+
 	"github.com/nathanmartins/mtg-mcp/v4/internal/archidekt"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardtags"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/edhrec"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
@@ -46,7 +48,7 @@ const (
 // Server wraps the MCP server with MTG-specific functionality.
 // New wires it to the production API clients; tests swap in clients pointed at httptest servers.
 type Server struct {
-	scryfallClient *cardClient
+	scryfallClient *cardlookup.Client
 	moxfield       *moxfield.Client
 	archidekt      *archidekt.Client
 	edhrec         *edhrec.Client
@@ -71,13 +73,13 @@ func WithPriceMarket(market PriceMarket) Option {
 
 // New creates a new MTG Commander MCP server.
 func New(options ...Option) (*Server, error) {
-	client, err := newScryfallClient()
+	client, err := cardlookup.New()
 	if err != nil {
 		return nil, fmt.Errorf("failed to create Scryfall client: %w", err)
 	}
 
 	s := &Server{
-		scryfallClient: newCardClient(client),
+		scryfallClient: client,
 		moxfield:       moxfield.NewClient(),
 		archidekt:      archidekt.NewClient(),
 		edhrec:         edhrec.NewClient(),

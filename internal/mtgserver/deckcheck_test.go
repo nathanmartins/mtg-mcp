@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/BlueMonday/go-scryfall"
+
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
 )
 
 // scryfallCardJSON is the subset of a Scryfall card object the validate_deck fixtures need.
@@ -82,9 +84,9 @@ func (f *deckCheckFixture) server(t *testing.T) *Server {
 			if err := json.UnmarshalRead(r.Body, &req); err != nil {
 				t.Errorf("bad collection request: %v", err)
 			}
-			if len(req.Identifiers) > collectionBatchSize {
+			if len(req.Identifiers) > cardlookup.CollectionBatchSize {
 				t.Errorf("collection request has %d identifiers, Scryfall accepts %d",
-					len(req.Identifiers), collectionBatchSize)
+					len(req.Identifiers), cardlookup.CollectionBatchSize)
 			}
 			data, notFound := []*scryfallCardJSON{}, []map[string]string{}
 			for _, id := range req.Identifiers {
@@ -107,7 +109,7 @@ func (f *deckCheckFixture) server(t *testing.T) *Server {
 	if err != nil {
 		t.Fatalf("failed to create scryfall test client: %v", err)
 	}
-	return &Server{scryfallClient: newCardClient(client)}
+	return &Server{scryfallClient: cardlookup.Wrap(client)}
 }
 
 func writeJSON(t *testing.T, w http.ResponseWriter, v any) {
@@ -286,9 +288,9 @@ func TestHandleValidateDeckListedCommanders(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			fixture := &deckCheckFixture{commander: tymna, partner: tt.partner, cards: map[string]*scryfallCardJSON{
-				cardKey(testForest): fixtureCard(testForest, "Basic Land — Forest", "", nil, testLegal),
-				cardKey(testTymna):  tymna,
-				cardKey(testKraum):  kraum,
+				cardlookup.Key(testForest): fixtureCard(testForest, "Basic Land — Forest", "", nil, testLegal),
+				cardlookup.Key(testTymna):  tymna,
+				cardlookup.Key(testKraum):  kraum,
 			}}
 			var text string
 			if tt.partner == nil {
@@ -311,7 +313,7 @@ func TestHandleValidateDeckCommanderNotLegal(t *testing.T) {
 	fixture := &deckCheckFixture{
 		commander: fixtureCard(testTymna, typeLegendaryHuman, "", nil, "not_legal"),
 		cards: map[string]*scryfallCardJSON{
-			cardKey(testForest): fixtureCard(testForest, "Basic Land — Forest", "", nil, testLegal),
+			cardlookup.Key(testForest): fixtureCard(testForest, "Basic Land — Forest", "", nil, testLegal),
 		},
 	}
 	assertContainsAll(t, validateDeck(t, fixture.server(t), testTymna, "99 Forest"),
@@ -362,7 +364,7 @@ func TestLookupCardsFindsShadowedSplitCards(t *testing.T) {
 			fixture := &deckCheckFixture{cards: map[string]*scryfallCardJSON{
 				"armed": shadow, "dangerous": split, strings.ToLower(testSolRing): ring,
 			}}
-			cards, unknown, err := fixture.server(t).lookupCards(t.Context(), tt.names)
+			cards, unknown, err := fixture.server(t).scryfallClient.Lookup(t.Context(), tt.names)
 			if err != nil || !slices.Equal(unknown, tt.unknown) {
 				t.Fatalf("unknown names = %q, error %v; want %q", unknown, err, tt.unknown)
 			}
@@ -370,7 +372,7 @@ func TestLookupCardsFindsShadowedSplitCards(t *testing.T) {
 				if slices.Contains(tt.unknown, name) {
 					continue
 				}
-				if got := cards[cardKey(name)].Name; got != name {
+				if got := cards[cardlookup.Key(name)].Name; got != name {
 					t.Errorf("%q was resolved to %q", name, got)
 				}
 			}

@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/BlueMonday/go-scryfall"
+
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
 )
 
@@ -124,10 +126,10 @@ func (a partnerAbility) allows(card, other scryfall.Card) bool {
 
 // isNamed reports whether name is the card's full name or its front face's name.
 func isNamed(card scryfall.Card, name string) bool {
-	if cardKey(card.Name) == cardKey(name) {
+	if cardlookup.Key(card.Name) == cardlookup.Key(name) {
 		return true
 	}
-	return len(card.CardFaces) > 0 && cardKey(card.CardFaces[0].Name) == cardKey(name)
+	return len(card.CardFaces) > 0 && cardlookup.Key(card.CardFaces[0].Name) == cardlookup.Key(name)
 }
 
 // splitTypeLine returns the lowercase words before and after the dash of the front face's type line.
@@ -154,7 +156,7 @@ func isDoctor(card scryfall.Card) bool {
 // pairingAbility returns the partner ability that lets the two cards be commanders together,
 // whichever of them it is printed on, and whether there is one.
 func pairingAbility(first, second scryfall.Card) (partnerAbility, bool) {
-	if cardKey(first.Name) == cardKey(second.Name) { // rule 903.5b: one copy of each card
+	if cardlookup.Key(first.Name) == cardlookup.Key(second.Name) { // rule 903.5b: one copy of each card
 		return partnerAbility{}, false
 	}
 	for _, ability := range partnerAbilities(first) {
@@ -172,7 +174,7 @@ func pairingAbility(first, second scryfall.Card) (partnerAbility, bool) {
 
 // explainInvalidPair says why pairingAbility found no way to combine the two cards.
 func explainInvalidPair(first, second scryfall.Card) string {
-	if cardKey(first.Name) == cardKey(second.Name) {
+	if cardlookup.Key(first.Name) == cardlookup.Key(second.Name) {
 		return fmt.Sprintf(
 			"❌ **ERROR:** %s is named twice: the two commanders must be different cards (rule 903.5b).\n\n",
 			first.Name,

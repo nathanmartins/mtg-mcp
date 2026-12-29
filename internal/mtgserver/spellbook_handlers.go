@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
+
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/decklist"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/logging"
@@ -51,7 +53,7 @@ func distinctNames(names []string) []string {
 	seen := make(map[string]bool, len(names))
 	var distinct []string
 	for _, name := range names {
-		key := cardKey(name)
+		key := cardlookup.Key(name)
 		if key == "" || seen[key] {
 			continue
 		}
@@ -210,21 +212,21 @@ func (s *Server) checkSpellbookDeck(ctx context.Context, commanders, main []stri
 	return &spellbookDeck{deck: deck, estimate: estimate, unknown: estimate.Unrecognized(deck)}, nil
 }
 
-// doubleFacedNames maps the names that are one face of a card, keyed by cardKey, to the card's
+// doubleFacedNames maps the names that are one face of a card, keyed by cardlookup.Key, to the card's
 // full name. A failed lookup only means those names stay unrecognized, which the output reports.
 func (s *Server) doubleFacedNames(ctx context.Context, names []string) map[string]string {
 	if len(names) == 0 {
 		return nil
 	}
-	cards, _, err := s.lookupCards(ctx, names)
+	cards, _, err := s.scryfallClient.Lookup(ctx, names)
 	if err != nil {
 		logging.Get().Warn().Err(err).Msg("Looking up double-faced card names failed")
 		return nil
 	}
 	fullNames := make(map[string]string)
 	for _, name := range names {
-		if card, ok := cards[cardKey(name)]; ok && cardKey(card.Name) != cardKey(name) {
-			fullNames[cardKey(name)] = card.Name
+		if card, ok := cards[cardlookup.Key(name)]; ok && cardlookup.Key(card.Name) != cardlookup.Key(name) {
+			fullNames[cardlookup.Key(name)] = card.Name
 		}
 	}
 	return fullNames
@@ -234,7 +236,7 @@ func renameCards(names []string, fullNames map[string]string) []string {
 	renamed := make([]string, len(names))
 	for i, name := range names {
 		renamed[i] = name
-		if fullName, ok := fullNames[cardKey(name)]; ok {
+		if fullName, ok := fullNames[cardlookup.Key(name)]; ok {
 			renamed[i] = fullName
 		}
 	}

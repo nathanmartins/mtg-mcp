@@ -14,6 +14,8 @@ import (
 	"github.com/BlueMonday/go-scryfall"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
+
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/deckfmt"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/logging"
 )
@@ -175,7 +177,7 @@ func (s *Server) handleShowCards(
 			paramCards, maxCardViewCards, count)), nil
 	}
 
-	found, notFound, err := s.lookupCards(ctx, names)
+	found, notFound, err := s.scryfallClient.Lookup(ctx, names)
 	if err != nil {
 		logging.Get().Error().Err(err).Str("tool", "show_cards").Strs(paramCards, names).Msg("Card lookup failed")
 		return mcp.NewToolResultError(fmt.Sprintf("Failed to look up the cards: %v", err)), nil
@@ -196,7 +198,7 @@ func (s *Server) handleShowCards(
 func countCards(names []string) int {
 	fronts := make([]string, len(names))
 	for i, name := range names {
-		fronts[i] = frontName(name)
+		fronts[i] = cardlookup.FrontName(name)
 	}
 	return len(distinctNames(fronts))
 }
@@ -210,7 +212,7 @@ func newCardViewData(names []string, commanders int, found map[string]scryfall.C
 	}
 	listed := make(map[string]int, len(found))
 	for i, name := range names {
-		card, ok := found[cardKey(name)]
+		card, ok := found[cardlookup.Key(name)]
 		if !ok {
 			continue
 		}

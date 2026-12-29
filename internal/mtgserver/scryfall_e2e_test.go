@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/BlueMonday/go-scryfall"
+
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
 )
 
 // TestScryfallSearchCardsE2E tests real Scryfall API card search.
@@ -15,7 +17,7 @@ func TestScryfallSearchCardsE2E(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	client, err := newScryfallClient()
+	client, err := cardlookup.New()
 	if err != nil {
 		t.Fatalf("Failed to create Scryfall client: %v", err)
 	}
@@ -55,7 +57,7 @@ func TestScryfallGetCardByNameE2E(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	client, err := newScryfallClient()
+	client, err := cardlookup.New()
 	if err != nil {
 		t.Fatalf("Failed to create Scryfall client: %v", err)
 	}
@@ -87,7 +89,7 @@ func TestScryfallGetRandomCardE2E(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	client, err := newScryfallClient()
+	client, err := cardlookup.New()
 	if err != nil {
 		t.Fatalf("Failed to create Scryfall client: %v", err)
 	}
@@ -115,7 +117,7 @@ func TestScryfallCommanderLegalityE2E(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	client, err := newScryfallClient()
+	client, err := cardlookup.New()
 	if err != nil {
 		t.Fatalf("Failed to create Scryfall client: %v", err)
 	}
@@ -171,7 +173,7 @@ func TestScryfallCardRulingsE2E(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	client, err := newScryfallClient()
+	client, err := cardlookup.New()
 	if err != nil {
 		t.Fatalf("Failed to create Scryfall client: %v", err)
 	}
@@ -206,7 +208,7 @@ func TestScryfallCardPricingE2E(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	client, err := newScryfallClient()
+	client, err := cardlookup.New()
 	if err != nil {
 		t.Fatalf("Failed to create Scryfall client: %v", err)
 	}

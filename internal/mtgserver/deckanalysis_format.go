@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/BlueMonday/go-scryfall"
+
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/deckstats"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/spellbook"
 )
@@ -319,24 +321,24 @@ func (a *deckAnalysis) cutCandidates() []string {
 	}
 	inclusion := map[string]float64{}
 	for _, card := range a.popular {
-		inclusion[cardKey(frontName(card.name))] = card.inclusion
+		inclusion[cardlookup.Key(cardlookup.FrontName(card.name))] = card.inclusion
 	}
 	inCombo := map[string]bool{}
 	if a.estimate != nil {
 		for i := range a.estimate.Combos {
 			for _, use := range a.estimate.Combos[i].Combo.Uses {
-				inCombo[cardKey(use.Card.Name)] = true
+				inCombo[cardlookup.Key(use.Card.Name)] = true
 			}
 		}
 	}
 	var candidates []deckCard
 	for _, card := range a.cards {
-		if !card.land && !hasLandFace(card.card) && len(card.roles) == 0 && !inCombo[cardKey(card.card.Name)] &&
+		if !card.land && !hasLandFace(card.card) && len(card.roles) == 0 && !inCombo[cardlookup.Key(card.card.Name)] &&
 			!a.isProtected(card.card.Name) {
 			candidates = append(candidates, card)
 		}
 	}
-	rate := func(card deckCard) float64 { return inclusion[cardKey(frontName(card.card.Name))] }
+	rate := func(card deckCard) float64 { return inclusion[cardlookup.Key(cardlookup.FrontName(card.card.Name))] }
 	slices.SortStableFunc(candidates, func(x, y deckCard) int {
 		return cmp.Or(cmp.Compare(rate(x), rate(y)), cmp.Compare(y.card.CMC, x.card.CMC))
 	})

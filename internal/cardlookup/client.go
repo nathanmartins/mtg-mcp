@@ -1,4 +1,6 @@
-package mtgserver
+// Package cardlookup finds Scryfall cards by name: it shares one rate limit across the process,
+// keeps looked-up cards in memory and resolves whole decklists in batches.
+package cardlookup
 
 import (
 	"fmt"
@@ -28,11 +30,11 @@ func newScryfallLimiter() ratelimit.Limiter {
 	return ratelimit.New(scryfallRequestsPerSecond, ratelimit.Per(time.Second), ratelimit.WithoutSlack)
 }
 
-// newScryfallClient returns a Scryfall client that respects the shared rate limit.
-func newScryfallClient() (*scryfall.Client, error) {
+// New returns a caching Scryfall client that respects the shared rate limit.
+func New() (*Client, error) {
 	client, err := scryfall.NewClient(scryfall.WithLimiter(scryfallLimiter), scryfall.WithUserAgent(scryfallUserAgent))
 	if err != nil {
 		return nil, fmt.Errorf("create Scryfall client: %w", err)
 	}
-	return client, nil
+	return Wrap(client), nil
 }

@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/BlueMonday/go-scryfall"
+
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardtags"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/edhrec"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/spellbook"
@@ -178,7 +180,7 @@ func (f *analysisFixture) server(t *testing.T) *Server {
 		t.Fatal(err)
 	}
 	return &Server{
-		scryfallClient: newCardClient(client),
+		scryfallClient: cardlookup.Wrap(client),
 		edhrec:         &edhrec.Client{BaseURL: edhrecServer.URL},
 		spellbook:      f.spellbookServer(t),
 		cardTags:       cardtags.NewSeededCache(tags),

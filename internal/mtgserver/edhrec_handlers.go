@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
+
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/edhrec"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/httpx"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/logging"
@@ -162,7 +164,7 @@ func (s *Server) commanderPage(
 			return nil, err
 		}
 		changed = changed || !sameCard(card.Name, name)
-		completed = append(completed, frontName(card.Name))
+		completed = append(completed, cardlookup.FrontName(card.Name))
 	}
 	if !changed {
 		return nil, err
