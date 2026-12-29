@@ -55,6 +55,12 @@ func TestLandColorsAndTapState(t *testing.T) {
 		},
 		{"Islandwalk", nil, "", entersUntapped},
 		{"Search your library for an Island or Swamp card, put it onto the battlefield.", nil, "UB", entersUntapped},
+		{"Search your library for a basic land card, put it onto the battlefield tapped.", nil, "UB",
+			entersTappedAlways},
+		{"Search your library for a basic land card, put it onto the battlefield tapped. Then if you control four " +
+			"or more lands, untap that land.", nil, "UB", entersTappedSometimes},
+		{"{T}: Add {U}. {2}, {T}: Search your library for a basic land card, put it onto the battlefield tapped.",
+			[]scryfall.Color{scryfall.ColorBlue}, "U", entersUntapped},
 		{"This land enters tapped. When it enters, search your library for a basic land card.", nil, "UB",
 			entersTappedAlways},
 		{"As this land enters, you may pay 2 life. If you don't, it enters tapped.", nil, "", entersTappedSometimes},

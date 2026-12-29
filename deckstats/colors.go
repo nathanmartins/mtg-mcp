@@ -87,6 +87,48 @@ func (l Library) CastOnCurve(sources map[ColorSet]int, pips []ColorSet, manaValu
 	return min(total, 1)
 }
 
+// CastOnCurveTapped is CastOnCurve for a deck with lands that enter tapped, counted in tapped as in sources,
+// of which they are a part. On the turn of the mana value every land drop has to pay, so the last land
+// played must be untapped: the lands that pay need an untapped one among them. The lands before it may be
+// tapped. As in CastOnCurve, the order of the draws does not matter, so a tapped land drawn last, with no
+// untapped one left to play, is not seen: the chance is slightly too high in such decks.
+//
+// The chance is exact otherwise. A cost with generic mana takes any land, so any untapped one will do. If
+// every land has to pay a pip, one that makes any of the needed colors will do: lands that can pay
+// different pips form a matroid, in which each of them is part of some full payment.
+func (l Library) CastOnCurveTapped(sources, tapped map[ColorSet]int, pips []ColorSet, manaValue int) float64 {
+	chance := l.CastOnCurve(sources, pips, manaValue)
+	if chance == 0 || max(manaValue, len(pips)) == 0 {
+		return chance
+	}
+	untapped := l.Lands
+	for _, lands := range tapped {
+		untapped -= lands
+	}
+	if len(pips) >= manaValue {
+		untapped = 0
+		for _, group := range groupLands(sources, pips, l.Lands) {
+			untapped += group.lands
+		}
+		for _, group := range groupLands(tapped, pips, l.Lands) {
+			untapped -= group.lands
+		}
+	}
+	if untapped <= 0 {
+		return 0
+	}
+	// Take away the hands that pay, but hold none of the untapped lands that would do.
+	draws := l.seen(manaValue)
+	if draws > l.Cards-untapped {
+		return chance
+	}
+	none := Hypergeometric(l.Cards, untapped, draws, 0)
+	rest := l
+	rest.Cards -= untapped
+	rest.Lands -= untapped
+	return max(chance-none*rest.CastOnCurve(tapped, pips, manaValue), 0)
+}
+
 // demands returns the color sets that need lands, and the state before the first draw: for each set,
 // how many pips only its colors can pay. Only the colors of some pips together form a set to check:
 // any other set needs no more lands than such a set within it.

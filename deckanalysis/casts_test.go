@@ -91,6 +91,32 @@ func TestHardCastsJointColors(t *testing.T) {
 	}
 }
 
+// TestCastsWithTappedLands checks that a land that always enters tapped cannot pay on the turn it is played.
+func TestCastsWithTappedLands(t *testing.T) {
+	t.Parallel()
+	tapped := landsMaking(10, "U")
+	tapped.card.Name, tapped.card.OracleText = "Tapped", "This land enters tapped."
+	commander := spell("Commander", "{U}", 1)
+	stats := func(lands ...deckCard) manaStats {
+		deck := filledDeck(lands)
+		deck.commanders = []scryfall.Card{commander}
+		return deck.manaStats()
+	}
+	fast, slow := stats(landsMaking(37, "U")), stats(landsMaking(27, "U"), tapped)
+	// With 27 untapped lands, a card for {U} is castable on turn 1 if one of them is among eight cards.
+	want := slow.library
+	want.Lands = 27
+	if got := slow.commanderCasts[0]; math.Abs(got.chance-want.LandsOnCurve(1)) > 1e-9 || got.chance != got.landChance {
+		t.Errorf("commander with tapped lands: %+v, want %.4f and no blame for the color", got, want.LandsOnCurve(1))
+	}
+	if fast.tappedCost != 0 || fast.tappedNote() != "" {
+		t.Errorf("without tapped lands: cost %v, note %q", fast.tappedCost, fast.tappedNote())
+	}
+	if slow.tappedCost <= 0 || !strings.Contains(slow.tappedNote(), "because of the lands that always enter tapped") {
+		t.Errorf("with tapped lands: cost %v, note %q", slow.tappedCost, slow.tappedNote())
+	}
+}
+
 // evenLands returns 37 lands that make white, blue and black about equally.
 func evenLands() []deckCard {
 	return []deckCard{

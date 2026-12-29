@@ -296,7 +296,7 @@ Volunteers maintain the tags, so they may be incomplete; the output says so.
         - Cards whose colors lower the chance by 15 points or more, compared with the lands alone, are flagged
         - The tips name the color that holds these cards back the most.
           If several do so about equally, the tips recommend lands that make two or more of them
-        - Ramp, mulligans and lands that enter tapped are not counted
+        - Ramp and mulligans are not counted; lands that enter tapped are
     - Prices:
         - Optional `price_market`: `cardmarket` in euros or `tcgplayer` in US dollars.
           Without it, the `--price-market` setting decides. If that is not set either, the output shows both totals,
@@ -327,6 +327,9 @@ Volunteers maintain the tags, so they may be incomplete; the output says so.
           lands making each color against the colored pips, opening hand odds and the price
         - The chance to cast each commander on curve for the first time, without commander tax.
           Commanders of mana value 7 or more are left out: they rarely come from the land drops alone
+        - The odds to cast on curve take into account that a land that always enters tapped cannot pay on the turn
+          it is played. Lands that may enter untapped count as untapped. The output says how much the tapped lands cost.
+          Evolving Wilds and other lands that fetch a tapped land count as tapped
         - Card roles from Scryfall's community tags: ramp, card draw, spot removal, board wipes, counterspells,
           tutors and protection, against rough targets for the bracket. The output says they are guidance
         - Tips: what keeps the deck out of the target bracket, too few or too many lands, colors with too few

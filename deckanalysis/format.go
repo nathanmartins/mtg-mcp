@@ -37,6 +37,10 @@ const (
 	keepableLandsMax = 4
 )
 
+// tappedOddsNote says how the odds treat lands that enter tapped.
+const tappedOddsNote = "To cast on curve, one of the lands that pay must be untapped: a land that always enters " +
+	"tapped pays only if it was played on an earlier turn. Lands that may enter untapped count as untapped."
+
 // Impact orders the tips: what breaks the target bracket first, then the mana, roles and the rest.
 const (
 	// impactBudget is the highest, so that a long list of bracket tips cannot push the budget out.
@@ -392,8 +396,8 @@ func (a *Analysis) format() string {
 	out.WriteString("\n*Role targets and land ranges are rough guidance from common Commander deck building " +
 		"advice, adjusted by bracket, not rules. Roles come from Scryfall community tags, which may be incomplete, " +
 		"and are counted for the main deck without the commanders. " +
-		"Odds count lands only, all as untapped, and a draw on every turn, as in multiplayer games; ramp, " +
-		"mulligans and commander tax are not counted. The odds to cast a card of the deck are those with the card in hand. " +
+		"Odds count lands only, and a draw on every turn, as in multiplayer games; ramp, " +
+		"mulligans and commander tax are not counted. The odds to cast a card of the deck are those with the card in hand. " + tappedOddsNote + " " +
 		"Percentages after suggested cards are their share of the commander's decks on EDHREC. " +
 		"Show suggested cards with `show_cards`." + a.priceNote() + a.budgetNote() + "*\n")
 	for _, note := range a.notes {
@@ -408,6 +412,10 @@ func (a *Analysis) writeManaStats(out *strings.Builder, stats *manaStats) {
 	_, _ = fmt.Fprintf(out, "- **Lands:** %d (rough range for bracket %d: %d-%d, cheap ramp counting half); "+
 		"cheap ramp (mana value 2 or less): %d; always enter tapped: %d, may enter tapped: %d\n",
 		stats.library.Lands, a.target, low, high, a.cheapRamp(), len(stats.tapped), len(stats.maybeTapped))
+	if note := stats.tappedNote(); note != "" {
+		_, _ = fmt.Fprintf(out, "- **Nonland cards castable on curve by the lands alone:** %.0f%% on average%s\n",
+			a.curveChance(stats.library)*percent, note)
+	}
 	a.writeOdds(out, stats)
 }
 

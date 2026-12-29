@@ -75,11 +75,13 @@ type castOdds struct {
 	library deckstats.Library
 	// lands counts the lands by all the colors they make.
 	lands map[deckstats.ColorSet]int
-	known map[castKey]float64
+	// tapped counts those of them that always enter tapped.
+	tapped map[deckstats.ColorSet]int
+	known  map[castKey]float64
 }
 
-func newCastOdds(library deckstats.Library, lands map[deckstats.ColorSet]int) *castOdds {
-	return &castOdds{library: library, lands: lands, known: make(map[castKey]float64)}
+func newCastOdds(library deckstats.Library, lands, tapped map[deckstats.ColorSet]int) *castOdds {
+	return &castOdds{library: library, lands: lands, tapped: tapped, known: make(map[castKey]float64)}
 }
 
 // castKey is a cost: its pips in a fixed order and its mana value.
@@ -94,7 +96,7 @@ func (o *castOdds) chance(pips []deckstats.ColorSet, value int) float64 {
 	key := castKey{string(pips), value}
 	chance, known := o.known[key]
 	if !known {
-		chance = o.library.CastOnCurve(o.lands, pips, value)
+		chance = o.library.CastOnCurveTapped(o.lands, o.tapped, pips, value)
 		o.known[key] = chance
 	}
 	return chance
@@ -162,7 +164,7 @@ func (c cardCast) cost() string {
 func (o *castOdds) rate(card scryfall.Card) cardCast {
 	value, pips := int(card.CMC), castPips(card)
 	rated := cardCast{
-		name: card.Name, chance: o.chance(pips, value), landChance: o.library.LandsOnCurve(value), pips: pips,
+		name: card.Name, chance: o.chance(pips, value), landChance: o.chance(nil, value), pips: pips,
 	}
 	if rated.isHard() {
 		rated.colors = o.culprits(pips, value)

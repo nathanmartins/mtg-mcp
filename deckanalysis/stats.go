@@ -139,6 +139,10 @@ var (
 	// fetchesLand matches lands that search the library for a land, which Scryfall lists as
 	// producing no mana.
 	fetchesLand = regexp.MustCompile(`(?i)search your library for an? .*(land|plains|island|swamp|mountain|forest)`)
+	// fetchesTapped matches lands that put the land they find onto the battlefield tapped, and
+	// untapsFetched those that may untap it.
+	fetchesTapped = regexp.MustCompile(`(?i)onto the battlefield tapped`)
+	untapsFetched = regexp.MustCompile(`(?i)untap that land`)
 )
 
 // pips counts the symbols of a single color in the cost of a card's front face, which show how much the
@@ -188,8 +192,16 @@ const (
 	entersTappedAlways
 )
 
+// landTapState returns how a land enters. A land that makes no mana itself but fetches another, such as
+// Evolving Wilds, counts as the land it fetches.
 func landTapState(card scryfall.Card) tapState {
 	text := cardrules.FrontFace(card).OracleText
+	if len(card.ProducedMana) == 0 && fetchesLand.MatchString(text) && fetchesTapped.MatchString(text) {
+		if untapsFetched.MatchString(text) {
+			return entersTappedSometimes
+		}
+		return entersTappedAlways
+	}
 	switch {
 	case !entersTapped.MatchString(text):
 		return entersUntapped
@@ -210,6 +222,9 @@ type manaStats struct {
 	maybeTapped  []string
 	// tappedCopies and maybeTappedCopies count the copies of those lands.
 	tappedCopies, maybeTappedCopies int
+	// tappedCost is how much the lands that always enter tapped lower the mean chance of having the lands
+	// for a nonland card on curve.
+	tappedCost float64
 	// sources counts the lands that make each color or {C}; pipCounts the colored symbols in costs.
 	sources   map[scryfall.Color]int
 	pipCounts map[scryfall.Color]int
@@ -226,7 +241,7 @@ func (a *Analysis) manaStats() manaStats {
 	// A deck without a commander is played by two players, and the odds are for the one who goes first.
 	stats.library.OnThePlay = a.withoutCommander()
 	nonland, totalValue := 0, 0.0
-	lands := make(map[deckstats.ColorSet]int)
+	lands, tapped := make(map[deckstats.ColorSet]int), make(map[deckstats.ColorSet]int)
 	for _, card := range a.cards {
 		stats.library.Cards += card.copies
 		if !card.land {
@@ -251,6 +266,7 @@ func (a *Analysis) manaStats() manaStats {
 		case entersTappedAlways:
 			stats.tapped = append(stats.tapped, card.card.Name)
 			stats.tappedCopies += card.copies
+			tapped[makes] += card.copies
 		case entersTappedSometimes:
 			stats.maybeTapped = append(stats.maybeTapped, card.card.Name)
 			stats.maybeTappedCopies += card.copies
@@ -260,7 +276,11 @@ func (a *Analysis) manaStats() manaStats {
 	if nonland > 0 {
 		stats.averageValue = totalValue / float64(nonland)
 	}
-	stats.hardCasts = a.hardCasts(newCastOdds(stats.library.Holding(), lands))
-	stats.commanderCasts = a.commanderCasts(newCastOdds(stats.library, lands))
+	inHand := newCastOdds(stats.library.Holding(), lands, tapped)
+	stats.hardCasts = a.hardCasts(inHand)
+	stats.tappedCost = a.curveChance(stats.library) - a.meanChance(func(value int) float64 {
+		return inHand.chance(nil, value)
+	})
+	stats.commanderCasts = a.commanderCasts(newCastOdds(stats.library, lands, tapped))
 	return stats
 }

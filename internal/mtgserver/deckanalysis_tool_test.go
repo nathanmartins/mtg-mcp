@@ -148,7 +148,8 @@ func TestHandleAnalyzeMainDeck(t *testing.T) {
 				"**Hard to cast for {R}:** 2 of 17 lands make {R}, which holds these cards back the most. " +
 					"Chance to cast on curve: Lightning Bolt",
 				"**5 lands always enter tapped**: Coral Atoll, Halimar Depths.",
-				"all as untapped. They assume you are on the play",
+				"one of the lands that pay must be untapped", "The odds assume you are on the play",
+				"60% on average, 6 points less because of the lands that always enter tapped",
 				"call `search_combos` with `format` pauper",
 			},
 			notWant: []string{"Target bracket", "/10", "Popular with", "Cut candidates", "Combos one card away",
