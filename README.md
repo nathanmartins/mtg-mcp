@@ -297,8 +297,15 @@ Volunteers maintain the tags, so they may be incomplete; the output says so.
     - Takes the same deck arguments as `validate_deck`, including `deck_url`, `format` and `sideboard`.
       Without `format`, a linked deck is analyzed by its own format if the tool knows it, otherwise as a Commander deck
     - Optional `turn` (default 4) for the odds of mana screw (two land drops behind) and flood (three lands ahead)
-    - The chance to cast each card on curve, by the hypergeometric distribution over its lands of the right color;
-      cards whose colors lower that chance by 15 points or more are flagged
+    - The chance to cast each card on curve, that is by the turn of its mana value:
+        - It counts all colors of the cost at once: every pip needs a land of its own that makes the color.
+          The chance is computed exactly from the lands of the deck, not by random samples
+        - Hybrid pips such as `{W/U}` and colorless `{C}` count as well.
+          Phyrexian pips and `{2/W}` do not, since they can be paid without the color
+        - Cards whose colors lower the chance by 15 points or more, compared with the lands alone, are flagged
+        - The tips name the color that holds these cards back the most.
+          If several do so about equally, the tips recommend lands that make two or more of them
+        - Ramp, mulligans and lands that enter tapped are not counted
     - Prices:
         - Optional `price_market`: `cardmarket` in euros or `tcgplayer` in US dollars.
           Without it, the `--price-market` setting decides. If that is not set either, the output shows both totals,
@@ -326,6 +333,8 @@ Volunteers maintain the tags, so they may be incomplete; the output says so.
           as `estimate_bracket` finds it
         - Stats: mana curve and average mana value, land count, lands that enter tapped,
           lands making each color against the colored pips, opening hand odds and the price
+        - The chance to cast each commander on curve for the first time, without commander tax.
+          Commanders of mana value 7 or more are left out: they rarely come from the land drops alone
         - Card roles from Scryfall's community tags: ramp, card draw, spot removal, board wipes, counterspells,
           tutors and protection, against rough targets for the bracket. The output says they are guidance
         - Tips: what keeps the deck out of the target bracket, too few or too many lands, colors with too few

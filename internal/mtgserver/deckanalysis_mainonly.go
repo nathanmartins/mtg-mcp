@@ -278,8 +278,8 @@ func (a *deckAnalysis) formatMainDeck() string {
 	}
 
 	_, _ = fmt.Fprintf(&out, "\n*Odds count the lands of the %d-card main deck only, without the sideboard, ramp, "+
-		"card draw or mulligans, and assume you are on the play: no draw on turn 1. On the draw you see one card "+
-		"more by each turn, and the odds are a little better. The thresholds of the tips are this server's rough "+
+		"card draw or mulligans, and all as untapped. They assume you are on the play: no draw on turn 1. On the "+
+		"draw you see one card more by each turn, and the odds are a little better. The thresholds of the tips are this server's rough "+
 		"guidance, not a published standard. Card roles come from Scryfall community tags, which may be "+
 		"incomplete; they are counts only, as there are no common targets for 60-card decks. EDHREC suggestions, "+
 		"brackets and Game Changers are for Commander and left out.", stats.library.Cards)

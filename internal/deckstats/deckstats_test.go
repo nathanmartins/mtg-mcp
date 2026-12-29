@@ -2,6 +2,7 @@ package deckstats_test
 
 import (
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/nathanmartins/mtg-mcp/internal/deckstats"
@@ -41,6 +42,11 @@ func TestHypergeometric(t *testing.T) {
 	}
 }
 
+// oneColor returns the chance to cast a card with pips of a single color that sources lands make.
+func oneColor(library deckstats.Library, sources, pips, manaValue int) float64 {
+	return library.CastOnCurve(landCounts{white: sources}, slices.Repeat([]deckstats.ColorSet{white}, pips), manaValue)
+}
+
 func TestLibrary(t *testing.T) {
 	t.Parallel()
 	deck := deckstats.Library{Cards: 99, Lands: 37}
@@ -53,12 +59,12 @@ func TestLibrary(t *testing.T) {
 		{"screw by turn 4: at most two lands in 11 cards", deck.Screw(4), 0.1427787904510403},
 		{"flood by turn 4: at least seven lands in 11 cards", deck.Flood(4), 0.05919159426897687},
 		{"expected lands by turn 4", deck.ExpectedLands(4), 11 * 37.0 / 99},
-		{"two pips of a color with 20 sources by turn 3", deck.OnCurve(20, 2, 3), 0.6020791597692381},
-		{"every land a source equals the land count alone", deck.OnCurve(37, 1, 3), deck.LandsOnCurve(3)},
+		{"two pips of a color with 20 sources by turn 3", oneColor(deck, 20, 2, 3), 0.6020791597692381},
+		{"every land a source equals the land count alone", oneColor(deck, 37, 1, 3), deck.LandsOnCurve(3)},
 		{"three lands in ten cards", deck.LandsOnCurve(3), 0.8003800728296948},
-		{"one pip with ten sources on turn 1", deck.OnCurve(10, 1, 1), 0.5874713963114955},
-		{"free spells", deck.OnCurve(0, 0, 0), 1},
-		{"more sources than lands are capped", deck.OnCurve(50, 1, 3), deck.LandsOnCurve(3)},
+		{"one pip with ten sources on turn 1", oneColor(deck, 10, 1, 1), 0.5874713963114955},
+		{"free spells", oneColor(deck, 0, 0, 0), 1},
+		{"more sources than lands are capped", oneColor(deck, 50, 1, 3), deck.LandsOnCurve(3)},
 	}
 	for _, tt := range tests {
 		if !near(tt.got, tt.want) {
@@ -84,7 +90,7 @@ func TestLibraryOnThePlay(t *testing.T) {
 		{"flood by turn 4 on the play: at least seven lands in 10 cards", play.Flood(4), 0.03957290499420778},
 		{"expected lands by turn 4 on the play", play.ExpectedLands(4), 4},
 		{"three lands in nine cards", play.LandsOnCurve(3), 0.7886544700367519},
-		{"two pips of a color with 14 sources by turn 3", play.OnCurve(14, 2, 3), 0.6269795437393147},
+		{"two pips of a color with 14 sources by turn 3", oneColor(play, 14, 2, 3), 0.6269795437393147},
 	}
 	for _, tt := range tests {
 		if !near(tt.got, tt.want) {

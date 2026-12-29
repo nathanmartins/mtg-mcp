@@ -250,56 +250,6 @@ func (a *deckAnalysis) landTips(stats *manaStats, add *suggester) []tip {
 	return tips
 }
 
-// colorTips flags colors with too few sources for the pips and the cards they make hard to cast.
-func (a *deckAnalysis) colorTips(stats *manaStats, add *suggester) []tip {
-	totalPips, totalSources := 0, 0
-	for _, color := range a.identity {
-		totalPips += stats.pipCounts[color]
-		totalSources += stats.sources[color]
-	}
-	var tips []tip
-	for _, color := range a.identity {
-		var hard []string
-		needsMore := true
-		for _, card := range stats.hardCasts {
-			if card.color == color && len(hard) < maxSuggestionsPerTip {
-				hard = append(hard, fmt.Sprintf("%s %.0f%% (needs %s)", card.name, card.chance*percent,
-					strings.Repeat("{"+string(color)+"}", card.pips)))
-				needsMore = needsMore && card.pips > 1
-			}
-		}
-		pipShare := share(stats.pipCounts[color], totalPips)
-		sourceShare := share(stats.sources[color], totalSources)
-		if len(hard) == 0 && pipShare-sourceShare <= colorShareGap {
-			continue
-		}
-		text := fmt.Sprintf("**Few {%s} sources:** %d of %d lands make {%s} (%.0f%% of the colored sources) for "+
-			"%.0f%% of the colored pips.", color, stats.sources[color], stats.library.Lands, color,
-			sourceShare*percent, pipShare*percent)
-		if pipShare-sourceShare <= colorShareGap {
-			need := "that need it"
-			if needsMore {
-				need += " more than once"
-			}
-			text = fmt.Sprintf("**Hard to cast for {%s}:** %d of %d lands make {%s}, too few for the cards %s.",
-				color, stats.sources[color], stats.library.Lands, color, need)
-		}
-		if len(hard) > 0 {
-			text += " Chance to cast on curve: " + strings.Join(hard, ", ") + "."
-		}
-		makes := func(card scryfall.Card) bool {
-			return isLand(card) && slices.Contains(landColors(card, a.identity), color)
-		}
-		if picked := add.pick(maxSuggestionsPerTip, makes); len(picked) > 0 {
-			text += " Add sources such as " + a.formatPopular(picked) + ", or change basics."
-		} else {
-			text += " Add lands that make it, or change basics."
-		}
-		tips = append(tips, tip{impactColor, text})
-	}
-	return tips
-}
-
 func share(part, whole int) float64 {
 	if whole == 0 {
 		return 0
@@ -444,7 +394,8 @@ func (a *deckAnalysis) format() string {
 	out.WriteString("\n*Role targets and land ranges are rough guidance from common Commander deck building " +
 		"advice, adjusted by bracket, not rules. Roles come from Scryfall community tags, which may be incomplete, " +
 		"and are counted for the main deck without the commanders. " +
-		"Odds count lands only (no ramp, no mulligans) and a draw on every turn, as in multiplayer games. " +
+		"Odds count lands only, all as untapped, and a draw on every turn, as in multiplayer games; ramp, " +
+		"mulligans and commander tax are not counted. " +
 		"Percentages after suggested cards are their share of the commander's decks on EDHREC. " +
 		"Show suggested cards with `show_cards`." + a.priceNote() + a.budgetNote() + "*\n")
 	for _, note := range a.notes {
@@ -497,11 +448,17 @@ func (a *deckAnalysis) writeOdds(out *strings.Builder, stats *manaStats) {
 		"%.0f%%; mana flood (%d or more) %.0f%%\n", a.turn, play, library.Seen(a.turn),
 		library.ExpectedLands(a.turn), deckstats.ScrewLands(a.turn), library.Screw(a.turn)*percent,
 		deckstats.FloodLands(a.turn), library.Flood(a.turn)*percent)
+	if len(stats.commanderCasts) > 0 {
+		casts := make([]string, len(stats.commanderCasts))
+		for i, card := range stats.commanderCasts {
+			casts[i] = card.odds()
+		}
+		_, _ = fmt.Fprintf(out, "- **Commander on curve, first cast:** %s\n", strings.Join(casts, ", "))
+	}
 	if len(stats.hardCasts) > 0 {
 		hard := make([]string, 0, maxSuggestionsPerTip)
 		for _, card := range stats.hardCasts[:min(len(stats.hardCasts), maxSuggestionsPerTip)] {
-			hard = append(hard, fmt.Sprintf("%s %.0f%% (lands alone: %.0f%%)", card.name, card.chance*percent,
-				card.landChance*percent))
+			hard = append(hard, card.odds())
 		}
 		_, _ = fmt.Fprintf(out, "- **Hardest to cast on curve (%d cards):** %s\n", len(stats.hardCasts),
 			strings.Join(hard, ", "))
