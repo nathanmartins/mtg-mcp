@@ -117,7 +117,7 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
 
 2. **get_moxfield_user_decks** – Get user's deck list from Moxfield
     - List all decks for a Moxfield user
-    - Paginated results (up to 100 per page)
+    - Up to 100 decks per page (`page_size`, default 20); `page` gets the later ones
     - Deck summaries with views and likes
     - Format and public URL for each deck
 

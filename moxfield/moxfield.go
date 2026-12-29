@@ -184,10 +184,19 @@ func (c *Client) GetDeck(ctx context.Context, publicID string) (*Deck, error) {
 	return &deck, nil
 }
 
-// GetUserDecks fetches a user's public decks, up to pageSize of them (capped at 100). It uses
-// deck search filtered by author: the /users/{name}/decks endpoint answers 404 for every user
-// (checked against the live API), while search honours authorUserNames.
+// GetUserDecks fetches the first page of a user's public decks; see GetUserDecksPage.
 func (c *Client) GetUserDecks(ctx context.Context, username string, pageSize int) (*UserDecksResponse, error) {
+	return c.GetUserDecksPage(ctx, username, 1, pageSize)
+}
+
+// GetUserDecksPage fetches a 1-based page of a user's public decks, up to pageSize of them (capped at
+// 100). It uses deck search filtered by author: the /users/{name}/decks endpoint answers 404 for every
+// user (checked against the live API), while search honours authorUserNames.
+func (c *Client) GetUserDecksPage(
+	ctx context.Context,
+	username string,
+	page, pageSize int,
+) (*UserDecksResponse, error) {
 	const maxPageSize = 100
 	if pageSize <= 0 || pageSize > maxPageSize {
 		pageSize = maxPageSize
@@ -196,7 +205,7 @@ func (c *Client) GetUserDecks(ctx context.Context, username string, pageSize int
 	queryParams := url.Values{}
 	queryParams.Set("authorUserNames", username)
 	queryParams.Set("pageSize", strconv.Itoa(pageSize))
-	queryParams.Set("pageNumber", "1")
+	queryParams.Set("pageNumber", strconv.Itoa(max(page, 1)))
 	reqURL := fmt.Sprintf("%s?%s", c.SearchURL, queryParams.Encode())
 
 	var decksResp UserDecksResponse

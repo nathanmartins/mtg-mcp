@@ -65,7 +65,15 @@ func (s *Server) handleGetMoxfieldUserDecks(
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 
-	decks, err := s.moxfield.GetUserDecks(ctx, username, pageSize)
+	page, err := intArg(request.GetArguments(), "page", 1)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	if page < 1 {
+		return mcp.NewToolResultError(fmt.Sprintf("invalid page %d (must be 1 or greater)", page)), nil
+	}
+
+	decks, err := s.moxfield.GetUserDecksPage(ctx, username, page, pageSize)
 	if err != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("Failed to fetch user decks: %v", err)), nil
 	}
@@ -77,10 +85,13 @@ func (s *Server) handleGetMoxfieldUserDecks(
 		len(decks.Data), decks.PageNumber, decks.TotalPages)
 
 	for i, deck := range decks.Data {
-		_, _ = fmt.Fprintf(&output, "%d. **%s** (%s)\n", i+1, deck.Name, deck.Format)
+		_, _ = fmt.Fprintf(&output, "%d. **%s** (%s)\n", (page-1)*pageSize+i+1, deck.Name, deck.Format)
 		_, _ = fmt.Fprintf(&output, "   - Deck ID: %s\n", deck.PublicID)
 		_, _ = fmt.Fprintf(&output, "   - Views: %d | Likes: %d\n", deck.ViewCount, deck.LikeCount)
 		_, _ = fmt.Fprintf(&output, "   - URL: %s\n\n", deck.PublicURL)
+	}
+	if page < decks.TotalPages {
+		_, _ = fmt.Fprintf(&output, "More decks: call again with `page` %d and the same `page_size`.\n", page+1)
 	}
 
 	return mcp.NewToolResultText(output.String()), nil

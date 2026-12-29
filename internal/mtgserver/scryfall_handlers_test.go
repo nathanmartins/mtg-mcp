@@ -53,6 +53,18 @@ func TestParseCardLine(t *testing.T) {
 			wantQty:  1,
 		},
 		{
+			name:     "tab from a spreadsheet",
+			line:     "4\tLightning Bolt",
+			wantName: testLightningBolt,
+			wantQty:  4,
+		},
+		{
+			name:     "several separators",
+			line:     "4 \t Lightning Bolt",
+			wantName: testLightningBolt,
+			wantQty:  4,
+		},
+		{
 			name:     "quantity with no name",
 			line:     "4",
 			wantName: "4",

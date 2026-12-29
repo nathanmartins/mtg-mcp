@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/nathanmartins/mtg-mcp/v4/archidekt"
 	"github.com/nathanmartins/mtg-mcp/v4/edhrec"
 	"github.com/nathanmartins/mtg-mcp/v4/formats"
@@ -101,6 +102,44 @@ func TestHandleGetMoxfieldUserDecksSuccess(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("output missing %q\n%s", want, text)
 		}
+	}
+}
+
+// TestHandleGetMoxfieldUserDecksPages checks that a later page is requested, that its decks are numbered
+// on from the pages before, and that the output names the next page only if there is one.
+func TestHandleGetMoxfieldUserDecksPages(t *testing.T) {
+	t.Parallel()
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		page, err := strconv.Atoi(r.URL.Query().Get("pageNumber"))
+		if err != nil {
+			t.Errorf("pageNumber: %v", err)
+		}
+		encodeJSON(t, w, moxfield.UserDecksResponse{
+			PageNumber: page, TotalResults: 41, TotalPages: 3,
+			Data: []moxfield.DeckSummary{{Name: "Some Deck", Format: defaultFormat}},
+		})
+	}))
+	t.Cleanup(ts.Close)
+	s := &Server{moxfield: &moxfield.Client{SearchURL: ts.URL}}
+	call := func(page float64) *mcp.CallToolResult {
+		res, err := s.handleGetMoxfieldUserDecks(t.Context(), toolRequest(map[string]any{
+			argUsername: testUsername, argPage: page,
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+
+	const nextPage = "More decks: call again with `page` "
+	assertContainsAll(t, resultText(t, call(2)), "(Page 2 of 3)", "21. **Some Deck**", nextPage+"3")
+	last := resultText(t, call(3))
+	assertContainsAll(t, last, "(Page 3 of 3)", "41. **Some Deck**")
+	if strings.Contains(last, nextPage) {
+		t.Errorf("the last page names another one:\n%s", last)
+	}
+	if res := call(0); !res.IsError {
+		t.Error("page 0 was accepted")
 	}
 }
 

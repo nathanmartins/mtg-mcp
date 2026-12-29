@@ -21,7 +21,6 @@ import (
 
 const (
 	maxSearchLimit               = 50
-	defaultSplitLimit            = 2
 	maxPageSize                  = 100
 	deckValidationBasicCardCount = 99
 	deckValidationCommanderCount = 100
@@ -244,7 +243,10 @@ func (s *Server) registerTools(mcpServer *server.MCPServer) {
 			mcp.Description("Moxfield username"),
 		),
 		mcp.WithNumber("page_size",
-			mcp.Description("Number of decks to return (default: 20, max: 100)"),
+			mcp.Description("Number of decks per page (default: 20, max: 100)"),
+		),
+		mcp.WithNumber("page",
+			mcp.Description("1-based page of the user's decks (default: 1)"),
 		),
 	)
 	mcpServer.AddTool(moxfieldUserDecksTool, s.handleGetMoxfieldUserDecks)
