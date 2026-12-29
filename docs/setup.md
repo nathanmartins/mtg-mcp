@@ -14,7 +14,7 @@ go install github.com/nathanmartins/mtg-mcp/v4/cmd/mtg-mcp@latest
 ```
 
 This puts `mtg-mcp` in `$(go env GOPATH)/bin`.
-Prebuilt binaries for Linux and macOS are on the [releases page](https://github.com/nathanmartins/mtg-mcp/releases/latest).
+Prebuilt binaries for Linux, macOS and Windows are on the [releases page](https://github.com/nathanmartins/mtg-mcp/releases/latest).
 
 ### Building from Source
 
@@ -133,7 +133,13 @@ Docker is **entirely optional** — everything above (build from source, run
 `./mtg-mcp`) keeps working unchanged. The container just saves you from
 recompiling the binary on each machine.
 
-Build the image (no local Go toolchain required):
+Each release publishes the images for amd64 and arm64:
+
+- `ghcr.io/nathanmartins/mtg-mcp:latest` (or `:<version>`): the stdio server.
+- `ghcr.io/nathanmartins/mtg-mcp:proxy` (or `:<version>-proxy`): the server behind `mcp-proxy`, over HTTP.
+
+The examples below use a local build, `mtg-mcp:latest`; put the `ghcr.io` name in its place to skip building.
+To build it (no local Go toolchain required):
 
 ```bash
 make docker-build          # builds mtg-mcp:latest (tiny distroless, stdio)

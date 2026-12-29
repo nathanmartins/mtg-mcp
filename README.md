@@ -28,7 +28,7 @@ go install github.com/nathanmartins/mtg-mcp/v4/cmd/mtg-mcp@latest
 claude mcp add --transport stdio mtg-commander "$(go env GOPATH)/bin/mtg-mcp" --scope user
 ```
 
-Prebuilt binaries for Linux and macOS are on the [releases page](https://github.com/nathanmartins/mtg-mcp/releases/latest).
+Prebuilt binaries for Linux, macOS and Windows are on the [releases page](https://github.com/nathanmartins/mtg-mcp/releases/latest).
 [Setup](docs/setup.md) covers Claude Desktop, flags, logs and Docker.
 
 ## Using the packages

@@ -207,6 +207,8 @@ The project uses GitHub Actions with two main workflows:
 **Release Workflow** (manual trigger only):
 
 - Refreshes the Nix `vendorHash` and runs CI, then tags the next version and publishes it with GoReleaser.
+- The release has archives for Linux, macOS and Windows, an SBOM per archive and a provenance attestation.
+  It also pushes the stdio and proxy images to `ghcr.io/nathanmartins/mtg-mcp`, with their own SBOM and provenance.
 - The version comes from the commit types since the last tag: `type!:` bumps the major, `feat` the minor,
   `fix` or `perf` the patch; other types alone cut no release.
 - Give a version, such as `v4.3.0`, to tag that instead.
