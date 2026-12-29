@@ -255,7 +255,7 @@ func constructedSteps(args constructedPromptArgs) []string {
 			"such as fast aggro, graveyard decks, artifacts or counterspells. Name the matchup each card is for.",
 			constructedSideboardMax))
 	}
-	if args.budget != "" {
+	if args.budget != "" && budgetParams(args.budget) == "" {
 		steps = append(steps, budgetStep(args))
 	}
 	steps = append(steps,
@@ -291,6 +291,7 @@ func constructedSearchStep(args constructedPromptArgs) string {
 	return step
 }
 
+// budgetStep adds up the price by hand, for a budget in a currency that analyze_deck has no prices in.
 func budgetStep(args constructedPromptArgs) string {
 	cards := "main deck"
 	if args.sideboard {
@@ -317,16 +318,29 @@ func constructedValidateStep(args constructedPromptArgs) string {
 		args.format.Name, sideboard, args.format.Name, args.format.Name)
 }
 
-// constructedAnalyzeStep asks for the mana base tips of analyze_deck, where the tool takes the format.
+// constructedAnalyzeStep asks for the mana base tips of analyze_deck, where the tool takes the format, and
+// for its comparison with the budget.
 // Older versions of the tool analyze Commander decks only.
 func constructedAnalyzeStep(args constructedPromptArgs) string {
 	sideboard := ""
 	if args.sideboard {
 		sideboard = " and the sideboard as `sideboard`"
 	}
-	return fmt.Sprintf("If `analyze_deck` takes a `format`, call it with `format` %s, the main deck as `decklist`%s. "+
-		"Apply the tips on the mana base that fit the plan, such as more lands or more sources of a color, and "+
-		"check the deck again after changes. If it has no `format`, skip this step.", args.format.Name, sideboard)
+	withBudget, overBudget := "", ""
+	if budget := budgetParams(args.budget); budget != "" {
+		withBudget = ", with " + budget
+		overBudget = "If the deck is over budget, swap the cards it names for cheaper ones; list cards the user " +
+			"wants to keep in `protected_cards`. "
+	}
+	return fmt.Sprintf(
+		"If `analyze_deck` takes a `format`, call it with `format` %s, the main deck as `decklist`%s%s. %s"+
+			"Apply the tips on the mana base that fit the plan, such as more lands or more sources of a color, and "+
+			"check the deck again after changes. If it has no `format`, skip this step.",
+		args.format.Name,
+		sideboard,
+		withBudget,
+		overBudget,
+	)
 }
 
 // constructedShowStep presents the finished deck. One card per line keeps the quantities.

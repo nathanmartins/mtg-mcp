@@ -474,7 +474,8 @@ The rarity comes from the printings Scryfall lists, so a printing it does not kn
     - Covers deck size, the four-copy limit, a 15-card sideboard, restricted cards where the format has them,
       Pauper's commons-only rule and rough land counts by curve
     - Uses the banned list, legality checks and `search_cards` with `f:<format>`, Archidekt decks with the same
-      key card, `search_combos` for combo decks and `get_card_price` for a budget
+      key card, and `search_combos` for combo decks
+    - With a budget in USD or EUR, `analyze_deck` checks the price of the deck; for BRL, `get_card_price` is used
     - Asks for `validate_deck` with `format` where the tool supports it; where it does not, the client counts
       the cards itself and checks their legality with one `search_cards` query of exact names
     - Then asks for `analyze_deck` with `format`, if the tool takes it, and for the mana base tips that fit the plan

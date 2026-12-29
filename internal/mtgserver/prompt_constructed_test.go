@@ -218,14 +218,23 @@ func TestRenderConstructedPrompt(t *testing.T) {
 				"- Sideboard: no, main deck only",
 				"- Budget for the whole deck: 100 USD",
 				"`usd<=N`",
-				"with `get_card_price`",
-				"total of the main deck as an estimate",
+				"the main deck as `decklist`, with `budget` 100 and `price_market` \"tcgplayer\". If the deck is over budget",
+				"in `protected_cards`",
 				"may also name a budget.",
 			},
 			notWant: []string{
 				"Sideboard: up to", "second code block", "second time", "sideboard cards against", "as `sideboard`",
-				"%!",
+				"as an estimate", "%!",
 			},
+		},
+		"budget in euros with a sideboard": {
+			args: constructedPromptArgs{
+				format: constructedTestFormat(t, testModern), budget: "49.50 EUR", sideboard: true,
+			},
+			want: []string{
+				"and the sideboard as `sideboard`, with `budget` 49.50 and `price_market` \"cardmarket\".",
+			},
+			notWant: []string{"as an estimate", "%!"},
 		},
 		"BRL budget": {
 			args: constructedPromptArgs{
@@ -233,8 +242,12 @@ func TestRenderConstructedPrompt(t *testing.T) {
 				budget:    "300 BRL",
 				sideboard: true,
 			},
-			want:    []string{"there is no BRL filter", "total of the main deck and sideboard"},
-			notWant: []string{"%!"},
+			want: []string{
+				"there is no BRL filter",
+				"with `get_card_price`",
+				"total of the main deck and sideboard",
+			},
+			notWant: []string{"`price_market`", "%!"},
 		},
 		"old school is not on Archidekt or Spellbook": {
 			args:    constructedPromptArgs{format: constructedTestFormat(t, "oldschool"), sideboard: true},
@@ -290,6 +303,8 @@ func TestConstructedPromptNamesRegisteredTools(t *testing.T) {
 				want += " search_combos"
 			}
 			args := constructedPromptArgs{format: format, budget: "40 USD", sideboard: true}
+			checkPromptToolNames(t, mcpServer, renderConstructedPrompt(args), want)
+			args.budget = "40 BRL"
 			checkPromptToolNames(t, mcpServer, renderConstructedPrompt(args), want+" get_card_price")
 		})
 	}
