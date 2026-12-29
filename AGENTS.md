@@ -14,7 +14,7 @@ Change this file only when a PR is about agent guidance.
 
 ## Project
 
-- Go MCP server for Magic: The Gathering Commander; Go version and module path are in `go.mod`.
+- Go MCP server for Magic: The Gathering, Commander first, plus 60-card formats; Go version and module path are in `go.mod`.
 - `cmd/mtg-mcp` is the entrypoint.
 - The module root has importable packages: one client per upstream API (`cardlookup` for Scryfall, `moxfield`,
   `archidekt`, `edhrec`, `spellbook`), plus card rules, prices and deck analysis.
