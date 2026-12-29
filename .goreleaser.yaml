@@ -33,6 +33,10 @@ archives:
       - goos: windows
         formats: [zip]
 
+# One SPDX SBOM per archive, made by Syft.
+sboms:
+  - artifacts: archive
+
 changelog:
   sort: asc
   filters:

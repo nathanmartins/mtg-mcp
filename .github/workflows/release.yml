@@ -81,6 +81,11 @@ jobs:
   publish:
     needs: tag
     if: needs.tag.outputs.tag != ''
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
     uses: ./.github/workflows/cd.yaml
     with:
       tag: ${{ needs.tag.outputs.tag }}
