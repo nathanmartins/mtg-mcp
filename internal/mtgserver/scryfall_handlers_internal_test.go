@@ -351,7 +351,7 @@ func TestHandleCheckLegalityByFormat(t *testing.T) {
 			[]string{"**RESTRICTED** in Duel Commander format: allowed in the deck, but not as the commander."},
 		},
 		"uncommon commander": {
-			map[string]any{paramFormat: pauperCommanderFormat},
+			map[string]any{paramFormat: formats.PauperCommander},
 			[]string{
 				"**NOT LEGAL** in Pauper Commander format.", "This status covers the 99 cards besides the commander.",
 				"**As the commander:** ❌ It cannot be the commander: in Pauper Commander it must be a creature",
@@ -393,7 +393,7 @@ func TestFormatArgIsRejectedBeforeAnyRequest(t *testing.T) {
 		},
 		"combos, unsupported": {
 			s.handleSearchCombos,
-			map[string]any{spellbookCardsArg: testSolRing, paramFormat: pauperCommanderFormat}, "accepted: standard",
+			map[string]any{spellbookCardsArg: testSolRing, paramFormat: formats.PauperCommander}, "accepted: standard",
 		},
 		"banned list, unknown": {s.handleGetBannedList, map[string]any{paramFormat: "pdh"}, "paupercommander"},
 	} {

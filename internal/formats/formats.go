@@ -15,6 +15,9 @@ const brawl = "brawl"
 // Gladiator is the name of Gladiator, a format of 100-card singleton decks without a commander.
 const Gladiator = "gladiator"
 
+// PauperCommander is the name of Pauper Commander, whose commander need not be legendary.
+const PauperCommander = "paupercommander"
+
 // errUnsupported reports a format that is unknown, or that the requested data source lacks.
 var errUnsupported = errors.New("unsupported format")
 
@@ -49,7 +52,7 @@ func All() []Format {
 		Commander(),
 		// Commander Spellbook knows Pauper Commander legality but cannot search by it.
 		{
-			Name:         "paupercommander",
+			Name:         PauperCommander,
 			Label:        "Pauper Commander",
 			HasCommander: true,
 			Archidekt:    "17",

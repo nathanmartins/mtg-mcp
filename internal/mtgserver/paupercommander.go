@@ -42,7 +42,7 @@ func pauperCommanderEligible(card scryfall.Card) bool {
 // commanderRule returns the test whether a card can be a commander in format, its rarity aside, and
 // the words that explain it.
 func commanderRule(format formats.Format) (func(scryfall.Card) bool, string) {
-	if format.Name == pauperCommanderFormat {
+	if format.Name == formats.PauperCommander {
 		return pauperCommanderEligible, pauperCommanderRequirement
 	}
 	return commanderEligible, commanderRequirement

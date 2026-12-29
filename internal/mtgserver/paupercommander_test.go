@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/nathanmartins/mtg-mcp/v4/internal/archidekt"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
 )
 
 const (
@@ -26,7 +27,7 @@ const (
 func pdhCard(name, typeLine, oracle string, identity []string, pauperCommander string) *scryfallCardJSON {
 	card := fixtureCard(name, typeLine, oracle, identity, testLegal)
 	card.OracleID = "oracle-" + card.ID
-	card.Legalities[pauperCommanderFormat] = pauperCommander
+	card.Legalities[formats.PauperCommander] = pauperCommander
 	return card
 }
 
@@ -89,7 +90,9 @@ func TestValidatePauperCommanderDeck(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			args := map[string]any{
-				paramFormat: pauperCommanderFormat, paramCommander: tt.fixture.commander.Name, argDecklist: tt.decklist,
+				paramFormat:    formats.PauperCommander,
+				paramCommander: tt.fixture.commander.Name,
+				argDecklist:    tt.decklist,
 			}
 			text, isError := validateFormatDeck(t, tt.fixture.server(t), args)
 			if isError {
@@ -110,7 +113,7 @@ func TestValidatePauperCommanderPair(t *testing.T) {
 	fixture := pdhFixture(first, first)
 	fixture.partner = second
 	args := map[string]any{
-		paramFormat: pauperCommanderFormat, paramCommander: first.Name, paramPartner: second.Name,
+		paramFormat: formats.PauperCommander, paramCommander: first.Name, paramPartner: second.Name,
 		argDecklist: "1 Llanowar Elves\n97 Forest",
 	}
 	text, _ := validateFormatDeck(t, fixture.server(t), args)
@@ -126,7 +129,7 @@ func TestValidatePauperCommanderRarityUnknown(t *testing.T) {
 	fixture := pdhFixture(tatyova())
 	fixture.searchStatus = http.StatusInternalServerError
 	args := map[string]any{
-		paramFormat: pauperCommanderFormat, paramCommander: testTatyova, argDecklist: testPDHList,
+		paramFormat: formats.PauperCommander, paramCommander: testTatyova, argDecklist: testPDHList,
 	}
 	text, _ := validateFormatDeck(t, fixture.server(t), args)
 	assertContainsAll(t, text, "⚠️ **Could not check the commander's rarity:**", testOneProblem)
@@ -178,14 +181,14 @@ func TestCheckLegalityPauperCommander(t *testing.T) {
 				fixture.uncommon = append(fixture.uncommon, tt.card)
 			}
 			args := map[string]any{paramName: tt.card.Name}
-			maps.Copy(args, map[string]any{paramFormat: pauperCommanderFormat})
+			maps.Copy(args, map[string]any{paramFormat: formats.PauperCommander})
 			res, err := fixture.server(t).handleCheckLegality(t.Context(), toolRequest(args))
 			if err != nil || res.IsError {
 				t.Fatalf("unexpected failure: %v %s", err, resultText(t, res))
 			}
 			text := resultText(t, res)
 			assertContainsAll(t, text, tt.want)
-			if tt.card.Legalities[pauperCommanderFormat] == testBanned && strings.Contains(text, "As the commander") {
+			if tt.card.Legalities[formats.PauperCommander] == testBanned && strings.Contains(text, "As the commander") {
 				t.Errorf("a banned card is judged as commander:\n%s", text)
 			}
 		})

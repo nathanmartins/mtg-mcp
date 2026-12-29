@@ -147,7 +147,7 @@ func TestHandleSearchMoxfieldDecks(t *testing.T) {
 			toolRequest(
 				map[string]any{
 					paramCommander:   testAtraxaShort,
-					paramFormat:      pauperCommanderFormat,
+					paramFormat:      formats.PauperCommander,
 					argSort:          testSortViews,
 					argSortDirection: sortDirectionAsc,
 					argLimit:         float64(5),
@@ -763,7 +763,7 @@ func TestHandleSearchArchidektDecksByFormat(t *testing.T) {
 			map[string]any{paramFormat: testPauper, paramCard: testLightningBolt, paramCommander: ""}, "6||Lightning Bolt|",
 		},
 		testCasePauperCommander: {
-			map[string]any{paramFormat: pauperCommanderFormat, paramCommander: testTymna}, "17|Tymna the Weaver||",
+			map[string]any{paramFormat: formats.PauperCommander, paramCommander: testTymna}, "17|Tymna the Weaver||",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -798,7 +798,7 @@ func TestHandleSearchArchidektDecksRejectsBadCombinations(t *testing.T) {
 	}{
 		"commander missing": {map[string]any{paramCard: testSolRing}, `required argument "commander" not found`},
 		"commander missing, other format": {
-			map[string]any{paramFormat: pauperCommanderFormat, paramCard: testSolRing}, `required argument "commander" not found`,
+			map[string]any{paramFormat: formats.PauperCommander, paramCard: testSolRing}, `required argument "commander" not found`,
 		},
 		"card missing": {map[string]any{paramFormat: testPauper}, "invalid card: Pauper decks have no commander"},
 		"commander without one": {
@@ -811,7 +811,7 @@ func TestHandleSearchArchidektDecksRejectsBadCombinations(t *testing.T) {
 			"invalid bracket: only Commander decks have a bracket, Pauper decks do not",
 		},
 		"bracket in Pauper Commander": {
-			map[string]any{paramFormat: pauperCommanderFormat, paramCommander: testTymna, paramBracket: 2.0},
+			map[string]any{paramFormat: formats.PauperCommander, paramCommander: testTymna, paramBracket: 2.0},
 			"Pauper Commander decks do not",
 		},
 		"format not on Archidekt": {

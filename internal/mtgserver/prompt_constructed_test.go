@@ -65,7 +65,7 @@ func TestConstructedPromptListedAndFetched(t *testing.T) {
 		t.Errorf("prompt does not name the format:\n%+v", result.Messages[0].Content)
 	}
 
-	for _, rejected := range []string{defaultFormat, pauperCommanderFormat, "gladiator", testNoFormat} {
+	for _, rejected := range []string{defaultFormat, formats.PauperCommander, "gladiator", testNoFormat} {
 		_, err = get(map[string]string{paramFormat: rejected})
 		if err == nil || !errors.Is(err, mcp.ErrInvalidParams) ||
 			!strings.Contains(err.Error(), "accepted: standard, pioneer, modern") {

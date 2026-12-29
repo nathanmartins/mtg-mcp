@@ -122,7 +122,7 @@ func TestHandleAnalyzeMainDeckRejects(t *testing.T) {
 		want string
 	}{
 		"Pauper Commander": {
-			map[string]any{paramFormat: pauperCommanderFormat, paramCommander: anTalrand},
+			map[string]any{paramFormat: formats.PauperCommander, paramCommander: anTalrand},
 			"cannot analyze Pauper Commander decks yet",
 		},
 		"Gladiator": {map[string]any{paramFormat: gladiator(t).Name}, "cannot analyze Gladiator decks yet"},

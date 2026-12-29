@@ -27,9 +27,6 @@ var (
 	errIncompleteList    = errors.New("scryfall returned an incomplete list")
 )
 
-// pauperCommanderFormat is the canonical name of the Pauper Commander format.
-const pauperCommanderFormat = "paupercommander"
-
 // Deck rules of the formats without a commander (Comprehensive Rules 100.2a, 100.4a).
 const (
 	minMainDeckSize  = 60
@@ -476,7 +473,7 @@ func (s *Server) handleCheckLegality(
 	_, _ = fmt.Fprintf(&output, "# Legality Check: %s\n\n", card.Name)
 	legalities := legalitiesByFormat(card.Legalities)
 	output.WriteString(legalityVerdict(format, legalities[format.Name]))
-	if format.Name == pauperCommanderFormat && legalities[format.Name] != scryfall.LegalityBanned {
+	if format.Name == formats.PauperCommander && legalities[format.Name] != scryfall.LegalityBanned {
 		output.WriteString(s.pauperCommanderVerdict(ctx, card))
 	}
 
@@ -504,7 +501,7 @@ func legalityVerdict(format formats.Format, legality scryfall.Legality) string {
 			format.Label, restrictionMeaning(format))
 	case scryfall.LegalityNotLegal:
 		_, _ = fmt.Fprintf(&output, "❌ This card is **NOT LEGAL** in %s format.\n\n", format.Label)
-		if format.Name == pauperCommanderFormat {
+		if format.Name == formats.PauperCommander {
 			output.WriteString("This status covers the 99 cards besides the commander.\n\n")
 		}
 	}
@@ -522,28 +519,28 @@ func restrictionMeaning(format formats.Format) string {
 // legalitiesByFormat keys a card's legalities by the canonical format name.
 func legalitiesByFormat(legalities scryfall.Legalities) map[string]scryfall.Legality {
 	return map[string]scryfall.Legality{
-		"standard":            legalities.Standard,
-		"pioneer":             legalities.Pioneer,
-		"modern":              legalities.Modern,
-		"legacy":              legalities.Legacy,
-		"vintage":             legalities.Vintage,
-		"pauper":              legalities.Pauper,
-		defaultFormat:         legalities.Commander,
-		pauperCommanderFormat: legalities.PauperCommander,
-		"duel":                legalities.Duel,
-		"predh":               legalities.PreDH,
-		"oathbreaker":         legalities.Oathbreaker,
-		"tlr":                 legalities.TinyLeadersReborn,
-		"brawl":               legalities.Brawl,
-		"standardbrawl":       legalities.StandardBrawl,
-		"historic":            legalities.Historic,
-		"timeless":            legalities.Timeless,
-		"alchemy":             legalities.Alchemy,
-		"gladiator":           legalities.Gladiator,
-		"premodern":           legalities.PreModern,
-		"oldschool":           legalities.OldSchool,
-		"penny":               legalities.Penny,
-		"future":              legalities.Future,
+		"standard":              legalities.Standard,
+		"pioneer":               legalities.Pioneer,
+		"modern":                legalities.Modern,
+		"legacy":                legalities.Legacy,
+		"vintage":               legalities.Vintage,
+		"pauper":                legalities.Pauper,
+		defaultFormat:           legalities.Commander,
+		formats.PauperCommander: legalities.PauperCommander,
+		"duel":                  legalities.Duel,
+		"predh":                 legalities.PreDH,
+		"oathbreaker":           legalities.Oathbreaker,
+		"tlr":                   legalities.TinyLeadersReborn,
+		"brawl":                 legalities.Brawl,
+		"standardbrawl":         legalities.StandardBrawl,
+		"historic":              legalities.Historic,
+		"timeless":              legalities.Timeless,
+		"alchemy":               legalities.Alchemy,
+		"gladiator":             legalities.Gladiator,
+		"premodern":             legalities.PreModern,
+		"oldschool":             legalities.OldSchool,
+		"penny":                 legalities.Penny,
+		"future":                legalities.Future,
 	}
 }
 
@@ -850,7 +847,7 @@ func (s *Server) handleValidateDeck(
 		commanders = append(commanders, partner)
 		identity = report.commanderPair(commander, partner, deck.format)
 	}
-	if deck.format.Name == pauperCommanderFormat {
+	if deck.format.Name == formats.PauperCommander {
 		s.uncommonCommanders(ctx, report, commanders...)
 	}
 	if deck.takeOutListed(commanders) {
@@ -961,7 +958,7 @@ func validateFormatArg(args map[string]any) (formats.Format, error) {
 // validatable reports whether validate_deck knows the deck rules of format: those of Commander and
 // Pauper Commander, or those of constructed decks of at least 60 cards.
 func validatable(format formats.Format) bool {
-	return format.Name == defaultFormat || format.Name == pauperCommanderFormat || formats.HasSixtyCardDecks(format)
+	return format.Name == defaultFormat || format.Name == formats.PauperCommander || formats.HasSixtyCardDecks(format)
 }
 
 // deckReport accumulates validate_deck output and counts the problems it reports.
@@ -1018,7 +1015,7 @@ func (r *deckReport) commanderLegality(card scryfall.Card, format formats.Format
 	case scryfall.LegalityBanned:
 		r.problem(fmt.Sprintf("❌ **ERROR:** Your commander %s is banned in %s format!\n\n", card.Name, format.Label))
 	case scryfall.LegalityNotLegal:
-		if format.Name != pauperCommanderFormat {
+		if format.Name != formats.PauperCommander {
 			r.problem(fmt.Sprintf("❌ **ERROR:** Your commander %s is not legal in %s format!\n\n",
 				card.Name, format.Label))
 		}

@@ -85,7 +85,7 @@ func analyzedFormat(given formats.Format) deckFormatChooser {
 		case !known:
 		case analyzable(own):
 			return own, nil
-		case own.Name == pauperCommanderFormat:
+		case own.Name == formats.PauperCommander:
 			return formats.Format{}, fmt.Errorf("%w: %q is a %s deck, and %s. Pass %s %s to analyze it by the "+
 				"Commander advice all the same",
 				errUnsupportedDeckFormat, strings.Join(strings.Fields(linked.Name), " "), own.Label,

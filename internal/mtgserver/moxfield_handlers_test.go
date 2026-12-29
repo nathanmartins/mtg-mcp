@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/moxfield"
 )
 
@@ -40,7 +41,7 @@ func TestMoxfieldSearchFromRequest(t *testing.T) {
 		},
 		"modern, any case": {map[string]any{paramFormat: "Modern", paramCard: testSolRing}, "modern|modern|Sol Ring||Sol Ring|10"},
 		testCasePauperCommander: {
-			map[string]any{paramFormat: pauperCommanderFormat, paramCommander: testTymna},
+			map[string]any{paramFormat: formats.PauperCommander, paramCommander: testTymna},
 			"paupercommander|pauperEdh|Tymna the Weaver|Tymna the Weaver||10",
 		},
 		"brawl is Moxfield's historic brawl": {
@@ -83,7 +84,7 @@ func TestMoxfieldSearchFromRequestRejects(t *testing.T) {
 	}{
 		"commander missing": {nil, "invalid commander: Commander decks are searched by commander"},
 		"commander missing, other format": {
-			map[string]any{paramFormat: pauperCommanderFormat, paramCard: testSolRing},
+			map[string]any{paramFormat: formats.PauperCommander, paramCard: testSolRing},
 			"invalid commander: Pauper Commander decks are searched by commander",
 		},
 		"commander has wrong type": {map[string]any{paramCommander: 1.0}, "invalid commander: expected a string"},
@@ -216,7 +217,7 @@ func TestHandleSearchMoxfieldDecksByCommanderAndCard(t *testing.T) {
 
 	s := &Server{moxfield: &moxfield.Client{SearchURL: search.URL, BaseURL: decks.URL}}
 	res, err := s.handleSearchMoxfieldDecks(t.Context(), toolRequest(map[string]any{
-		paramFormat: pauperCommanderFormat, paramCommander: testTymna, paramCard: testLightningBolt,
+		paramFormat: formats.PauperCommander, paramCommander: testTymna, paramCard: testLightningBolt,
 	}))
 	if err != nil || res.IsError {
 		t.Fatalf("unexpected failure: %v %s", err, resultText(t, res))
