@@ -3,9 +3,7 @@ package mtgserver
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -28,8 +26,6 @@ const paramProtectedCards = "protected_cards"
 // maxBudget is the highest budget accepted, in units of the currency. Anything above is a mistake.
 const maxBudget = 1_000_000
 
-var errUnsupportedDeckFormat = errors.New("analyze_deck cannot analyze this deck's format")
-
 // registerDeckAnalysisTool registers analyze_deck.
 func (s *Server) registerDeckAnalysisTool(mcpServer *server.MCPServer) {
 	tool := mcp.NewTool(
@@ -41,7 +37,8 @@ func (s *Server) registerDeckAnalysisTool(mcpServer *server.MCPServer) {
 					"roles (ramp, draw, removal, board wipes, counterspells, tutors, protection) against rough targets "+
 					"for the bracket, land count, colored sources, the odds of casting each card on curve, mana "+
 					"screw and flood, mana curve, combos one card away, popular EDHREC cards it lacks, cards to cut "+
-					"and what keeps it out of the target bracket. Formats without a commander, such as Pauper or "+
+					"and what keeps it out of the target bracket. Pauper Commander: the same without brackets and "+
+					"EDHREC, so no cards to add or cut are named. Formats without a commander, such as Pauper or "+
 					"Modern: the same mana base figures for the real deck size, curve and card role counts, with tips "+
 					"on the mana base only. Both: the price, and with a budget what to replace if the deck is over "+
 					"it. Returns stats and up to 10 tips. Use it after the deck passes validate_deck; show suggested "+
@@ -50,7 +47,7 @@ func (s *Server) registerDeckAnalysisTool(mcpServer *server.MCPServer) {
 			formatOption(analyzable,
 				"Without it, a linked deck is analyzed by its own format if listed here, otherwise as a Commander "+
 					"deck, and a pasted one as a Commander deck. Formats without a commander take no commander or "+
-					"partner. Pauper Commander is not supported."),
+					"partner."),
 			mcp.WithString(paramSideboard,
 				mcp.Description(
 					"Sideboard of a pasted deck in a format without a commander, in the form of decklist. "+
@@ -59,8 +56,11 @@ func (s *Server) registerDeckAnalysisTool(mcpServer *server.MCPServer) {
 			),
 			mcp.WithNumber(paramBracket,
 				mcp.Description(fmt.Sprintf(
-					"Target Commander bracket, %d-%d. Default: the lowest bracket the deck fits now, as "+
-						"estimate_bracket finds it.", brackets.Min, brackets.Max)),
+					"Target Commander bracket, %d-%d, for Commander only. Default: the lowest bracket the deck fits now, as "+
+						"estimate_bracket finds it.",
+					brackets.Min,
+					brackets.Max,
+				)),
 			),
 			mcp.WithNumber(paramTurn,
 				mcp.Description(fmt.Sprintf(
@@ -140,11 +140,11 @@ func (s *Server) analyzeDeck(ctx context.Context, request mcp.CallToolRequest) (
 	}
 
 	input := deckanalysis.Deck{Format: deck.format, CommanderNames: deck.commanders, Sideboard: deck.sideboard}
+	if target > 0 && deck.format.OrCommander().Name != defaultFormat {
+		return "", fmt.Errorf("%w %s: brackets are for Commander decks, not %s", errInvalid, paramBracket,
+			deck.format.Label)
+	}
 	if !deck.format.OrCommander().HasCommander {
-		if target > 0 {
-			return "", fmt.Errorf("%w %s: brackets are for Commander decks, not %s", errInvalid, paramBracket,
-				deck.format.Label)
-		}
 		switch {
 		case deck.linked == nil:
 		case given == (formats.Format{}):
@@ -184,12 +184,9 @@ func (s *Server) deckAnalyzer() *deckanalysis.Analyzer {
 	}
 }
 
-// analyzable reports whether analyze_deck knows the format: Commander, and the formats of 60-card
-// decks that validate_deck checks. The Commander advice rests on brackets, Game Changers and EDHREC
-// data, which Pauper Commander and the other formats with a commander lack.
-func analyzable(format formats.Format) bool {
-	return format.Name == defaultFormat || validatable(format) && !format.HasCommander
-}
+// analyzable reports whether analyze_deck knows the format: those that validate_deck checks. The advice
+// for Commander and Pauper Commander does not fit the other formats with a commander.
+func analyzable(format formats.Format) bool { return validatable(format) }
 
 // analyzeFormatArg reads analyze_deck's format argument. It returns the zero Format when the argument
 // is absent, so that a linked deck can be analyzed by its own format.
@@ -208,20 +205,15 @@ func analyzeFormatArg(args map[string]any) (formats.Format, error) {
 	return format, nil
 }
 
-// notAnalyzableReason says why analyze_deck refuses a format, and what checks the deck instead.
+// notAnalyzableReason says why analyze_deck refuses a format.
 func notAnalyzableReason(format formats.Format) string {
-	reason := fmt.Sprintf("analyze_deck cannot analyze %s decks yet: the Commander advice (brackets, Game "+
+	return fmt.Sprintf("analyze_deck cannot analyze %s decks yet: the Commander advice (brackets, Game "+
 		"Changers, EDHREC suggestions, role targets) does not fit them, nor does the advice for 60-card decks",
 		format.Label)
-	if validatable(format) {
-		reason += ". validate_deck checks them"
-	}
-	return reason
 }
 
 // analyzedFormat picks the format a deck is analyzed by: the given one, else the linked deck's own
-// format if analyze_deck knows it, else Commander as before there was a format parameter. A linked
-// Pauper Commander deck is refused rather than given Commander advice that does not fit it.
+// format if analyze_deck knows it, else Commander as before there was a format parameter.
 func analyzedFormat(given formats.Format) deckFormatChooser {
 	return func(linked *decklist.Deck) (formats.Format, error) {
 		if given != (formats.Format{}) {
@@ -230,16 +222,8 @@ func analyzedFormat(given formats.Format) deckFormatChooser {
 		if linked == nil {
 			return formats.Commander(), nil
 		}
-		own, known := knownFormat(linked.FormatName)
-		switch {
-		case !known:
-		case analyzable(own):
+		if own, known := knownFormat(linked.FormatName); known && analyzable(own) {
 			return own, nil
-		case own.Name == formats.PauperCommander:
-			return formats.Format{}, fmt.Errorf("%w: %q is a %s deck, and %s. Pass %s %s to analyze it by the "+
-				"Commander advice all the same",
-				errUnsupportedDeckFormat, strings.Join(strings.Fields(linked.Name), " "), own.Label,
-				notAnalyzableReason(own), paramFormat, defaultFormat)
 		}
 		return formats.Commander(), nil
 	}
