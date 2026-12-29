@@ -37,6 +37,7 @@ scripts/
 # Docs / editors / agent dirs
 docs/
 README.md
+CONTRIBUTING.md
 CLAUDE.md
 AGENTS.md
 AI_USAGE.md
