@@ -260,8 +260,7 @@ func (a *Analysis) manaStats() manaStats {
 	if nonland > 0 {
 		stats.averageValue = totalValue / float64(nonland)
 	}
-	odds := &castOdds{library: stats.library, lands: lands, known: make(map[castKey]float64)}
-	stats.hardCasts = a.hardCasts(odds)
-	stats.commanderCasts = a.commanderCasts(odds)
+	stats.hardCasts = a.hardCasts(newCastOdds(stats.library.Holding(), lands))
+	stats.commanderCasts = a.commanderCasts(newCastOdds(stats.library, lands))
 	return stats
 }

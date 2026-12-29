@@ -133,7 +133,7 @@ func TestHandleAnalyzeMainDeck(t *testing.T) {
 				"**Not found on Scryfall, left out:** Notacard",
 				"0: 0 · 1: 20 · 2: 8 · 3: 4 · 4: 0 · 5: 11 · 6: 0 · 7+: 0; average mana value 2.40",
 				"always enter tapped: 5 (Coral Atoll, Halimar Depths), may enter tapped: 0; nonland cards castable " +
-					"on curve by the lands alone: 65% on average",
+					"on curve by the lands alone: 60% on average",
 				"{U} 15 / 24 · {R} 2 / 4",
 				// 10 cards seen on the play, not 11.
 				"**By turn 4 on the play (10 cards seen):** 2.8 lands expected; mana screw (2 or fewer) 41%",
@@ -143,8 +143,8 @@ func TestHandleAnalyzeMainDeck(t *testing.T) {
 				"**Price of the sideboard, Cardmarket:** no prices for these cards",
 				"**Price of the sideboard, TCGplayer:** $12.00; most expensive: Mystic Remora $10.00, " +
 					"2 Lightning Bolt $2.00",
-				"1. **Lands: 17**: by the lands alone, the nonland cards can be cast on curve in 65% of games on " +
-					"average, below 70% (mana screw by turn 4: 41%). About 3 more lands in place of spells reach it (73%).",
+				"1. **Lands: 17**: by the lands alone, the nonland cards can be cast on curve in 60% of games on " +
+					"average, below 65% (mana screw by turn 4: 41%). About 2 more lands in place of spells reach it (65%).",
 				"**Hard to cast for {R}:** 2 of 17 lands make {R}, which holds these cards back the most. " +
 					"Chance to cast on curve: Lightning Bolt",
 				"**5 lands always enter tapped**: Coral Atoll, Halimar Depths.",

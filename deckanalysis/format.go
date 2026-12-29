@@ -393,7 +393,7 @@ func (a *Analysis) format() string {
 		"advice, adjusted by bracket, not rules. Roles come from Scryfall community tags, which may be incomplete, " +
 		"and are counted for the main deck without the commanders. " +
 		"Odds count lands only, all as untapped, and a draw on every turn, as in multiplayer games; ramp, " +
-		"mulligans and commander tax are not counted. " +
+		"mulligans and commander tax are not counted. The odds to cast a card of the deck are those with the card in hand. " +
 		"Percentages after suggested cards are their share of the commander's decks on EDHREC. " +
 		"Show suggested cards with `show_cards`." + a.priceNote() + a.budgetNote() + "*\n")
 	for _, note := range a.notes {

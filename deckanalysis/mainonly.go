@@ -20,10 +20,10 @@ import (
 const (
 	// curveChanceTarget is the mean chance, by the lands alone, of casting the nonland cards on curve
 	// below which a deck gets the tip to play more lands. It is this server's own threshold, not a
-	// published one. By deckstats on the play, common 60-card decks reach 0.78 to 0.86: aggro with 18-20
+	// published one. By deckstats on the play, common 60-card decks reach 0.75 to 0.84: aggro with 18-20
 	// lands and nothing above three mana, midrange with 24 lands, control with 26. Tempo decks with 16
-	// or 17 lands and a few four-drops come close to 0.70, so the threshold leaves them room.
-	curveChanceTarget = 0.70
+	// or 17 lands and a few four-drops come close to 0.65, so the threshold leaves them room.
+	curveChanceTarget = 0.65
 	// maxExtraLands bounds the lands a tip suggests adding in place of spells.
 	maxExtraLands = 6
 	// maxTappedMainDeckLands is how many lands that always enter tapped a 60-card deck plays before the
@@ -73,8 +73,9 @@ func deckColors(cards []deckCard) []scryfall.Color {
 }
 
 // curveChance returns the mean chance, weighted by copies, of having as many lands as each nonland
-// card's mana value by that turn. Cards with a land face are left out, as for the hard casts.
+// card's mana value by that turn, with the card in hand. Cards with a land face are left out, as for the hard casts.
 func (a *Analysis) curveChance(library deckstats.Library) float64 {
+	library = library.Holding()
 	total, copies := 0.0, 0
 	for _, card := range a.cards {
 		if card.land || cardrules.HasLandFace(card.card) {
@@ -205,7 +206,7 @@ func (a *Analysis) formatMainDeck() string {
 
 	_, _ = fmt.Fprintf(&out, "\n*Odds count the lands of the %d-card main deck only, without the sideboard, ramp, "+
 		"card draw or mulligans, and all as untapped. They assume you are on the play: no draw on turn 1. On the "+
-		"draw you see one card more by each turn, and the odds are a little better. The thresholds of the tips are this server's rough "+
+		"draw you see one card more by each turn, and the odds are a little better. The odds to cast a card are those with the card in hand. The thresholds of the tips are this server's rough "+
 		"guidance, not a published standard. Card roles come from Scryfall community tags, which may be "+
 		"incomplete; they are counts only, as there are no common targets for 60-card decks. EDHREC suggestions, "+
 		"brackets and Game Changers are for Commander and left out.", stats.library.Cards)

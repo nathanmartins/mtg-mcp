@@ -85,9 +85,9 @@ func TestHardCastsJointColors(t *testing.T) {
 		!slices.Equal(colorless.colors, []scryfall.Color{colorlessMana}) {
 		t.Errorf("without a land that makes {C}: %+v", colorless)
 	}
-	if math.Abs(three.chance-0.506) > 0.001 || math.Abs(three.landChance-0.800) > 0.001 ||
+	if math.Abs(three.chance-0.442) > 0.001 || math.Abs(three.landChance-0.735) > 0.001 ||
 		!slices.Equal(three.colors, []scryfall.Color{scryfall.ColorBlack}) {
-		t.Errorf("three colors: %+v, want 50.6%% of 80.0%%, held back by black", three)
+		t.Errorf("three colors: %+v, want 44.2%% of 73.5%%, held back by black", three)
 	}
 }
 
@@ -125,7 +125,7 @@ func TestColorTips(t *testing.T) {
 			deck: castDeck(three, spell("White", "{2}{W}", 3), spell("Blue", "{2}{U}", 3)),
 			want: []string{
 				"**Hard to cast for {B}:** 10 of 37 lands make {B}, which holds these cards back the most. " +
-					"Chance to cast on curve: Three Colors 51% (needs {W}{U}{B}).",
+					"Chance to cast on curve: Three Colors 44% (needs {W}{U}{B}).",
 				"Add sources such as Dear Triome (50%), Black Land (50%), Fair Triome (50%), or change basics.",
 			},
 			notWant: []string{"several colors", "White Land"},
@@ -134,7 +134,7 @@ func TestColorTips(t *testing.T) {
 			deck: filledDeck(evenLands(), three),
 			want: []string{
 				"**Hard to cast for several colors at once:** no single color holds these cards back. " +
-					"Chance to cast on curve: Three Colors 61% (needs {W}{U}{B}).",
+					"Chance to cast on curve: Three Colors 54% (needs {W}{U}{B}).",
 				"in place of basics, such as Dear Triome (50%), Fair Triome (50%).",
 			},
 			notWant: []string{"Hard to cast for {", "White Land", "Black Land"},
@@ -162,7 +162,8 @@ func TestColorTips(t *testing.T) {
 	}
 }
 
-// TestCommanderCasts checks which commanders are rated, and that a hard one leads the color tip.
+// TestCommanderCasts checks which commanders are rated, and that a hard one leads the color tip. The
+// commander need not be drawn, so more of the cards seen can be lands than for a card of the deck.
 func TestCommanderCasts(t *testing.T) {
 	t.Parallel()
 	deck := castDeck(spell("Three Colors", testTriCost, 3))
@@ -175,11 +176,11 @@ func TestCommanderCasts(t *testing.T) {
 	deck.writeOdds(&out, &stats)
 	assertContainsAll(t, out.String(),
 		"- **Commander on curve, first cast:** Hard 48% (lands alone: 65%), Easy 64% (lands alone: 65%)\n",
-		"- **Hardest to cast on curve (1 cards):** Three Colors 51% (lands alone: 80%)\n")
+		"- **Hardest to cast on curve (1 cards):** Three Colors 44% (lands alone: 74%)\n")
 	tips := deck.colorTips(&stats, deck.newSuggester())
 	if len(tips) != 1 {
 		t.Fatalf("tips = %+v, want one", tips)
 	}
 	assertContainsAll(t, tips[0].text,
-		"Chance to cast on curve: your commander Hard 48% (needs {W}{U}{B}), Three Colors 51% (needs {W}{U}{B}).")
+		"Chance to cast on curve: your commander Hard 48% (needs {W}{U}{B}), Three Colors 44% (needs {W}{U}{B}).")
 }
