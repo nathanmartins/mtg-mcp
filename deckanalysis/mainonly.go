@@ -72,16 +72,21 @@ func deckColors(cards []deckCard) []scryfall.Color {
 	return slices.DeleteFunc(cardrules.WUBRG(), func(color scryfall.Color) bool { return !used[color] })
 }
 
-// curveChance returns the mean chance, weighted by copies, of having as many lands as each nonland
-// card's mana value by that turn, with the card in hand. Cards with a land face are left out, as for the hard casts.
+// curveChance returns the mean chance of having as many lands as a nonland card's mana value by that turn,
+// with the card in hand. It takes all lands as untapped: it judges how many lands a deck plays.
 func (a *Analysis) curveChance(library deckstats.Library) float64 {
-	library = library.Holding()
+	return a.meanChance(library.Holding().LandsOnCurve)
+}
+
+// meanChance returns the mean of a chance that depends on the mana value over the nonland cards, weighted
+// by copies. Cards with a land face are left out, as for the hard casts.
+func (a *Analysis) meanChance(chance func(manaValue int) float64) float64 {
 	total, copies := 0.0, 0
 	for _, card := range a.cards {
 		if card.land || cardrules.HasLandFace(card.card) {
 			continue
 		}
-		total += library.LandsOnCurve(int(card.card.CMC)) * float64(card.copies)
+		total += chance(int(card.card.CMC)) * float64(card.copies)
 		copies += card.copies
 	}
 	if copies == 0 {
@@ -137,6 +142,14 @@ func (a *Analysis) mainDeckTips(stats *manaStats) []tip {
 	return tips[:min(len(tips), maxTips)]
 }
 
+// tappedNote says what the lands that always enter tapped cost, or nothing if it is less than a point.
+func (s *manaStats) tappedNote() string {
+	if s.tappedCost*percent < 1 {
+		return ""
+	}
+	return fmt.Sprintf(", %.0f points less because of the lands that always enter tapped", s.tappedCost*percent)
+}
+
 // copies counts the copies of cards.
 func copies(cards []deckCard) int {
 	count := 0
@@ -175,8 +188,8 @@ func (a *Analysis) formatMainDeck() string {
 		tapped = " (" + strings.Join(stats.tapped, ", ") + ")"
 	}
 	_, _ = fmt.Fprintf(&out, "- **Lands:** %d; always enter tapped: %d%s, may enter tapped: %d; nonland cards "+
-		"castable on curve by the lands alone: %.0f%% on average\n", stats.library.Lands, stats.tappedCopies, tapped,
-		stats.maybeTappedCopies, a.curveChance(stats.library)*percent)
+		"castable on curve by the lands alone: %.0f%% on average%s\n", stats.library.Lands, stats.tappedCopies, tapped,
+		stats.maybeTappedCopies, a.curveChance(stats.library)*percent, stats.tappedNote())
 	a.writeOdds(&out, &stats)
 	if a.tags != nil {
 		parts := make([]string, 0, len(deckRoles()))
@@ -205,7 +218,7 @@ func (a *Analysis) formatMainDeck() string {
 	}
 
 	_, _ = fmt.Fprintf(&out, "\n*Odds count the lands of the %d-card main deck only, without the sideboard, ramp, "+
-		"card draw or mulligans, and all as untapped. They assume you are on the play: no draw on turn 1. On the "+
+		"card draw or mulligans. "+tappedOddsNote+" The odds assume you are on the play: no draw on turn 1. On the "+
 		"draw you see one card more by each turn, and the odds are a little better. The odds to cast a card are those with the card in hand. The thresholds of the tips are this server's rough "+
 		"guidance, not a published standard. Card roles come from Scryfall community tags, which may be "+
 		"incomplete; they are counts only, as there are no common targets for 60-card decks. EDHREC suggestions, "+

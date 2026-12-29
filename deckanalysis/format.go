@@ -37,6 +37,10 @@ const (
 	keepableLandsMax = 4
 )
 
+// tappedOddsNote says how the odds treat lands that enter tapped.
+const tappedOddsNote = "To cast on curve, one of the lands that pay must be untapped: a land that always enters " +
+	"tapped pays only if it was played on an earlier turn. Lands that may enter untapped count as untapped."
+
 // Impact orders the tips: what breaks the target bracket first, then the mana, roles and the rest.
 const (
 	// impactBudget is the highest, so that a long list of bracket tips cannot push the budget out.
@@ -196,7 +200,7 @@ func (a *Analysis) commanderNames() string {
 
 // bracketTips says what keeps the deck out of the target bracket.
 func (a *Analysis) bracketTips() []tip {
-	if a.estimate == nil {
+	if a.estimate == nil || a.inPauperCommander() {
 		return nil
 	}
 	var tips []tip
@@ -210,7 +214,7 @@ func (a *Analysis) bracketTips() []tip {
 // landTips compares the land count with the range for the bracket and flags tapped lands.
 func (a *Analysis) landTips(stats *manaStats, add *suggester) []tip {
 	var tips []tip
-	low, high := landRange(a.target)
+	low, high := a.landRange()
 	lands := stats.library.Lands
 	// Cheap ramp counts as half a land each.
 	ramp := a.cheapRamp()
@@ -222,20 +226,23 @@ func (a *Analysis) landTips(stats *manaStats, add *suggester) []tip {
 	}
 	switch {
 	case effective < low:
-		text := fmt.Sprintf("%s: aim for %d-%d in bracket %d (mana screw by turn %d: %.0f%%). Add %d lands",
-			counted, low, high, a.target, a.turn, stats.library.Screw(a.turn)*percent, low-effective)
+		text := fmt.Sprintf("%s: aim for %d-%d in %s (mana screw by turn %d: %.0f%%). Add %d lands",
+			counted, low, high, a.goal(), a.turn, stats.library.Screw(a.turn)*percent, low-effective)
 		if picked := add.pick(min(low-effective, maxSuggestionsPerTip), cardrules.IsLand); len(picked) > 0 {
 			text += ", e.g. " + a.formatPopular(picked)
 		}
 		tips = append(tips, tip{impactFewLands, text + "."})
 	case lands > high:
-		text := fmt.Sprintf("**Lands: %d**: aim for %d-%d in bracket %d (mana flood by turn %d: %.0f%%). Cut %d",
-			lands, low, high, a.target, a.turn, stats.library.Flood(a.turn)*percent, lands-high)
+		text := fmt.Sprintf("**Lands: %d**: aim for %d-%d in %s (mana flood by turn %d: %.0f%%). Cut %d",
+			lands, low, high, a.goal(), a.turn, stats.library.Flood(a.turn)*percent, lands-high)
 		if tapped, _ := a.split(stats.tapped); len(tapped) > 0 {
 			text += ", starting with lands that enter tapped: " +
 				strings.Join(tapped[:min(lands-high, len(tapped))], ", ")
 		}
 		tips = append(tips, tip{impactManyLand, text + "."})
+	}
+	if a.inPauperCommander() {
+		return tips // most common lands of several colors enter tapped, so there is little to swap them for
 	}
 	swap := a.tappedToSwap(stats.tapped)
 	if limit := maxTappedLands(a.target); len(stats.tapped) > limit && swap != "" {
@@ -261,19 +268,19 @@ func (a *Analysis) roleTips(add *suggester) []tip {
 	}
 	var tips []tip
 	for _, role := range deckRoles() {
-		target := role.target(a.target, a.identity)
+		target := a.roleTarget(role)
 		have := a.roleCount(role.name)
 		if target == 0 || have >= target {
 			continue
 		}
-		text := fmt.Sprintf("**%s: %d of %d** for bracket %d.", role.name, have, target, a.target)
+		text := fmt.Sprintf("**%s: %d of %d** for %s.", role.name, have, target, a.goal())
 		picked := add.pick(min(target-have, maxSuggestionsPerTip), func(card scryfall.Card) bool {
 			return !cardrules.IsLand(card) && a.hasRole(card, role)
 		})
 		if len(picked) > 0 {
 			text += " Add e.g. " + a.formatPopular(picked) + "."
 		}
-		text += fmt.Sprintf(" More: `suggest_cards_by_tag` with tag `%s`.", role.tag)
+		text += a.moreCards(role)
 		tips = append(tips, tip{impactRole + (impactColor-impactRole)*(target-have)/target, text})
 	}
 	return tips
@@ -282,7 +289,7 @@ func (a *Analysis) roleTips(add *suggester) []tip {
 // comboTips lists combos one card away that the target bracket and the money left allow, most popular
 // first. The price of the missing card is known only if it is also a popular card.
 func (a *Analysis) comboTips(add *suggester) []tip {
-	if a.combos == nil || a.target < minComboTipBracket {
+	if a.combos == nil {
 		return nil
 	}
 	var parts []string
@@ -292,7 +299,7 @@ func (a *Analysis) comboTips(add *suggester) []tip {
 			break
 		}
 		suggested := func(part string) bool { return strings.HasPrefix(part, "add "+combo.Missing+" ") }
-		if strings.HasPrefix(combo.Missing, "any card") || a.target < brackets.MinCombo && combo.Pieces() <= 2 ||
+		if strings.HasPrefix(combo.Missing, "any card") || !a.comboFits(combo) ||
 			slices.ContainsFunc(parts, suggested) {
 			continue
 		}
@@ -360,14 +367,7 @@ func (a *Analysis) format() string {
 	stats := a.manaStats()
 	var out strings.Builder
 	_, _ = fmt.Fprintf(&out, "# Deck analysis: %s\n\n", a.commanderNames())
-	source := "given"
-	if !a.targetGiven {
-		source = "the lowest the deck fits now; pass bracket to aim elsewhere"
-		if a.estimate == nil {
-			source = "default, the deck could not be estimated"
-		}
-	}
-	_, _ = fmt.Fprintf(&out, "**Target bracket:** %s (%s)\n", bracketName(a.target), source)
+	a.writeTarget(&out)
 	_, _ = fmt.Fprintf(&out, "**Main deck:** %d cards, %d lands\n", stats.library.Cards, stats.library.Lands)
 	if len(a.unknown) > 0 {
 		_, _ = fmt.Fprintf(&out, "⚠️ **Not found on Scryfall, left out:** %s\n", strings.Join(a.unknown, ", "))
@@ -389,25 +389,42 @@ func (a *Analysis) format() string {
 		_, _ = fmt.Fprintf(&out, "%d. %s\n", i+1, tip.text)
 	}
 
-	out.WriteString("\n*Role targets and land ranges are rough guidance from common Commander deck building " +
-		"advice, adjusted by bracket, not rules. Roles come from Scryfall community tags, which may be incomplete, " +
-		"and are counted for the main deck without the commanders. " +
-		"Odds count lands only, all as untapped, and a draw on every turn, as in multiplayer games; ramp, " +
-		"mulligans and commander tax are not counted. The odds to cast a card of the deck are those with the card in hand. " +
-		"Percentages after suggested cards are their share of the commander's decks on EDHREC. " +
-		"Show suggested cards with `show_cards`." + a.priceNote() + a.budgetNote() + "*\n")
+	out.WriteString("\n*" + a.guidance() +
+		"Odds count lands only, and a draw on every turn, as in multiplayer games; ramp, " +
+		"mulligans and commander tax are not counted. The odds to cast a card of the deck are those with the card in hand. " + tappedOddsNote + " " +
+		a.suggestionSource() + "Show suggested cards with `show_cards`." + a.priceNote() + a.budgetNote() + "*\n")
 	for _, note := range a.notes {
 		_, _ = fmt.Fprintf(&out, "\nℹ️ %s\n", note)
 	}
 	return out.String()
 }
 
+// writeTarget writes the bracket the tips aim at, or the format if it has no brackets.
+func (a *Analysis) writeTarget(out *strings.Builder) {
+	if a.inPauperCommander() {
+		_, _ = fmt.Fprintf(out, "**Format:** %s\n", a.deck.Format.Label)
+		return
+	}
+	source := "given"
+	if !a.targetGiven {
+		source = "the lowest the deck fits now; pass bracket to aim elsewhere"
+		if a.estimate == nil {
+			source = "default, the deck could not be estimated"
+		}
+	}
+	_, _ = fmt.Fprintf(out, "**Target bracket:** %s (%s)\n", bracketName(a.target), source)
+}
+
 func (a *Analysis) writeManaStats(out *strings.Builder, stats *manaStats) {
 	a.writeCurve(out, stats)
-	low, high := landRange(a.target)
-	_, _ = fmt.Fprintf(out, "- **Lands:** %d (rough range for bracket %d: %d-%d, cheap ramp counting half); "+
+	low, high := a.landRange()
+	_, _ = fmt.Fprintf(out, "- **Lands:** %d (rough range for %s: %d-%d, cheap ramp counting half); "+
 		"cheap ramp (mana value 2 or less): %d; always enter tapped: %d, may enter tapped: %d\n",
-		stats.library.Lands, a.target, low, high, a.cheapRamp(), len(stats.tapped), len(stats.maybeTapped))
+		stats.library.Lands, a.goal(), low, high, a.cheapRamp(), len(stats.tapped), len(stats.maybeTapped))
+	if note := stats.tappedNote(); note != "" {
+		_, _ = fmt.Fprintf(out, "- **Nonland cards castable on curve by the lands alone:** %.0f%% on average%s\n",
+			a.curveChance(stats.library)*percent, note)
+	}
 	a.writeOdds(out, stats)
 }
 
@@ -470,7 +487,7 @@ func (a *Analysis) writeRoles(out *strings.Builder) {
 	parts := make([]string, 0, len(deckRoles()))
 	for _, role := range deckRoles() {
 		have := a.roleCount(role.name)
-		target := role.target(a.target, a.identity)
+		target := a.roleTarget(role)
 		switch {
 		case target == 0:
 			parts = append(parts, fmt.Sprintf("%s %d", role.name, have))
@@ -486,12 +503,16 @@ func (a *Analysis) writeRoles(out *strings.Builder) {
 func (a *Analysis) writeOtherStats(out *strings.Builder) {
 	a.writePrices(out, "Price", a.withCommanders())
 	a.writeBudget(out)
-	if a.estimate != nil {
+	if a.estimate != nil && !a.inPauperCommander() {
 		_, _ = fmt.Fprintf(out, "- **Bracket now:** fits %s at the lowest, by Game Changers, permanent fast "+
 			"mana, extra turns, mass land denial and two-card combos (see `estimate_bracket`)\n", bracketName(a.estimate.LowestBracket()))
 	}
 	if a.combos != nil {
-		_, _ = fmt.Fprintf(out, "- **Combos:** %d in the deck, %d one card away within the colors (see "+
-			"`find_deck_combos`)\n", len(a.combos.Included), len(a.combos.MissingOne))
+		which := "(see `find_deck_combos`)"
+		if a.inPauperCommander() {
+			which = "and legal in Pauper Commander" // find_deck_combos goes by Commander legality
+		}
+		_, _ = fmt.Fprintf(out, "- **Combos:** %d in the deck, %d one card away within the colors %s\n",
+			len(a.combos.Included), len(a.combos.MissingOne), which)
 	}
 }

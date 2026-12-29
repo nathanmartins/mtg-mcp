@@ -172,6 +172,88 @@ func TestCastOnCurveAgainstAllHands(t *testing.T) {
 	}
 }
 
+// paysOnCurve reports whether the lands drawn pay the pips on curve with one that is untapped, by trying
+// each untapped land for the generic mana and for each pip.
+func paysOnCurve(lands []deckstats.ColorSet, untapped []bool, pips []deckstats.ColorSet, value int) bool {
+	needed := max(value, len(pips))
+	if len(lands) < needed || needed == 0 {
+		return needed == 0
+	}
+	without := func(sets []deckstats.ColorSet, i int) []deckstats.ColorSet {
+		return append(append([]deckstats.ColorSet{}, sets[:i]...), sets[i+1:]...)
+	}
+	for i, land := range lands {
+		if !untapped[i] {
+			continue
+		}
+		if len(pips) < needed && payable(without(lands, i), pips) {
+			return true
+		}
+		for j, pip := range pips {
+			if land&pip != 0 && payable(without(lands, i), without(pips, j)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// castTappedByCounting is castByCounting with the first of the lands, as many as tapped, entering tapped.
+func castTappedByCounting(
+	library deckstats.Library, lands []deckstats.ColorSet, tapped int, pips []deckstats.ColorSet, value int,
+) float64 {
+	hands, castable := 0, 0
+	for hand := range uint(1) << library.Cards {
+		if bits.OnesCount(hand) != library.Seen(value) {
+			continue
+		}
+		hands++
+		var drawn []deckstats.ColorSet
+		var untapped []bool
+		for i, land := range lands {
+			if hand&(1<<i) != 0 {
+				drawn, untapped = append(drawn, land), append(untapped, i >= tapped)
+			}
+		}
+		if paysOnCurve(drawn, untapped, pips, value) {
+			castable++
+		}
+	}
+	return float64(castable) / float64(hands)
+}
+
+func TestCastOnCurveTappedAgainstAllHands(t *testing.T) {
+	t.Parallel()
+	lands := []deckstats.ColorSet{white | blue, blue | black, colorless, white, blue, blue, white | blue | black, 0}
+	count := func(some []deckstats.ColorSet) landCounts {
+		counts := landCounts{}
+		for _, land := range some {
+			counts[land]++
+		}
+		return counts
+	}
+	costs := [][]deckstats.ColorSet{
+		nil, {blue}, {colorless}, {blue, blue}, {white, blue}, {white | blue, blue | black}, {white, blue, black},
+	}
+	for _, library := range []deckstats.Library{
+		{Cards: 13, Lands: len(lands), OnThePlay: true},
+		{Cards: 12, Lands: len(lands)},
+	} {
+		for _, tapped := range []int{0, 1, 3, 5, len(lands)} {
+			for _, pips := range costs {
+				for value := range 5 {
+					want := castTappedByCounting(library, lands, tapped, pips, value)
+					got := library.CastOnCurveTapped(count(lands), count(lands[:tapped]), pips, value)
+					if !near(got, want) {
+						t.Errorf("%d cards, %d tapped, pips %v, mana value %d: got %.12f, want %.12f",
+							library.Cards, tapped, pips, value, got, want)
+					}
+				}
+			}
+		}
+	}
+}
+
 // TestCastOnCurveLargeLibrary checks that the odds stay finite where the number of hands does not fit
 // a float.
 func TestCastOnCurveLargeLibrary(t *testing.T) {

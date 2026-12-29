@@ -50,6 +50,10 @@ type Variant struct {
 // Legalities tells in which formats a combo is legal.
 type Legalities struct {
 	Commander bool `json:"commander"`
+	// PauperCommander allows one uncommon creature, as the commander; PauperCommanderMain tells whether all
+	// cards may be among the other 99.
+	PauperCommander     bool `json:"pauperCommander"`
+	PauperCommanderMain bool `json:"pauperCommanderMain"`
 }
 
 // CardUse is a card a combo needs, with the zones it may start in and the state it must be in.

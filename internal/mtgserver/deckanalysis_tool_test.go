@@ -148,7 +148,8 @@ func TestHandleAnalyzeMainDeck(t *testing.T) {
 				"**Hard to cast for {R}:** 2 of 17 lands make {R}, which holds these cards back the most. " +
 					"Chance to cast on curve: Lightning Bolt",
 				"**5 lands always enter tapped**: Coral Atoll, Halimar Depths.",
-				"all as untapped. They assume you are on the play",
+				"one of the lands that pay must be untapped", "The odds assume you are on the play",
+				"60% on average, 6 points less because of the lands that always enter tapped",
 				"call `search_combos` with `format` pauper",
 			},
 			notWant: []string{"Target bracket", "/10", "Popular with", "Cut candidates", "Combos one card away",
@@ -201,9 +202,9 @@ func TestHandleAnalyzeMainDeckRejects(t *testing.T) {
 		args map[string]any
 		want string
 	}{
-		"Pauper Commander": {
-			map[string]any{paramFormat: formats.PauperCommander, paramCommander: anTalrand},
-			"cannot analyze Pauper Commander decks yet",
+		"a bracket in Pauper Commander": {
+			map[string]any{paramFormat: formats.PauperCommander, paramCommander: anTalrand, paramBracket: 3.0},
+			"brackets are for Commander decks, not Pauper Commander",
 		},
 		"Gladiator": {map[string]any{paramFormat: gladiator(t).Name}, "cannot analyze Gladiator decks yet"},
 		"PreDH":     {map[string]any{paramFormat: "predh"}, "accepted: standard, pioneer"},
@@ -250,9 +251,9 @@ func TestHandleAnalyzeLinkedMainDeck(t *testing.T) {
 			"# Deck analysis: Legacy deck", "**Format:** Legacy, as given",
 			"⚠️ **Not a Legacy deck:** its format on Archidekt is Pauper",
 		}, false},
-		"Pauper Commander": {17, nil, []string{
-			`"Blue" is a Pauper Commander deck`, "Pass format commander to analyze it",
-		}, true},
+		"Pauper Commander": {17, map[string]any{paramCommander: anTalrand}, []string{
+			"# Deck analysis: Talrand, Sky Summoner", "**Format:** Pauper Commander", "**Deck:** Blue — Archidekt",
+		}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -274,6 +275,38 @@ func TestHandleAnalyzeLinkedMainDeck(t *testing.T) {
 	}
 }
 
+// TestHandleAnalyzePauperCommander checks that the format gets no brackets and no EDHREC data.
+func TestHandleAnalyzePauperCommander(t *testing.T) {
+	t.Parallel()
+	fixture := &analysisFixture{}
+	text, failed := analyzeText(t, fixture.server(t), map[string]any{
+		paramCommander: anTalrand, argDecklist: analysisDecklist(), paramFormat: formats.PauperCommander,
+	})
+	if failed {
+		t.Fatalf("error result: %s", text)
+	}
+	assertContainsAll(
+		t,
+		text,
+		"**Format:** Pauper Commander\n",
+		"rough range for Pauper Commander: 36-39",
+		"of 10** for Pauper Commander. Find some: `search_cards` with `otag:ramp legal:paupercommander id<=u -t:land`.",
+		"-otag:cantrip",
+		"Board wipes 0 ·",
+		"within the colors and legal in Pauper Commander",
+		"EDHREC only has decks of regular Commander",
+	)
+	for _, unwanted := range []string{"racket now", "Target bracket", "bracket 0", "Popular with", "Cut candidates",
+		toolSuggestCardsByTag, "Percentages"} {
+		if strings.Contains(text, unwanted) {
+			t.Errorf("output contains %q:\n%s", unwanted, text)
+		}
+	}
+	if fixture.edhrec.Load() != 0 {
+		t.Errorf("%d requests to EDHREC, want none", fixture.edhrec.Load())
+	}
+}
+
 func TestAnalyzedFormat(t *testing.T) {
 	t.Parallel()
 	modern, err := formats.Find("modern", formats.OnScryfall)
@@ -285,8 +318,11 @@ func TestAnalyzedFormat(t *testing.T) {
 		linked *decklist.Deck
 		want   string
 	}{
-		"a pasted deck":              {formats.Format{}, nil, defaultFormat},
-		"a linked Pauper deck":       {formats.Format{}, &decklist.Deck{FormatName: testPauper}, testPauper},
+		"a pasted deck":        {formats.Format{}, nil, defaultFormat},
+		"a linked Pauper deck": {formats.Format{}, &decklist.Deck{FormatName: testPauper}, testPauper},
+		"a linked PDH deck": {
+			formats.Format{}, &decklist.Deck{FormatName: formats.PauperCommander}, formats.PauperCommander,
+		},
 		"a linked Tiny Leaders deck": {formats.Format{}, &decklist.Deck{FormatName: "tlr"}, defaultFormat},
 		"a linked Gladiator deck":    {formats.Format{}, &decklist.Deck{FormatName: gladiator(t).Name}, defaultFormat},
 		"no format on the site":      {formats.Format{}, &decklist.Deck{}, defaultFormat},

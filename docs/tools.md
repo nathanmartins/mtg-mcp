@@ -13,7 +13,7 @@ A different value is rejected with the list of accepted ones.
 | `search_combos` | `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `commander`, `predh`, `oathbreaker`, `brawl`, `alchemy`, `premodern` |
 | `search_archidekt_decks` | All known formats except `oldschool` |
 | `search_moxfield_decks` | All known formats |
-| `validate_deck` | `commander`, `paupercommander` and every format without a commander except `gladiator` |
+| `validate_deck`, `analyze_deck` | `commander`, `paupercommander` and every format without a commander except `gladiator` |
 
 Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `commander`, `paupercommander`, `duel`,
 `predh`, `oathbreaker`, `tlr` (Tiny Leaders), `brawl`, `standardbrawl`, `historic`, `timeless`, `alchemy`, `gladiator`,
@@ -296,7 +296,7 @@ Volunteers maintain the tags, so they may be incomplete; the output says so.
         - Cards whose colors lower the chance by 15 points or more, compared with the lands alone, are flagged
         - The tips name the color that holds these cards back the most.
           If several do so about equally, the tips recommend lands that make two or more of them
-        - Ramp, mulligans and lands that enter tapped are not counted
+        - Ramp and mulligans are not counted; lands that enter tapped are
     - Prices:
         - Optional `price_market`: `cardmarket` in euros or `tcgplayer` in US dollars.
           Without it, the `--price-market` setting decides. If that is not set either, the output shows both totals,
@@ -327,6 +327,9 @@ Volunteers maintain the tags, so they may be incomplete; the output says so.
           lands making each color against the colored pips, opening hand odds and the price
         - The chance to cast each commander on curve for the first time, without commander tax.
           Commanders of mana value 7 or more are left out: they rarely come from the land drops alone
+        - The odds to cast on curve take into account that a land that always enters tapped cannot pay on the turn
+          it is played. Lands that may enter untapped count as untapped. The output says how much the tapped lands cost.
+          Evolving Wilds and other lands that fetch a tapped land count as tapped
         - Card roles from Scryfall's community tags: ramp, card draw, spot removal, board wipes, counterspells,
           tutors and protection, against rough targets for the bracket. The output says they are guidance
         - Tips: what keeps the deck out of the target bracket, too few or too many lands, colors with too few
@@ -351,9 +354,18 @@ Volunteers maintain the tags, so they may be incomplete; the output says so.
         - No brackets, Game Changers, EDHREC suggestions or Commander Spellbook requests; the output points to
           `search_combos` with `format` for combos
         - Requests: the deck site, Scryfall's card collection and the tag data
-    - Pauper Commander and the other Commander-like formats are rejected as `format`, since the Commander advice
-      does not fit them. A linked Pauper Commander deck is rejected too, unless `format` is `commander`;
-      a linked deck in another Commander-like format is analyzed as a Commander deck, as before, and the output says so
+    - `paupercommander`:
+        - The Commander stats and tips, without what the format lacks: no brackets, and no EDHREC data,
+          which only covers regular Commander. So no cards are named to add or to cut
+        - Land range and role targets are this server's rough guidance: 36-39 lands, 10 ramp, 10 card draw and
+          8 spot removal; the other roles are only counted.
+          A tip on a role gives the `search_cards` query that finds legal cards for it
+        - Combos one card away are listed only if Commander Spellbook knows them as legal in Pauper Commander:
+          every card common, except for the deck's own commander
+        - Tapped lands get no tip, only their cost in the odds: most common lands of several colors enter tapped
+        - The deck's legality is not checked; `validate_deck` does that
+    - The other Commander-like formats are rejected as `format`, since the Commander advice does not fit them;
+      a linked deck in one of them is analyzed as a Commander deck, as before, and the output says so
 
 ### Partial card names
 

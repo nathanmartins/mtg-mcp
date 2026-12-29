@@ -1,6 +1,7 @@
 // Package deckanalysis analyzes a Magic: The Gathering deck and suggests upgrades. For a Commander deck
 // it counts card roles against targets for the bracket, checks the mana base, finds combos one card
-// away and suggests popular cards it lacks; for a deck of a format without a commander, such as
+// away and suggests popular cards it lacks; for a Pauper Commander deck it does so without brackets and
+// popular cards; for a deck of a format without a commander, such as
 // Pauper or Modern, it checks the mana base for the real deck size. Both get the price and, with a
 // budget, what to replace. The report is written for an assistant that serves the mtg-mcp tools, and
 // names them where they help further.
@@ -50,7 +51,7 @@ type Analyzer struct {
 // Deck is the deck to analyze.
 type Deck struct {
 	// Format is the format the deck is analyzed by; the zero value means Commander. Formats with a
-	// commander other than Commander get the Commander advice.
+	// commander other than Commander and Pauper Commander get the Commander advice.
 	Format formats.Format
 	// FormatSource says where the format came from, for the report of a deck without a commander.
 	FormatSource FormatSource
@@ -82,7 +83,7 @@ type Options struct {
 	// Turn is the turn for the mana screw and flood odds, from 1 to MaxTurn; 0 means DefaultTurn.
 	Turn int
 	// Bracket is the Commander bracket the tips aim at, from 1 to 5; 0 means the lowest bracket the
-	// deck fits now, as Commander Spellbook estimates it.
+	// deck fits now, as Commander Spellbook estimates it. Pauper Commander has no brackets and ignores it.
 	Bracket int
 	// Market is the marketplace of the prices; the zero value shows both.
 	Market prices.Market
@@ -159,7 +160,7 @@ func (az *Analyzer) Analyze(ctx context.Context, deck Deck, options Options) (*A
 	a.commanders = deck.Commanders
 	a.identity = cardrules.CombinedColorIdentity(a.commanders[0], a.commanders[len(a.commanders)-1])
 
-	if az.CommanderPage != nil {
+	if az.CommanderPage != nil && !a.inPauperCommander() {
 		az.loadPopularCards(ctx, a)
 	}
 	candidates := a.candidateNames()
@@ -173,7 +174,7 @@ func (az *Analyzer) Analyze(ctx context.Context, deck Deck, options Options) (*A
 		a.notef("Card roles were not counted: the Scryfall tag data could not be loaded (%v).", err)
 	}
 	az.loadCombos(ctx, a)
-	if !a.targetGiven {
+	if !a.targetGiven && !a.inPauperCommander() {
 		a.target = bracketClash
 		if a.estimate != nil {
 			a.target = a.estimate.LowestBracket()
@@ -301,7 +302,11 @@ func (az *Analyzer) loadCombos(ctx context.Context, a *Analysis) {
 		a.estimate, err = az.Spellbook.EstimateBracket(ctx, deck)
 	}
 	if err != nil {
-		a.notef("No bracket estimate or combos: Commander Spellbook did not answer (%v).", err)
+		missing := "bracket estimate or combos"
+		if a.inPauperCommander() {
+			missing = "combos"
+		}
+		a.notef("No %s: Commander Spellbook did not answer (%v).", missing, err)
 		return
 	}
 	identity := "C"
@@ -310,6 +315,12 @@ func (az *Analyzer) loadCombos(ctx context.Context, a *Analysis) {
 	}
 	if a.combos, err = az.Spellbook.FindDeckCombosWithin(ctx, deck, a.estimate.Cards, identity); err != nil {
 		a.notef("No combos one card away: Commander Spellbook did not answer (%v).", err)
+		return
+	}
+	if a.inPauperCommander() {
+		a.combos.MissingOne = slices.DeleteFunc(a.combos.MissingOne, func(combo spellbook.DeckCombo) bool {
+			return !a.legalInPauperCommander(&combo)
+		})
 	}
 }
 
