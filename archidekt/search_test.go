@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/nathanmartins/mtg-mcp/v4/formats"
+	"github.com/nathanmartins/mtg-mcp/v4/httpx"
 )
 
 // syntheticArchidektPage builds a full 60-deck upstream page whose deck names
@@ -281,8 +282,8 @@ func TestSearchDecksSendsOrderByAndBracket(t *testing.T) {
 	var gotQuery string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotQuery = r.URL.RawQuery
-		if ua := r.Header.Get("User-Agent"); ua != "MTG-Commander-MCP-Server/1.0" {
-			t.Errorf("User-Agent = %q, want MTG-Commander-MCP-Server/1.0", ua)
+		if ua := r.Header.Get("User-Agent"); ua != httpx.UserAgent {
+			t.Errorf("User-Agent = %q, want %v", ua, httpx.UserAgent)
 		}
 		if accept := r.Header.Get("Accept"); accept != "application/json" {
 			t.Errorf("Accept = %q, want application/json", accept)

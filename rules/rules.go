@@ -270,7 +270,7 @@ func rulesHTTPGet(ctx context.Context, rawURL string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("build request: %w", err)
 	}
-	req.Header.Set("User-Agent", "MTG-Commander-MCP-Server/1.0")
+	req.Header.Set("User-Agent", httpx.UserAgent)
 	req.Header.Set("Accept", "text/plain, text/html")
 
 	client := &http.Client{Timeout: rulesHTTPTimeout}

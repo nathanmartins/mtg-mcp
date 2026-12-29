@@ -13,6 +13,9 @@ import (
 	"time"
 )
 
+// UserAgent identifies mtg-mcp to the APIs it calls, as Scryfall and others ask clients to do.
+const UserAgent = "mtg-mcp (+https://github.com/nathanmartins/mtg-mcp)"
+
 // errInvalidURL reports a URL Get refuses: unparseable or not https.
 var errInvalidURL = errors.New("invalid or non-HTTPS URL")
 
@@ -81,7 +84,7 @@ func send(ctx context.Context, client *http.Client, method, rawURL string, body 
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	req.Header.Set("User-Agent", "MTG-Commander-MCP-Server/1.0")
+	req.Header.Set("User-Agent", UserAgent)
 	req.Header.Set("Accept", "application/json")
 
 	resp, err := client.Do(req)

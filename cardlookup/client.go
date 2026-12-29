@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/BlueMonday/go-scryfall"
+	"github.com/nathanmartins/mtg-mcp/v4/httpx"
 	"go.uber.org/ratelimit"
 )
 
@@ -16,8 +17,6 @@ const (
 	// (other endpoints allow ten). Exceeding them earns HTTP 429 and, if repeated, a network
 	// block, so the stricter rate applies to every request.
 	scryfallRequestsPerSecond = 2
-	// scryfallUserAgent identifies this application, as Scryfall asks API clients to do.
-	scryfallUserAgent = "MTG-Commander-MCP-Server/1.0"
 )
 
 // scryfallLimiter is shared by every Scryfall client in the process: Scryfall limits by client
@@ -32,7 +31,7 @@ func newScryfallLimiter() ratelimit.Limiter {
 
 // New returns a caching Scryfall client that respects the shared rate limit.
 func New() (*Client, error) {
-	client, err := scryfall.NewClient(scryfall.WithLimiter(scryfallLimiter), scryfall.WithUserAgent(scryfallUserAgent))
+	client, err := scryfall.NewClient(scryfall.WithLimiter(scryfallLimiter), scryfall.WithUserAgent(httpx.UserAgent))
 	if err != nil {
 		return nil, fmt.Errorf("create Scryfall client: %w", err)
 	}

@@ -49,8 +49,8 @@ func TestGet(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				// Check headers if requested
 				if tt.checkHeaders {
-					if ua := r.Header.Get("User-Agent"); ua != "MTG-Commander-MCP-Server/1.0" {
-						t.Errorf("User-Agent = %v, want MTG-Commander-MCP-Server/1.0", ua)
+					if ua := r.Header.Get("User-Agent"); ua != UserAgent {
+						t.Errorf("User-Agent = %v, want %v", ua, UserAgent)
 					}
 					if accept := r.Header.Get("Accept"); accept != "application/json" {
 						t.Errorf("Accept = %v, want application/json", accept)

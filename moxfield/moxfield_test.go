@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/nathanmartins/mtg-mcp/v4/httpx"
 )
 
 func TestExtractPublicID(t *testing.T) {
@@ -117,8 +119,8 @@ func TestGetDeck(t *testing.T) {
 			t.Parallel()
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if tt.checkHeaders {
-					if ua := r.Header.Get("User-Agent"); ua != "MTG-Commander-MCP-Server/1.0" {
-						t.Errorf("User-Agent = %v, want MTG-Commander-MCP-Server/1.0", ua)
+					if ua := r.Header.Get("User-Agent"); ua != httpx.UserAgent {
+						t.Errorf("User-Agent = %v, want %v", ua, httpx.UserAgent)
 					}
 				}
 
