@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/BlueMonday/go-scryfall"
 	"github.com/mark3labs/mcp-go/mcp"
@@ -536,15 +537,16 @@ func parseTextDecklist(decklistStr string) ([]string, error) {
 }
 
 // parseCardLine extracts card name and quantity from a line (e.g., "4 Lightning Bolt" -> ("Lightning Bolt", 4)).
+// Any white space separates them: rows copied from a spreadsheet have a tab.
 func parseCardLine(line string) (string, int) {
-	parts := strings.SplitN(line, " ", defaultSplitLimit)
-	if len(parts) != defaultSplitLimit {
+	end := strings.IndexFunc(line, unicode.IsSpace)
+	if end < 0 {
 		return line, 1
 	}
 
 	var qty int
-	if _, scanErr := fmt.Sscanf(parts[0], "%d", &qty); scanErr == nil && qty > 0 {
-		return strings.TrimSpace(parts[1]), qty
+	if _, scanErr := fmt.Sscanf(line[:end], "%d", &qty); scanErr == nil && qty > 0 {
+		return strings.TrimSpace(line[end:]), qty
 	}
 
 	return line, 1

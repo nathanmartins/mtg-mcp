@@ -21,7 +21,6 @@ import (
 
 const (
 	maxSearchLimit               = 50
-	defaultSplitLimit            = 2
 	maxPageSize                  = 100
 	deckValidationBasicCardCount = 99
 	deckValidationCommanderCount = 100
