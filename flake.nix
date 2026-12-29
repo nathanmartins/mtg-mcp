@@ -1,5 +1,5 @@
 {
-  description = "mtg-mcp";
+  description = "MTG MCP Server: Magic: The Gathering tools for AI assistants";
 
   # nixpkgs' default `go` stays on the release's original major; go.mod needs 1.27, so this uses
   # buildGo127Module. Consumers can point this input at their own nixpkgs with `follows`.
@@ -38,6 +38,7 @@
           # Some tests need the network, which the build sandbox doesn't have.
           doCheck = false;
           meta.mainProgram = "mtg-mcp";
+          meta.description = "MCP server for Magic: The Gathering card data, decks and deck analysis";
         };
       });
     };
