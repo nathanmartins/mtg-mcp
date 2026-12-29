@@ -16,9 +16,11 @@ Change this file only when a PR is about agent guidance.
 
 - Go MCP server for Magic: The Gathering Commander; Go version and module path are in `go.mod`.
 - `cmd/mtg-mcp` is the entrypoint.
-- `internal/` has one client package per upstream API (Scryfall, Moxfield, Archidekt, EDHREC, Commander Spellbook).
+- The module root has importable packages: one client per upstream API (`cardlookup` for Scryfall, `moxfield`,
+  `archidekt`, `edhrec`, `spellbook`), plus card rules, prices and deck analysis.
+  Their exported API is public: changing it breaks other programs and needs a major version.
 - `internal/mtgserver` exposes them as MCP tools and resources.
-- To add a tool or resource, follow "Adding New Tools" in the README.
+- To add a tool or resource, follow "Adding New Tools" in [CONTRIBUTING.md](CONTRIBUTING.md).
 - Every new tool name goes in the expected list in `internal/mtgserver/server_test.go`.
 
 ## Checks
