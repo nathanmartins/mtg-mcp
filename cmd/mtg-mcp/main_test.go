@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"runtime/debug"
 	"strings"
 	"testing"
 
@@ -100,5 +101,44 @@ func TestParseOptionsUnknownPriceMarket(t *testing.T) {
 		if !strings.Contains(output.String(), want) {
 			t.Errorf("message = %q, want it to name %s", output.String(), want)
 		}
+	}
+}
+
+func TestBuildWithBuildInfo(t *testing.T) {
+	t.Parallel()
+	const release = "4.3.0"
+	vcs := []debug.BuildSetting{
+		{Key: "vcs.revision", Value: "abc123"},
+		{Key: "vcs.time", Value: "2026-12-29T22:14:25Z"},
+	}
+	defaults := build{version: "dev", commit: "none", date: "unknown"}
+	tests := map[string]struct {
+		start build
+		info  debug.BuildInfo
+		want  build
+	}{
+		"go install": {
+			start: defaults,
+			info:  debug.BuildInfo{Main: debug.Module{Version: "v4.3.0"}},
+			want:  build{version: release, commit: "none", date: "unknown"},
+		},
+		"local build": {
+			start: defaults,
+			info:  debug.BuildInfo{Main: debug.Module{Version: "(devel)"}, Settings: vcs},
+			want:  build{version: "dev", commit: "abc123", date: "2026-12-29T22:14:25Z"},
+		},
+		"ldflags win": {
+			start: build{version: release, commit: "5ce0586", date: "2026-12-29"},
+			info:  debug.BuildInfo{Main: debug.Module{Version: "v9.9.9"}, Settings: vcs},
+			want:  build{version: release, commit: "5ce0586", date: "2026-12-29"},
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := tt.start.withBuildInfo(&tt.info); got != tt.want {
+				t.Errorf("withBuildInfo() = %+v, want %+v", got, tt.want)
+			}
+		})
 	}
 }

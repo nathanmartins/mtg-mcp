@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
+	"strings"
 
 	"github.com/mark3labs/mcp-go/server"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/mtgserver"
@@ -24,6 +26,31 @@ var (
 	commit    = "none"
 	buildDate = "unknown"
 )
+
+// build describes the binary for --version, the log and MCP clients.
+type build struct {
+	version, commit, date string
+}
+
+// withBuildInfo fills in what -ldflags left at its default from the build info Go records, so a
+// binary built by go install still names its release. A local build reports its module version as
+// "(devel)", which is kept out.
+func (b build) withBuildInfo(info *debug.BuildInfo) build {
+	if b.version == "dev" {
+		if v, ok := strings.CutPrefix(info.Main.Version, "v"); ok {
+			b.version = v
+		}
+	}
+	for _, setting := range info.Settings {
+		switch {
+		case setting.Key == "vcs.revision" && b.commit == "none":
+			b.commit = setting.Value
+		case setting.Key == "vcs.time" && b.date == "unknown":
+			b.date = setting.Value
+		}
+	}
+	return b
+}
 
 // logFileEnv overrides the default log file path, for setups such as Docker where passing a
 // flag is awkward. The --log-file flag wins over it.
@@ -86,9 +113,15 @@ func main() {
 		os.Exit(exitUsage)
 	}
 
+	about := build{version: version, commit: commit, date: buildDate}
+	if info, ok := debug.ReadBuildInfo(); ok {
+		about = about.withBuildInfo(info)
+	}
+
 	// Handled before logger init so --version prints cleanly to stdout.
 	if opts.showVersion {
-		_, _ = fmt.Fprintf(os.Stdout, "mtg-mcp version %s (commit: %s, built: %s)\n", version, commit, buildDate)
+		_, _ = fmt.Fprintf(os.Stdout, "mtg-mcp version %s (commit: %s, built: %s)\n", about.version, about.commit,
+			about.date)
 		return
 	}
 
@@ -104,9 +137,9 @@ func main() {
 	}
 
 	log.Info().
-		Str("version", version).
-		Str("commit", commit).
-		Str("build_date", buildDate).
+		Str("version", about.version).
+		Str("commit", about.commit).
+		Str("build_date", about.date).
 		Msg("Initializing MTG Commander MCP Server")
 
 	mtgServer, err := mtgserver.New(mtgserver.WithPriceMarket(opts.priceMarket))
@@ -116,7 +149,7 @@ func main() {
 
 	mcpServer := server.NewMCPServer(
 		"MTG Commander Assistant",
-		version,               // the build version, so clients and bug reports see the real release
+		about.version,         // the build version, so clients and bug reports see the real release
 		server.WithRecovery(), // Add panic recovery middleware
 		server.WithInstructions(mtgserver.Instructions()),
 	)
