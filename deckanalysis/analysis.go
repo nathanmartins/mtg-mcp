@@ -56,6 +56,9 @@ type Deck struct {
 	FormatSource FormatSource
 	// Commanders holds one or two cards in a format with a commander, and none otherwise.
 	Commanders []scryfall.Card
+	// CommanderNames holds the commanders as the decklist or the caller names them. A popular card
+	// that matches one of these names or a card of Main counts as in the deck already.
+	CommanderNames []string
 	// Main holds the other cards, one name per copy, without the commanders. Sideboard is analyzed
 	// only for a deck without a commander, and priced but left out of the odds.
 	Main      []string
@@ -227,8 +230,7 @@ func (az *Analyzer) loadPopularCards(ctx context.Context, a *Analysis) {
 // has reports whether the deck holds the card, as a commander or in the main deck.
 func (a *Analysis) has(name string) bool {
 	same := func(other string) bool { return cardlookup.SameName(other, name) }
-	isCommander := func(card scryfall.Card) bool { return same(card.Name) }
-	return slices.ContainsFunc(a.commanders, isCommander) || slices.ContainsFunc(a.deck.Main, same)
+	return slices.ContainsFunc(a.deck.CommanderNames, same) || slices.ContainsFunc(a.deck.Main, same)
 }
 
 // candidateNames returns the most played EDHREC cards that the deck lacks.

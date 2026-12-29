@@ -139,7 +139,7 @@ func (s *Server) analyzeDeck(ctx context.Context, request mcp.CallToolRequest) (
 		return "", errEmptyDecklist
 	}
 
-	input := deckanalysis.Deck{Format: deck.format, Sideboard: deck.sideboard}
+	input := deckanalysis.Deck{Format: deck.format, CommanderNames: deck.commanders, Sideboard: deck.sideboard}
 	if !deck.format.OrCommander().HasCommander {
 		if target > 0 {
 			return "", fmt.Errorf("%w %s: brackets are for Commander decks, not %s", errInvalid, paramBracket,
