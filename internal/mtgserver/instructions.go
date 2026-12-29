@@ -14,6 +14,7 @@ import (
 func Instructions() string {
 	return "Tools for Magic: The Gathering cards, rules, prices, decks and combos.\n\n" +
 		"Reading cards: " + readCardsHint() + "\n\n" +
+		"Listing cards: " + listCardsHint() + "\n\n" +
 		"Choosing between cards: " + showChoicesHint() + "\n\n" +
 		"Card names: if the user gives only part of a name, pass it to `get_card_details`, which finds all cards " +
 		"that fit. A single match is used; say which card it is. If several fit, let the user choose as above. " +
@@ -48,13 +49,21 @@ func countManaHint() string {
 func readCardsNote() string {
 	return "\n*These are card names without their text. Before you suggest any of them, or how they work together, " +
 		"read the cards: one `search_cards` query with (!\"Card A\" or !\"Card B\") and limit 50 returns their texts. Check " +
-		"each interaction against the exact words, not from memory. " + countManaHint() + "*\n"
+		"each interaction against the exact words, not from memory. " + countManaHint() + " Show the cards you list " +
+		"with `show_cards`.*\n"
 }
 
 // comboStepsNote adds to readCardsNote where the steps of a listed combo are.
 func comboStepsNote() string {
 	return readCardsNote() + "\n*For the steps and prerequisites of a combo listed here, call `search_combos` with its " +
 		"cards; do not make them up. A combo that no tool lists is unverified: say so if you suggest one.*\n"
+}
+
+// listCardsHint tells the client to show the cards of an answer. The drafts of a deck are left out, as in
+// showDeckHint.
+func listCardsHint() string {
+	return "Whenever your answer lists several cards, such as search results, suggestions, cuts or combo pieces, " +
+		"also show them with one `show_cards` call if you can. Drafts of a deck are the exception."
 }
 
 // showChoicesHint tells the client to show the cards before it asks which one is meant: the user may

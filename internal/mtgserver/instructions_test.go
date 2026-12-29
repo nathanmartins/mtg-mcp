@@ -17,7 +17,7 @@ func TestInstructions(t *testing.T) {
 	if len(text) > maxLength {
 		t.Errorf("instructions have %d bytes, want at most %d", len(text), maxLength)
 	}
-	assertContainsAll(t, text, "Reading cards: "+readCardsHint(), countManaHint(),
+	assertContainsAll(t, text, "Reading cards: "+readCardsHint(), countManaHint(), "Listing cards: "+listCardsHint(),
 		"Bracket 1 (Exhibition): theme before power;", "Bracket 2 (Battlecruiser): ", "Bracket 3 (Clash): ",
 		"Bracket 4 (High-Power): ", "Bracket 5 (Unlimited): the strongest deck you can build, cEDH included. ",
 		"unless they already named one", "Then call `analyze_deck`",
