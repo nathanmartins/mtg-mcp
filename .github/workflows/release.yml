@@ -1,0 +1,86 @@
+name: Release
+
+# Cuts a release on demand: refreshes the Nix vendorHash, runs CI, tags the next version and publishes
+# it. Tagging here, after the Nix job, keeps every tag buildable with `nix build`.
+on: # yamllint disable-line rule:truthy
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to tag, such as v4.3.0. Leave empty to derive it from the commit types.
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash -Eeuo pipefail {0}
+
+# Not "release": concurrency groups ignore case and would clash with the called workflows' groups.
+concurrency:
+  group: cut-release
+  cancel-in-progress: false
+
+jobs:
+  nix:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/nix.yml
+
+  ci:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yaml
+
+  tag:
+    name: Tag the next version
+    needs: [nix, ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.next.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.nix.outputs.sha }}
+          fetch-depth: 0
+
+      # A breaking change (type!:) bumps the major, feat the minor, fix or perf the patch.
+      # Other commit types alone cut no release.
+      - name: Work out the next version
+        id: next
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          last="$(git describe --tags --abbrev=0 --match 'v[0-9]*')"
+          if [[ -n $VERSION ]]; then
+            if [[ ! $VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::version must look like v1.2.3, got $VERSION"
+              exit 1
+            fi
+            next="$VERSION"
+          else
+            subjects="$(git log --format=%s "$last..HEAD")"
+            IFS=. read -r major minor patch <<<"${last#v}"
+            if grep -qE '^[a-z]+(\([^)]*\))?!:' <<<"$subjects"; then
+              next="v$((major + 1)).0.0"
+            elif grep -qE '^feat(\([^)]*\))?:' <<<"$subjects"; then
+              next="v$major.$((minor + 1)).0"
+            elif grep -qE '^(fix|perf)(\([^)]*\))?:' <<<"$subjects"; then
+              next="v$major.$minor.$((patch + 1))"
+            else
+              echo "::notice::No feat, fix or breaking commit since $last; nothing to release."
+              exit 0
+            fi
+          fi
+          git tag "$next"
+          git push origin "$next"
+          echo "::notice::Tagged $next (previous: $last)"
+          echo "tag=$next" >>"$GITHUB_OUTPUT"
+
+  # A tag pushed with GITHUB_TOKEN starts no workflow, so publish from here.
+  publish:
+    needs: tag
+    if: needs.tag.outputs.tag != ''
+    uses: ./.github/workflows/cd.yaml
+    with:
+      tag: ${{ needs.tag.outputs.tag }}

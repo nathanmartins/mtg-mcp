@@ -1,7 +1,13 @@
 name: CD
 
 on: # yamllint disable-line rule:truthy
-  workflow_dispatch:
+  # The Release workflow calls this with the tag it pushed; it has run CI already.
+  workflow_call:
+    inputs:
+      tag:
+        description: The tag to publish.
+        required: true
+        type: string
   push:
     tags:
       - '**'
@@ -20,15 +26,18 @@ defaults:
 jobs:
 
   run-ci:
+    if: inputs.tag == ''
     uses: ./.github/workflows/ci.yaml
 
   goreleaser:
     needs: run-ci
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.tag || github.ref }}
           fetch-depth: 0
 
       - name: Set up Go

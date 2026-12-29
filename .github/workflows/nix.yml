@@ -2,6 +2,12 @@ name: Nix
 
 on: # yamllint disable-line rule:truthy
   workflow_dispatch:
+  # The Release workflow builds first, so a tag never lands before the vendorHash fix.
+  workflow_call:
+    outputs:
+      sha:
+        description: The commit that builds, after any vendorHash fix.
+        value: ${{ jobs.build.outputs.sha }}
   # After a merge, not on every PR commit, to save CI minutes.
   push:
     branches: [main]
@@ -21,8 +27,9 @@ defaults:
   run:
     shell: bash -Eeuo pipefail {0}
 
+# Fixed name, so a push run and a Release run never refresh the hash at the same time.
 concurrency:
-  group: ${{ github.workflow }}
+  group: nix
   cancel-in-progress: false
 
 jobs:
@@ -30,6 +37,8 @@ jobs:
     name: Build flake
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      sha: ${{ steps.head.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -56,3 +65,7 @@ jobs:
           # Another merge may have landed while this ran.
           git pull --rebase
           git push
+
+      - name: Report the commit that builds
+        id: head
+        run: echo "sha=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
