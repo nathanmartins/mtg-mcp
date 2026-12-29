@@ -12,6 +12,7 @@ import (
 	"github.com/BlueMonday/go-scryfall"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardrules"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardtags"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/decklist"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/logging"
@@ -323,7 +324,7 @@ func (s *Server) readSuggestionTarget(ctx context.Context, request mcp.CallToolR
 		deck.commanders[i] = cards[i].Name
 	}
 	var letters strings.Builder
-	for _, color := range combinedColorIdentity(cards[0], cards[len(cards)-1]) {
+	for _, color := range cardrules.CombinedColorIdentity(cards[0], cards[len(cards)-1]) {
 		letters.WriteString(strings.ToLower(string(color)))
 	}
 	return &suggestionTarget{colors: cmp.Or(letters.String(), "c"), deck: deck}, nil

@@ -14,6 +14,7 @@ import (
 	"github.com/BlueMonday/go-scryfall"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardrules"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/decklist"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/httpx"
@@ -918,7 +919,7 @@ func (s *Server) validateMainDeck(ctx context.Context, deck *deckArgs, ownFormat
 		if legalitiesByFormat(card.Legalities)[format.Name] == scryfall.LegalityRestricted {
 			return 1
 		}
-		return allowedCopies(card, maxCopies)
+		return cardrules.AllowedCopies(card, maxCopies)
 	}
 	var tooMany []string
 	for _, excess := range excessCopies(names, cards, limit, maxCopies) {
@@ -998,10 +999,10 @@ func (r *deckReport) list(heading, okText string, entries []string) {
 // singleCommander reports on a deck's only commander in format and returns its color identity.
 func (r *deckReport) singleCommander(commander scryfall.Card, format formats.Format) []scryfall.Color {
 	r.printf("**Commander:** %s\n", commander.Name)
-	r.printf("**Color Identity:** %s\n\n", formatColorIdentity(commander.ColorIdentity))
+	r.printf("**Color Identity:** %s\n\n", cardrules.FormatColorIdentity(commander.ColorIdentity))
 
 	r.commanderLegality(commander, format)
-	if eligible, requirement := commanderRule(format); !eligible(commander) {
+	if eligible, requirement := cardrules.CommanderRule(format); !eligible(commander) {
 		r.problem("❌ **ERROR:** This card cannot be a commander: " + requirement + "\n\n")
 	}
 	return commander.ColorIdentity
@@ -1046,7 +1047,7 @@ func (r *deckReport) pairDeckSize(total int) {
 // singleton flags cards present more often than allowed. With card data it honours the Basic
 // supertype and cards whose text permits more copies; otherwise it falls back to basic names.
 func (r *deckReport) singleton(names []string, cards map[string]scryfall.Card) {
-	limit := func(card scryfall.Card) int { return allowedCopies(card, 1) }
+	limit := func(card scryfall.Card) int { return cardrules.AllowedCopies(card, 1) }
 	var duplicates []string
 	for _, excess := range excessCopies(names, cards, limit, 1) {
 		duplicates = append(duplicates, fmt.Sprintf("%s (x%d)", excess.name, excess.count))
@@ -1077,8 +1078,8 @@ func excessCopies(
 		if card, ok := cards[key]; ok {
 			key, limit = cardlookup.Key(card.Name), limitOf(card)
 			display[key] = card.Name
-		} else if slices.Contains(basicLandNames(), key) {
-			limit = unlimitedCopies
+		} else if slices.Contains(cardrules.BasicLandNames(), key) {
+			limit = cardrules.UnlimitedCopies
 		}
 		if _, ok := display[key]; !ok {
 			display[key] = strings.TrimSpace(name)
@@ -1089,7 +1090,7 @@ func excessCopies(
 
 	var over []excess
 	for key, count := range counts {
-		if limit := limits[key]; limit != unlimitedCopies && count > limit {
+		if limit := limits[key]; limit != cardrules.UnlimitedCopies && count > limit {
 			over = append(over, excess{name: display[key], count: count, limit: limit})
 		}
 	}
@@ -1113,8 +1114,11 @@ func (r *deckReport) cardChecks(
 			continue
 		}
 		checked[card.Name] = true
-		if !colorIdentityWithin(card, identity) {
-			offColor = append(offColor, fmt.Sprintf("%s (%s)", card.Name, formatColorIdentity(card.ColorIdentity)))
+		if !cardrules.ColorIdentityWithin(card, identity) {
+			offColor = append(
+				offColor,
+				fmt.Sprintf("%s (%s)", card.Name, cardrules.FormatColorIdentity(card.ColorIdentity)),
+			)
 		}
 	}
 

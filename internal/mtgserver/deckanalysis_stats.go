@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/BlueMonday/go-scryfall"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardrules"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/deckstats"
 )
 
@@ -128,13 +129,6 @@ func (a *deckAnalysis) roleCount(name string) int {
 	return count
 }
 
-// wubrg lists the colors in their usual order.
-func wubrg() []scryfall.Color {
-	return []scryfall.Color{
-		scryfall.ColorWhite, scryfall.ColorBlue, scryfall.ColorBlack, scryfall.ColorRed, scryfall.ColorGreen,
-	}
-}
-
 var (
 	manaSymbol = regexp.MustCompile(`\{([^}]+)\}`)
 	// entersTapped matches lands that enter tapped, in current and older wording.
@@ -146,21 +140,13 @@ var (
 	fetchesLand = regexp.MustCompile(`(?i)search your library for an? .*(land|plains|island|swamp|mountain|forest)`)
 )
 
-// frontCost returns the mana cost of a card's front face.
-func frontCost(card scryfall.Card) string {
-	if len(card.CardFaces) > 0 {
-		return card.CardFaces[0].ManaCost
-	}
-	return card.ManaCost
-}
-
 // pips counts the symbols of a single color in the cost of a card's front face, which show how much the
 // deck wants each color. Hybrid, Phyrexian and colorless symbols are left out: they do not ask for one
 // color. The odds of casting a card take more of them into account; see castPips.
 func pips(card scryfall.Card) map[scryfall.Color]int {
 	counts := make(map[scryfall.Color]int)
-	for _, match := range manaSymbol.FindAllStringSubmatch(frontCost(card), -1) {
-		if color := scryfall.Color(match[1]); slices.Contains(wubrg(), color) {
+	for _, match := range manaSymbol.FindAllStringSubmatch(cardrules.FrontCost(card), -1) {
+		if color := scryfall.Color(match[1]); slices.Contains(cardrules.WUBRG(), color) {
 			counts[color]++
 		}
 	}
@@ -173,7 +159,7 @@ func landColors(card scryfall.Card, identity []scryfall.Color) []scryfall.Color 
 	if len(card.ProducedMana) > 0 {
 		return card.ProducedMana
 	}
-	text := frontFace(card).oracleText
+	text := cardrules.FrontFace(card).OracleText
 	if !fetchesLand.MatchString(text) {
 		return nil
 	}
@@ -202,7 +188,7 @@ const (
 )
 
 func landTapState(card scryfall.Card) tapState {
-	text := frontFace(card).oracleText
+	text := cardrules.FrontFace(card).OracleText
 	switch {
 	case !entersTapped.MatchString(text):
 		return entersUntapped
@@ -277,12 +263,4 @@ func (a *deckAnalysis) manaStats() manaStats {
 	stats.hardCasts = a.hardCasts(odds)
 	stats.commanderCasts = a.commanderCasts(odds)
 	return stats
-}
-
-// hasLandFace reports whether a card can be played as a land, as the back of a modal
-// double-faced card such as Agadeem's Awakening // Agadeem, the Undercrypt can. Cards that transform
-// into a land, such as Search for Azcanta, must be cast first.
-func hasLandFace(card scryfall.Card) bool {
-	isLandFace := func(face scryfall.CardFace) bool { return strings.Contains(face.TypeLine, "Land") }
-	return card.Layout == scryfall.LayoutModalDFC && slices.ContainsFunc(card.CardFaces, isLandFace)
 }

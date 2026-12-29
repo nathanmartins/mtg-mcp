@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/BlueMonday/go-scryfall"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardrules"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/decklist"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/deckstats"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
@@ -143,7 +144,7 @@ func deckColors(cards []deckCard) []scryfall.Color {
 			used[color] = true
 		}
 	}
-	return slices.DeleteFunc(wubrg(), func(color scryfall.Color) bool { return !used[color] })
+	return slices.DeleteFunc(cardrules.WUBRG(), func(color scryfall.Color) bool { return !used[color] })
 }
 
 // curveChance returns the mean chance, weighted by copies, of having as many lands as each nonland
@@ -151,7 +152,7 @@ func deckColors(cards []deckCard) []scryfall.Color {
 func (a *deckAnalysis) curveChance(library deckstats.Library) float64 {
 	total, copies := 0.0, 0
 	for _, card := range a.cards {
-		if card.land || hasLandFace(card.card) {
+		if card.land || cardrules.HasLandFace(card.card) {
 			continue
 		}
 		total += library.LandsOnCurve(int(card.card.CMC)) * float64(card.copies)

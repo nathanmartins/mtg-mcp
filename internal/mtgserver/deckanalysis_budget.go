@@ -8,6 +8,7 @@ import (
 	"github.com/BlueMonday/go-scryfall"
 
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardrules"
 )
 
 // maxBudget is the highest budget accepted, in units of the currency. Anything above is a mistake.
@@ -90,7 +91,7 @@ func (a *deckAnalysis) checkBudget() budgetCheck {
 func (a *deckAnalysis) replaceable(card scryfall.Card) bool {
 	isCommander := func(commander scryfall.Card) bool { return commander.ID == card.ID }
 	return !slices.ContainsFunc(a.commanders, isCommander) &&
-		!strings.HasPrefix(frontFace(card).typeLine, "Basic ") && !a.isProtected(card.Name)
+		!strings.HasPrefix(cardrules.FrontFace(card).TypeLine, "Basic ") && !a.isProtected(card.Name)
 }
 
 // writeBudget compares the price with the budget, if there is one.

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/BlueMonday/go-scryfall"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardrules"
 )
 
 // colorTips flags the cards that their colors make hard to cast, and colors with too few sources for
@@ -47,7 +48,7 @@ func (a *deckAnalysis) colorTips(stats *manaStats, add *suggester) []tip {
 		}
 		text += castChances(single[color])
 		makes := func(card scryfall.Card) bool {
-			return isLand(card) && slices.Contains(landColors(card, a.identity), color)
+			return cardrules.IsLand(card) && slices.Contains(landColors(card, a.identity), color)
 		}
 		if picked := add.pick(maxSuggestionsPerTip, makes); len(picked) > 0 {
 			text += " Add sources such as " + a.formatPopular(picked) + ", or change basics."
@@ -85,7 +86,10 @@ func (a *deckAnalysis) severalColorsTip(cards []cardCast, add *suggester) tip {
 			return len(card.colors)-len(missed) > 1
 		})
 	}
-	picked := add.pick(maxSuggestionsPerTip, func(card scryfall.Card) bool { return isLand(card) && helps(card) })
+	picked := add.pick(
+		maxSuggestionsPerTip,
+		func(card scryfall.Card) bool { return cardrules.IsLand(card) && helps(card) },
+	)
 	if len(picked) > 0 {
 		text += ", such as " + a.formatPopular(picked)
 	}

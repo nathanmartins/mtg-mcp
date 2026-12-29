@@ -15,6 +15,7 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardrules"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/deckfmt"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/logging"
 )
@@ -245,7 +246,7 @@ func newCardViewCard(card scryfall.Card) cardViewCard {
 	return cardViewCard{
 		Name:            card.Name,
 		Quantity:        1,
-		Group:           deckfmt.GroupTitle(frontFace(card).typeLine),
+		Group:           deckfmt.GroupTitle(cardrules.FrontFace(card).TypeLine),
 		ManaCost:        manaCost,
 		ManaValue:       card.CMC,
 		Set:             card.Set,

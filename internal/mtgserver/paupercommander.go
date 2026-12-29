@@ -3,57 +3,21 @@ package mtgserver
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/BlueMonday/go-scryfall"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardrules"
 )
-
-// pauperCommanderRequirement words pauperCommanderEligible for validate_deck's error messages.
-const pauperCommanderRequirement = "in Pauper Commander it must be a creature that is not a land, a Vehicle, " +
-	"or a Spacecraft with power/toughness, legendary or not, or say it can be your commander."
 
 // uncommonRequirement says which printings count for a Pauper Commander commander.
 const uncommonRequirement = "printed at uncommon in paper or on Magic Online (MTG Arena does not count)"
-
-// pauperCommanderEligible reports whether card can lead a Pauper Commander deck, its rarity aside:
-// a nonland creature, Vehicle, or Spacecraft with power/toughness, which need not be legendary, or a
-// card that says it can be your commander.
-func pauperCommanderEligible(card scryfall.Card) bool {
-	front := frontFace(card)
-	if strings.Contains(strings.ToLower(front.oracleText), "can be your commander") {
-		return true
-	}
-	types, _ := splitTypeLine(card)
-	typeLine := strings.ToLower(front.typeLine)
-	switch {
-	case slices.Contains(types, "land"): // Dryad Arbor
-		return false
-	case slices.Contains(types, "creature"), strings.Contains(typeLine, "vehicle"):
-		return true
-	case strings.Contains(typeLine, "spacecraft"):
-		return front.power != nil
-	default:
-		return false
-	}
-}
-
-// commanderRule returns the test whether a card can be a commander in format, its rarity aside, and
-// the words that explain it.
-func commanderRule(format formats.Format) (func(scryfall.Card) bool, string) {
-	if format.Name == formats.PauperCommander {
-		return pauperCommanderEligible, pauperCommanderRequirement
-	}
-	return commanderEligible, commanderRequirement
-}
 
 // pauperCommanderVerdict says whether card can be the commander of a Pauper Commander deck, which
 // Scryfall's legality does not tell.
 func (s *Server) pauperCommanderVerdict(ctx context.Context, card scryfall.Card) string {
 	const heading = "**As the commander:** "
-	if !pauperCommanderEligible(card) {
-		return heading + "❌ It cannot be the commander: " + pauperCommanderRequirement + "\n\n"
+	if !cardrules.PauperCommanderEligible(card) {
+		return heading + "❌ It cannot be the commander: " + cardrules.PauperCommanderRequirement + "\n\n"
 	}
 	uncommon, err := s.uncommonCards(ctx, card)
 	switch {

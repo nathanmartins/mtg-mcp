@@ -11,6 +11,7 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardrules"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardtags"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/edhrec"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
@@ -206,7 +207,10 @@ func (s *Server) analyzeDeck(ctx context.Context, request mcp.CallToolRequest) (
 		analysis.commanders = append(analysis.commanders, card)
 	}
 	deck.takeOutListed(analysis.commanders) // it is no card of the library
-	analysis.identity = combinedColorIdentity(analysis.commanders[0], analysis.commanders[len(analysis.commanders)-1])
+	analysis.identity = cardrules.CombinedColorIdentity(
+		analysis.commanders[0],
+		analysis.commanders[len(analysis.commanders)-1],
+	)
 
 	s.loadPopularCards(ctx, analysis)
 	candidates := analysis.candidateNames()
@@ -319,7 +323,7 @@ func groupCards(names []string, found map[string]scryfall.Card) []deckCard {
 		}
 		position[card.ID] = len(cards)
 		cards = append(cards, deckCard{
-			card: card, copies: 1, land: strings.Contains(frontFace(card).typeLine, "Land"),
+			card: card, copies: 1, land: strings.Contains(cardrules.FrontFace(card).TypeLine, "Land"),
 		})
 	}
 	return cards

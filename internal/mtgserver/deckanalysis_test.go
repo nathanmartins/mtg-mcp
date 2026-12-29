@@ -12,6 +12,7 @@ import (
 
 	"github.com/BlueMonday/go-scryfall"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardrules"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardtags"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/edhrec"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/spellbook"
@@ -380,7 +381,7 @@ func TestPips(t *testing.T) {
 	t.Parallel()
 	format := func(counts map[scryfall.Color]int) string {
 		var out strings.Builder
-		for _, color := range wubrg() {
+		for _, color := range cardrules.WUBRG() {
 			if counts[color] > 0 {
 				out.WriteString(strings.Repeat(string(color), counts[color]))
 			}

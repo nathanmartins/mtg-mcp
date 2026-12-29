@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/BlueMonday/go-scryfall"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardrules"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/logging"
 )
 
@@ -44,8 +45,8 @@ func writeNameChoices(out *strings.Builder, cards []scryfall.Card, total int) {
 	}
 	out.WriteString(":\n\n")
 	for _, card := range shown {
-		_, _ = fmt.Fprintf(out, "- **%s** (%s)", card.Name, frontFace(card).typeLine)
-		if legalCommander(card) {
+		_, _ = fmt.Fprintf(out, "- **%s** (%s)", card.Name, cardrules.FrontFace(card).TypeLine)
+		if cardrules.LegalCommander(card) {
 			out.WriteString(", can be a commander")
 		}
 		out.WriteString("\n")
@@ -53,17 +54,13 @@ func writeNameChoices(out *strings.Builder, cards []scryfall.Card, total int) {
 
 	var commanders []string
 	for _, card := range cards[len(shown):] {
-		if legalCommander(card) && len(commanders) < maxNameChoices {
+		if cardrules.LegalCommander(card) && len(commanders) < maxNameChoices {
 			commanders = append(commanders, card.Name)
 		}
 	}
 	if len(commanders) > 0 {
 		_, _ = fmt.Fprintf(out, "\nFurther possible commanders: %s\n", strings.Join(commanders, "; "))
 	}
-}
-
-func legalCommander(card scryfall.Card) bool {
-	return card.Legalities.Commander == scryfall.LegalityLegal && commanderEligible(card)
 }
 
 // findCard returns the card with the given name. Scryfall accepts a partial or slightly misspelled
@@ -124,22 +121,11 @@ func nameErrorText(prefix string, err error) string {
 	return fmt.Sprintf("%s: %v", prefix, err)
 }
 
-// isExtra reports whether card is a token, an emblem, a Vanguard avatar or the title card of a
-// theme booster rather than a card for a deck.
-func isExtra(card scryfall.Card) bool {
-	for _, extra := range []string{"token", "emblem", "vanguard", "art_series"} {
-		if strings.Contains(string(card.Layout), extra) {
-			return true
-		}
-	}
-	return frontFace(card).typeLine == "Card"
-}
-
 // otherCardsNote lists cards with similar names when card is an extra: Scryfall finds the token
 // "Jace" and the Vanguard avatar "Urza" under these names, although a planeswalker or a creature is
 // meant more often. It returns "" for other cards, without a request.
 func (s *Server) otherCardsNote(ctx context.Context, card scryfall.Card) string {
-	if !isExtra(card) {
+	if !cardrules.IsExtra(card) {
 		return ""
 	}
 	result, err := s.cardsNamedLike(ctx, card.Name)

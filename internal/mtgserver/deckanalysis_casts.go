@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/BlueMonday/go-scryfall"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardrules"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/deckstats"
 )
 
@@ -31,7 +32,7 @@ const colorlessMana scryfall.Color = "C"
 
 // castColors lists the kinds of mana that a pip can ask for: the colors and colorless.
 func castColors() []scryfall.Color {
-	return append(wubrg(), colorlessMana)
+	return append(cardrules.WUBRG(), colorlessMana)
 }
 
 // colorSet returns the set of one color for deckstats, or no color for anything but castColors.
@@ -49,7 +50,7 @@ func colorSet(color scryfall.Color) deckstats.ColorSet {
 // paid without the color are left out: Phyrexian ones with life, {2/W} with any mana.
 func castPips(card scryfall.Card) []deckstats.ColorSet {
 	var pips []deckstats.ColorSet
-	for _, match := range manaSymbol.FindAllStringSubmatch(frontCost(card), -1) {
+	for _, match := range manaSymbol.FindAllStringSubmatch(cardrules.FrontCost(card), -1) {
 		var pip deckstats.ColorSet
 		for part := range strings.SplitSeq(match[1], "/") {
 			set := colorSet(scryfall.Color(part))
@@ -182,7 +183,7 @@ func (a *deckAnalysis) commanderCasts(odds *castOdds) []cardCast {
 func (a *deckAnalysis) hardCasts(odds *castOdds) []cardCast {
 	var hard []cardCast
 	for _, card := range a.cards {
-		if card.land || hasLandFace(card.card) {
+		if card.land || cardrules.HasLandFace(card.card) {
 			continue
 		}
 		if rated := odds.rate(card.card); rated.isHard() {

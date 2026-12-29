@@ -9,6 +9,7 @@ import (
 
 	"github.com/BlueMonday/go-scryfall"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardrules"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/deckstats"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/spellbook"
 )
@@ -91,13 +92,9 @@ func (a *deckAnalysis) newSuggester() *suggester {
 	return s
 }
 
-func isGameChanger(card scryfall.Card) bool {
-	return card.GameChanger != nil && *card.GameChanger
-}
-
 // count adds copies of a card to the Game Changers and the fast mana.
 func (s *suggester) count(card scryfall.Card, copies int) {
-	if isGameChanger(card) {
+	if cardrules.IsGameChanger(card) {
 		s.gameChangers += copies
 		if spellbook.IsPermanentFastMana(card.Name) {
 			s.fastMana += copies
@@ -126,13 +123,14 @@ func (s *suggester) pick(limit int, keep func(scryfall.Card) bool) []popularCard
 // fits reports whether a card is legal in the deck, completes no two-card combo that the target rules
 // out, and stays within the target's limits on Game Changers and on the permanent fast mana among them.
 func (s *suggester) fits(card scryfall.Card) bool {
-	if card.Legalities.Commander != scryfall.LegalityLegal || !colorIdentityWithin(card, s.analysis.identity) {
+	if card.Legalities.Commander != scryfall.LegalityLegal ||
+		!cardrules.ColorIdentityWithin(card, s.analysis.identity) {
 		return false
 	}
 	if s.analysis.target < minComboBracket && s.analysis.completesTwoCardCombo(card.Name) {
 		return false
 	}
-	if !isGameChanger(card) {
+	if !cardrules.IsGameChanger(card) {
 		return true
 	}
 	within := func(count, limit int) bool { return limit < 0 || count < limit }
@@ -161,10 +159,6 @@ func (a *deckAnalysis) formatPopular(cards []popularCard) string {
 		parts[i] = fmt.Sprintf("%s (%.0f%%%s)", card.card.Name, card.inclusion*percent, a.newCardPrice(", ", card.card))
 	}
 	return strings.Join(parts, ", ")
-}
-
-func isLand(card scryfall.Card) bool {
-	return strings.Contains(frontFace(card).typeLine, "Land")
 }
 
 // tips collects the tips, the most important first.
@@ -228,7 +222,7 @@ func (a *deckAnalysis) landTips(stats *manaStats, add *suggester) []tip {
 	case effective < low:
 		text := fmt.Sprintf("%s: aim for %d-%d in bracket %d (mana screw by turn %d: %.0f%%). Add %d lands",
 			counted, low, high, a.target, a.turn, stats.library.Screw(a.turn)*percent, low-effective)
-		if picked := add.pick(min(low-effective, maxSuggestionsPerTip), isLand); len(picked) > 0 {
+		if picked := add.pick(min(low-effective, maxSuggestionsPerTip), cardrules.IsLand); len(picked) > 0 {
 			text += ", e.g. " + a.formatPopular(picked)
 		}
 		tips = append(tips, tip{impactFewLands, text + "."})
@@ -272,7 +266,7 @@ func (a *deckAnalysis) roleTips(add *suggester) []tip {
 		}
 		text := fmt.Sprintf("**%s: %d of %d** for bracket %d.", role.name, have, target, a.target)
 		picked := add.pick(min(target-have, maxSuggestionsPerTip), func(card scryfall.Card) bool {
-			return !isLand(card) && a.hasRole(card, role)
+			return !cardrules.IsLand(card) && a.hasRole(card, role)
 		})
 		if len(picked) > 0 {
 			text += " Add e.g. " + a.formatPopular(picked) + "."
@@ -332,7 +326,8 @@ func (a *deckAnalysis) cutCandidates() []string {
 	}
 	var candidates []deckCard
 	for _, card := range a.cards {
-		if !card.land && !hasLandFace(card.card) && len(card.roles) == 0 && !inCombo[cardlookup.Key(card.card.Name)] &&
+		if !card.land && !cardrules.HasLandFace(card.card) && len(card.roles) == 0 &&
+			!inCombo[cardlookup.Key(card.card.Name)] &&
 			!a.isProtected(card.card.Name) {
 			candidates = append(candidates, card)
 		}
