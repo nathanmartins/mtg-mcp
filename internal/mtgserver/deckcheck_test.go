@@ -257,6 +257,67 @@ func TestHandleValidateDeckReportsEveryProblem(t *testing.T) {
 	}
 }
 
+// TestHandleValidateDeckListedCommanders covers decklists that repeat the commanders, which must
+// neither hide surplus cards nor count as second copies.
+func TestHandleValidateDeckListedCommanders(t *testing.T) {
+	t.Parallel()
+	const (
+		passes  = "The deck passes every check"
+		note    = "Commanders listed in the decklist are counted separately"
+		sizeErr = "should be 99 cards plus commander"
+		pairErr = "should be 98 cards plus two commanders"
+	)
+	tymna := fixtureCard(testTymna, typeLegendaryHuman, textPartner, []string{"B", "W"}, testLegal)
+	kraum := fixtureCard(testKraum, typeLegendaryHuman, textPartner, []string{"R", "U"}, testLegal)
+	for name, tt := range map[string]struct {
+		partner        *scryfallCardJSON
+		decklist       string
+		want, unwanted []string
+	}{
+		"not listed":           {nil, "99 Forest", []string{passes}, []string{note}},
+		"listed":               {nil, "1 " + testTymna + "\n99 Forest", []string{note, "99 cards ✅", passes}, nil},
+		"100 other cards":      {nil, "100 Forest", []string{sizeErr}, []string{note, passes}},
+		"listed, one short":    {nil, "1 " + testTymna + "\n98 Forest", []string{note, sizeErr}, []string{passes}},
+		"listed twice":         {nil, "2 " + testTymna + "\n98 Forest", []string{testTymna + " (x2)"}, []string{passes}},
+		"both listed":          {kraum, "1 " + testTymna + "\n1 " + testKraum + "\n98 Forest", []string{note, passes}, nil},
+		"one of two listed":    {kraum, "1 " + testKraum + "\n98 Forest", []string{note, passes}, nil},
+		"two, 100 other cards": {kraum, "100 Forest", []string{pairErr}, []string{note, passes}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fixture := &deckCheckFixture{commander: tymna, partner: tt.partner, cards: map[string]*scryfallCardJSON{
+				cardKey(testForest): fixtureCard(testForest, "Basic Land — Forest", "", nil, testLegal),
+				cardKey(testTymna):  tymna,
+				cardKey(testKraum):  kraum,
+			}}
+			var text string
+			if tt.partner == nil {
+				text = validateDeck(t, fixture.server(t), testTymna, tt.decklist)
+			} else {
+				text = validatePair(t, fixture, tt.decklist)
+			}
+			assertContainsAll(t, text, tt.want...)
+			for _, unwanted := range tt.unwanted {
+				if strings.Contains(text, unwanted) {
+					t.Errorf("output wrongly contains %q\n%s", unwanted, text)
+				}
+			}
+		})
+	}
+}
+
+func TestHandleValidateDeckCommanderNotLegal(t *testing.T) {
+	t.Parallel()
+	fixture := &deckCheckFixture{
+		commander: fixtureCard(testTymna, typeLegendaryHuman, "", nil, "not_legal"),
+		cards: map[string]*scryfallCardJSON{
+			cardKey(testForest): fixtureCard(testForest, "Basic Land — Forest", "", nil, testLegal),
+		},
+	}
+	assertContainsAll(t, validateDeck(t, fixture.server(t), testTymna, "99 Forest"),
+		"Your commander "+testTymna+" is not legal in Commander format", "Found 1 problem")
+}
+
 // The fixture knows the card by its front face only, as Scryfall's collection endpoint does.
 func TestHandleValidateDeckMatchesDoubleFacedCards(t *testing.T) {
 	t.Parallel()

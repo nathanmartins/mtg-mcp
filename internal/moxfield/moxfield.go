@@ -242,7 +242,10 @@ func (c *Client) SearchDecks(ctx context.Context, params SearchParams) (*SearchR
 
 // ExtractPublicID extracts the public ID from a Moxfield URL.
 func ExtractPublicID(url string) string {
-	// Expected format: https://www.moxfield.com/decks/{publicId}
+	// Expected format: https://www.moxfield.com/decks/{publicId}, maybe with a query or a fragment
+	if end := strings.IndexAny(url, "?#"); end >= 0 {
+		url = url[:end]
+	}
 	parts := strings.Split(url, "/")
 	for i, part := range parts {
 		if part == "decks" && i+1 < len(parts) {

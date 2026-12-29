@@ -284,11 +284,11 @@ func (a *deckAnalysis) manaStats() manaStats {
 }
 
 // hasLandFace reports whether a card can be played as a land, as the back of a modal
-// double-faced card such as Agadeem's Awakening // Agadeem, the Undercrypt can.
+// double-faced card such as Agadeem's Awakening // Agadeem, the Undercrypt can. Cards that transform
+// into a land, such as Search for Azcanta, must be cast first.
 func hasLandFace(card scryfall.Card) bool {
-	return slices.ContainsFunc(card.CardFaces, func(face scryfall.CardFace) bool {
-		return strings.Contains(face.TypeLine, "Land")
-	})
+	isLandFace := func(face scryfall.CardFace) bool { return strings.Contains(face.TypeLine, "Land") }
+	return card.Layout == scryfall.LayoutModalDFC && slices.ContainsFunc(card.CardFaces, isLandFace)
 }
 
 // hardCasts finds the cards that their colors make hard to cast on curve, the hardest first. Cards

@@ -264,6 +264,11 @@ func TestHandleAnalyzeDeck(t *testing.T) {
 			},
 		},
 		{
+			name: "commander listed in the deck",
+			args: map[string]any{argDecklist: "1 " + anTalrand + "\n" + analysisDecklist()},
+			want: []string{"**Main deck:** 15 cards, 10 lands", "average mana value 2.40"},
+		},
+		{
 			name: "bracket 2 rules out the Game Changer",
 			args: map[string]any{paramBracket: 2.0},
 			want: []string{
@@ -481,22 +486,53 @@ func TestCardsWithALandFace(t *testing.T) {
 	modal := spell("Front // Back",
 		scryfall.CardFace{Name: "Front", TypeLine: sorcery, ManaCost: "{U}{U}{U}"},
 		scryfall.CardFace{Name: "Back", TypeLine: "Land"})
+	modal.Layout = scryfall.LayoutModalDFC
+	transforming := spell("Quest // Reward", modal.CardFaces...)
+	transforming.Layout = scryfall.LayoutTransform
 	analysis := &deckAnalysis{
 		identity: blue, target: 3, tags: tags, edhrecSet: true,
 		cards: []deckCard{
 			{card: island, copies: 10, land: true}, {card: modal, copies: 1}, {card: spell("Plain Spell"), copies: 1},
+			{card: transforming, copies: 1},
 		},
 	}
 	wastes := scryfall.Card{Name: "Wastes", TypeLine: "Basic Land", ProducedMana: []scryfall.Color{"C"}}
 	analysis.cards = append(analysis.cards, deckCard{card: wastes, copies: 25, land: true},
-		deckCard{card: scryfall.Card{Name: "Filler", CMC: 2}, copies: 62})
+		deckCard{card: scryfall.Card{Name: "Filler", CMC: 2}, copies: 61})
 	stats := analysis.manaStats()
-	if len(stats.hardCasts) != 1 || stats.hardCasts[0].name != "Plain Spell" {
-		t.Errorf("hard casts = %+v, want only Plain Spell", stats.hardCasts)
+	if len(stats.hardCasts) != 2 || stats.hardCasts[0].name != "Plain Spell" ||
+		stats.hardCasts[1].name != transforming.Name {
+		t.Errorf("hard casts = %+v, want all but the modal card", stats.hardCasts)
 	}
 	for _, cut := range analysis.cutCandidates() {
 		if strings.HasPrefix(cut, "Front") {
 			t.Errorf("cut candidates include the modal card: %v", analysis.cutCandidates())
+		}
+	}
+}
+
+// TestSuggesterTwoCardCombos checks that a popular card is not suggested where it would complete a
+// combo of two cards that the bracket rules out.
+func TestSuggesterTwoCardCombos(t *testing.T) {
+	t.Parallel()
+	missing := func(name string, pieces int) spellbook.DeckCombo {
+		return spellbook.DeckCombo{
+			Uses: []spellbook.CardUse{{Quantity: pieces}}, Missing: name,
+		}
+	}
+	var popular []popularCard
+	for _, name := range []string{anReversal, anPiece} {
+		popular = append(popular, popularCard{name: name, card: &scryfall.Card{
+			Name: name, Legalities: scryfall.Legalities{Commander: scryfall.LegalityLegal},
+		}})
+	}
+	for target, want := range map[int]int{3: 1, 4: 2} {
+		analysis := &deckAnalysis{popular: popular, target: target, combos: &spellbook.DeckCombos{
+			MissingOne: []spellbook.DeckCombo{missing(anReversal, 2), missing(anPiece, 3)},
+		}}
+		picked := analysis.newSuggester().pick(len(popular), func(scryfall.Card) bool { return true })
+		if len(picked) != want || picked[len(picked)-1].name != anPiece {
+			t.Errorf("bracket %d: picked %v, want %d cards", target, picked, want)
 		}
 	}
 }
@@ -517,6 +553,15 @@ func TestSuggesterFastMana(t *testing.T) {
 		card("Mox Diamond", true), card("Chrome Mox", true), card(anRhystic, true), card(testSolRing, false),
 	} {
 		popular = append(popular, popularCard{name: c.Name, inclusion: 1, card: &c})
+	}
+	// A commander that is a Game Changer uses up a slot as well.
+	withCommander := &deckAnalysis{
+		cards: deck, commanders: []scryfall.Card{card("Tergrid", true)}, popular: popular, target: 3,
+	}
+	for _, picked := range withCommander.newSuggester().pick(1, func(scryfall.Card) bool { return true }) {
+		if picked.name != testSolRing {
+			t.Errorf("picked %s beside a Game Changer commander, want %s", picked.name, testSolRing)
+		}
 	}
 	for target, want := range map[int][]string{
 		2: {testSolRing},

@@ -163,6 +163,7 @@ func (s *Server) analyzeDeck(ctx context.Context, request mcp.CallToolRequest) (
 		}
 		analysis.commanders = append(analysis.commanders, card)
 	}
+	deck.takeOutListed(analysis.commanders) // it is no card of the library
 	analysis.identity = combinedColorIdentity(analysis.commanders[0], analysis.commanders[len(analysis.commanders)-1])
 
 	s.loadPopularCards(ctx, analysis)

@@ -234,11 +234,7 @@ func (r *deckReport) commanderPair(first, second scryfall.Card, format formats.F
 
 	eligible, requirement := commanderRule(format)
 	for _, card := range []scryfall.Card{first, second} {
-		if legalitiesByFormat(card.Legalities)[format.Name] == scryfall.LegalityBanned {
-			r.problem(
-				fmt.Sprintf("❌ **ERROR:** Your commander %s is banned in %s format!\n\n", card.Name, format.Label),
-			)
-		}
+		r.commanderLegality(card, format)
 		// A Background is no commander on its own; whether it may be one here is the pair check's call.
 		if !eligible(card) && !isBackground(card) {
 			r.problem(fmt.Sprintf("❌ **ERROR:** %s cannot be a commander: %s\n\n", card.Name, requirement))
