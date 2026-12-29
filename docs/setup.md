@@ -51,7 +51,7 @@ Command-line flags:
 | `--price-market NAME` | Show `cardmarket` or `tcgplayer` prices (also settable with `MTG_MCP_PRICE_MARKET`) |
 
 Logs go to stderr and to a log file; stdout is reserved for the MCP protocol.
-By default the log file is `mtg-mcp/mtg-commander-server.log` in the user cache directory.
+By default the log file is `mtg-mcp/mtg-mcp.log` in the user cache directory.
 That is `~/Library/Caches` on macOS, `~/.cache` on Linux and `%LocalAppData%` on Windows.
 If the file cannot be opened, the server logs to stderr only and keeps running.
 
@@ -74,7 +74,7 @@ To use this server with Claude Desktop, add the following configuration to your 
 ```json
 {
   "mcpServers": {
-    "mtg-commander": {
+    "mtg-mcp": {
       "command": "/absolute/path/to/mtg-mcp/mtg-mcp"
     }
   }
@@ -92,7 +92,7 @@ To make this server available globally in Claude Code across all projects:
 #### Option 1: Using the CLI (Recommended)
 
 ```bash
-claude mcp add --transport stdio mtg-commander /absolute/path/to/mtg-mcp/mtg-mcp --scope user
+claude mcp add --transport stdio mtg-mcp /absolute/path/to/mtg-mcp/mtg-mcp --scope user
 ```
 
 #### Option 2: Manual Configuration
@@ -110,7 +110,7 @@ Edit the global MCP configuration file:
 ```json
 {
   "mcpServers": {
-    "mtg-commander": {
+    "mtg-mcp": {
       "command": "/absolute/path/to/mtg-mcp/mtg-mcp",
       "args": [],
       "transport": "stdio"
@@ -125,7 +125,7 @@ Edit the global MCP configuration file:
 claude mcp list
 ```
 
-You should see `mtg-commander` in the list of available servers.
+You should see `mtg-mcp` in the list of available servers.
 
 ### Running with Docker (optional)
 
@@ -150,7 +150,7 @@ Register the image with an MCP client instead of a local binary path:
 ```json
 {
   "mcpServers": {
-    "mtg-commander": {
+    "mtg-mcp": {
       "command": "docker",
       "args": ["run", "-i", "--rm", "mtg-mcp:latest"],
       "transport": "stdio"
@@ -162,7 +162,7 @@ Register the image with an MCP client instead of a local binary path:
 Or via the CLI:
 
 ```bash
-claude mcp add --transport stdio mtg-commander -- docker run -i --rm mtg-mcp:latest
+claude mcp add --transport stdio mtg-mcp -- docker run -i --rm mtg-mcp:latest
 ```
 
 **Remote connector over HTTP.** To expose the server as a Streamable HTTP

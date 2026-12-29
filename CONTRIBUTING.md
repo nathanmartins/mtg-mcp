@@ -1,6 +1,7 @@
 # Contributing
 
-This is a personal project for Commander format assistance. Contributions, suggestions, and bug reports are welcome!
+This is a personal project for Magic: The Gathering deckbuilding help, Commander first.
+Contributions, suggestions, and bug reports are welcome!
 
 AI tools are welcome, but every contribution is credited to its human author, with no AI attribution or references.
 See the [AI Usage Policy](AI_USAGE.md).

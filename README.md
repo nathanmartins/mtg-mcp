@@ -1,10 +1,11 @@
-# MTG Commander MCP Server
+# MTG MCP Server
 
 <!-- markdownlint-disable-next-line MD013 -->
 [![CI](https://github.com/nathanmartins/mtg-mcp/actions/workflows/ci.yaml/badge.svg)](https://github.com/nathanmartins/mtg-mcp/actions/workflows/ci.yaml) [![Release](https://github.com/nathanmartins/mtg-mcp/actions/workflows/release.yml/badge.svg)](https://github.com/nathanmartins/mtg-mcp/actions/workflows/release.yml) [![Lint](https://github.com/nathanmartins/mtg-mcp/actions/workflows/lint.yaml/badge.svg)](https://github.com/nathanmartins/mtg-mcp/actions/workflows/lint.yaml) ![Coverage](https://img.shields.io/badge/Coverage-92.8%25-green)
 
-A Model Context Protocol (MCP) server for Magic: The Gathering Commander format, providing comprehensive card
-information, rulings, pricing, deck validation tools, and multi-platform deck importing.
+A Model Context Protocol (MCP) server for Magic: The Gathering: card data, rulings, prices, deck importing,
+validation and analysis.
+It is built around Commander and Pauper Commander, and also covers 60-card formats such as Pauper and Modern.
 
 <!-- markdownlint-disable-next-line MD013 -->
 [![Go Reference](https://pkg.go.dev/badge/github.com/nathanmartins/mtg-mcp/v4.svg)](https://pkg.go.dev/github.com/nathanmartins/mtg-mcp/v4) [![License](https://img.shields.io/github/license/nathanmartins/mtg-mcp)](https://github.com/nathanmartins/mtg-mcp/blob/main/LICENSE) [![Release](https://img.shields.io/github/v/release/nathanmartins/mtg-mcp)](https://github.com/nathanmartins/mtg-mcp/releases/latest) [![Go Version](https://img.shields.io/github/go-mod/go-version/nathanmartins/mtg-mcp)](https://github.com/nathanmartins/mtg-mcp/blob/main/go.mod)
@@ -25,7 +26,7 @@ See [Tools, resources and prompts](docs/tools.md) for the full reference and exa
 
 ```bash
 go install github.com/nathanmartins/mtg-mcp/v4/cmd/mtg-mcp@latest
-claude mcp add --transport stdio mtg-commander "$(go env GOPATH)/bin/mtg-mcp" --scope user
+claude mcp add --transport stdio mtg-mcp "$(go env GOPATH)/bin/mtg-mcp" --scope user
 ```
 
 Prebuilt binaries for Linux, macOS and Windows are on the [releases page](https://github.com/nathanmartins/mtg-mcp/releases/latest).
