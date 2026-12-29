@@ -11,6 +11,7 @@ import (
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardrules"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/deckstats"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/spellbook"
 )
 
@@ -74,7 +75,7 @@ type suggester struct {
 	used         map[string]bool
 	gameChangers int
 	fastMana     int
-	left         money
+	left         prices.Money
 	paid         map[string]bool
 }
 

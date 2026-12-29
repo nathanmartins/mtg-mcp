@@ -14,6 +14,7 @@ import (
 	"github.com/nathanmartins/mtg-mcp/v4/internal/edhrec"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/moxfield"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/rules"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/spellbook"
 )
@@ -59,14 +60,14 @@ type Server struct {
 	fetchExchangeRate func(ctx context.Context) (float64, error)
 	// priceMarket is the marketplace the card view and analyze_deck prefer. If it is empty, the view goes
 	// by the region and analyze_deck shows both.
-	priceMarket PriceMarket
+	priceMarket prices.Market
 }
 
 // Option changes a setting of the server.
 type Option func(*Server)
 
 // WithPriceMarket sets the marketplace whose prices the card view and analyze_deck show by default.
-func WithPriceMarket(market PriceMarket) Option {
+func WithPriceMarket(market prices.Market) Option {
 	return func(s *Server) { s.priceMarket = market }
 }
 

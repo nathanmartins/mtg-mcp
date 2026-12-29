@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/BlueMonday/go-scryfall"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
 )
 
 const testOracleID = "0f1e2d3c-0000-4000-8000-00000000abcd"
@@ -53,7 +54,7 @@ func TestHandleCardPrintings(t *testing.T) {
 	if first.Set != "new" || first.SetName != "New Set" || first.CollectorNumber != "11" ||
 		first.Released != "2025-11-03" ||
 		first.Artist != "Jo" || !slices.Equal(first.Finishes, []scryfall.Finish{scryfall.FinishFoil}) ||
-		first.Prices != (cardPrices{USD: "34.11", EUR: "36.07", Finish: scryfall.FinishFoil}) ||
+		first.Prices != (prices.Printing{USD: "34.11", EUR: "36.07", Finish: scryfall.FinishFoil}) ||
 		first.URL != "https://scryfall.com/a" ||
 		first.Thumb != "https://img.test/a-thumb.webp" {
 		t.Errorf("first printing = %+v", first)

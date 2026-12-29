@@ -11,6 +11,7 @@ import (
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/spellbook"
 )
 
@@ -412,7 +413,7 @@ func bracketCheckStep(args deckPromptArgs) string {
 // which no marketplace here has prices in.
 func budgetCheckStep(args deckPromptArgs) string {
 	amount, currency, _ := strings.Cut(args.budget, " ")
-	markets := map[string]PriceMarket{defaultBudgetCurrency: PriceMarketTCGplayer, "EUR": PriceMarketCardmarket}
+	markets := map[string]prices.Market{defaultBudgetCurrency: prices.TCGplayer, "EUR": prices.Cardmarket}
 	market, priced := markets[currency]
 	if !priced {
 		return ""

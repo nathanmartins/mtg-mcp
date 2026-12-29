@@ -18,6 +18,7 @@ import (
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardrules"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/deckfmt"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/logging"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
 )
 
 const (
@@ -58,7 +59,7 @@ type cardViewData struct {
 	NotFound []string `json:"not_found,omitempty"`
 	// PriceMarket is the marketplace asked for in this call or set for the server. If it is empty,
 	// the view goes by the region of the user.
-	PriceMarket PriceMarket `json:"price_market,omitempty"`
+	PriceMarket prices.Market `json:"price_market,omitempty"`
 }
 
 // cardViewCard is one card. The view uses its oracle ID to load the other printings.
@@ -72,7 +73,7 @@ type cardViewCard struct {
 	CollectorNumber string          `json:"collector_number"`
 	URL             string          `json:"scryfall_url"`
 	OracleID        string          `json:"oracle_id,omitempty"`
-	Prices          cardPrices      `json:"prices,omitzero"`
+	Prices          prices.Printing `json:"prices,omitzero"`
 	Images          []cardViewImage `json:"images"`
 }
 
@@ -84,7 +85,7 @@ type cardPrinting struct {
 	Released        string            `json:"released"`
 	Artist          string            `json:"artist,omitempty"`
 	Finishes        []scryfall.Finish `json:"finishes,omitempty"`
-	Prices          cardPrices        `json:"prices,omitzero"`
+	Prices          prices.Printing   `json:"prices,omitzero"`
 	URL             string            `json:"scryfall_url"`
 	Images          []cardViewImage   `json:"images"`
 }
@@ -131,7 +132,7 @@ func (s *Server) registerCardView(mcpServer *server.MCPServer) {
 				"Marketplace to show prices from. Set it only if the user asks for one; "+
 					"otherwise the server setting or the region of the user decides",
 			),
-			mcp.Enum(string(PriceMarketCardmarket), string(PriceMarketTCGplayer)),
+			mcp.Enum(string(prices.Cardmarket), string(prices.TCGplayer)),
 		),
 	)
 	tool.Meta = mcp.NewMetaFromMap(map[string]any{
@@ -159,7 +160,7 @@ func (s *Server) handleShowCards(
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	market, err := ParsePriceMarket(request.GetString(paramPriceMarket, ""))
+	market, err := prices.ParseMarket(request.GetString(paramPriceMarket, ""))
 	if err != nil {
 		return mcp.NewToolResultError(fmt.Sprintf("invalid %s: %v", paramPriceMarket, err)), nil
 	}
@@ -253,7 +254,7 @@ func newCardViewCard(card scryfall.Card) cardViewCard {
 		CollectorNumber: card.CollectorNumber,
 		URL:             card.ScryfallURI,
 		OracleID:        oracleID(card),
-		Prices:          newCardPrices(card.Prices),
+		Prices:          prices.NewPrinting(card.Prices),
 		Images:          cardViewImages(card),
 	}
 }
@@ -279,7 +280,7 @@ func newCardPrinting(card scryfall.Card) cardPrinting {
 		CollectorNumber: card.CollectorNumber,
 		Released:        card.ReleasedAt.Format(time.DateOnly),
 		Finishes:        card.Finishes,
-		Prices:          newCardPrices(card.Prices),
+		Prices:          prices.NewPrinting(card.Prices),
 		URL:             card.ScryfallURI,
 		Images:          cardViewImages(card),
 	}
@@ -331,7 +332,7 @@ func (d cardViewData) text() string {
 	return out.String()
 }
 
-func writeCardLinks(out *strings.Builder, cards []cardViewCard, market PriceMarket) {
+func writeCardLinks(out *strings.Builder, cards []cardViewCard, market prices.Market) {
 	for _, card := range cards {
 		out.WriteString("- ")
 		if card.Quantity > 1 {
@@ -341,7 +342,7 @@ func writeCardLinks(out *strings.Builder, cards []cardViewCard, market PriceMark
 		if card.ManaCost != "" {
 			out.WriteString(" " + card.ManaCost)
 		}
-		if prices := card.Prices.text(market); prices != "" {
+		if prices := card.Prices.Text(market); prices != "" {
 			out.WriteString(" | " + prices)
 		}
 		if len(card.Images) == 0 {

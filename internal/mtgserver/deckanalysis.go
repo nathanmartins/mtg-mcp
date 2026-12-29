@@ -16,6 +16,7 @@ import (
 	"github.com/nathanmartins/mtg-mcp/v4/internal/edhrec"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/logging"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/spellbook"
 )
 
@@ -74,7 +75,7 @@ func (s *Server) registerDeckAnalysisTool(mcpServer *server.MCPServer) {
 					"Marketplace of the prices: cardmarket in euros, for users in Europe, or tcgplayer in US dollars. "+
 						"Default: the server setting, or else both, each in its own currency.",
 				),
-				mcp.Enum(string(PriceMarketCardmarket), string(PriceMarketTCGplayer)),
+				mcp.Enum(string(prices.Cardmarket), string(prices.TCGplayer)),
 			),
 			mcp.WithNumber(paramBudget,
 				mcp.Description(
@@ -136,8 +137,8 @@ type deckAnalysis struct {
 	targetGiven bool
 	// market is the marketplace of the prices, or empty for both, and budget what the whole deck may
 	// cost there, or 0 for no budget.
-	market PriceMarket
-	budget money
+	market prices.Market
+	budget prices.Money
 	// protected holds the names of the cards the caller wants to keep.
 	protected []string
 	// The sources below may be missing; notes says why.

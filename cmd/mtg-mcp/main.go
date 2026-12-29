@@ -12,6 +12,7 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/logging"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/mtgserver"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
 )
 
 // errUnexpectedArgs reports positional arguments; the command takes flags only.
@@ -40,7 +41,7 @@ type options struct {
 	showVersion bool
 	debug       bool
 	logFile     string
-	priceMarket mtgserver.PriceMarket
+	priceMarket prices.Market
 }
 
 // parseOptions parses the command-line arguments (without the program name). Errors and
@@ -56,7 +57,7 @@ func parseOptions(args []string, getenv func(string) string, output io.Writer) (
 	priceMarket := fs.String("price-market", getenv(priceMarketEnv), fmt.Sprintf(
 		"marketplace of the prices in the card view and analyze_deck, %s or %s; "+
 			"if empty, the view goes by region and analyze_deck shows both (env %s)",
-		mtgserver.PriceMarketCardmarket, mtgserver.PriceMarketTCGplayer, priceMarketEnv))
+		prices.Cardmarket, prices.TCGplayer, priceMarketEnv))
 	if err := fs.Parse(args); err != nil {
 		return opts, fmt.Errorf("parse flags: %w", err)
 	}
@@ -66,7 +67,7 @@ func parseOptions(args []string, getenv func(string) string, output io.Writer) (
 		fs.Usage()
 		return opts, err
 	}
-	market, err := mtgserver.ParsePriceMarket(*priceMarket)
+	market, err := prices.ParseMarket(*priceMarket)
 	if err != nil {
 		err = fmt.Errorf("--price-market or %s: %w", priceMarketEnv, err)
 		_, _ = fmt.Fprintln(output, err)

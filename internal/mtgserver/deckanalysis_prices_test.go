@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/BlueMonday/go-scryfall"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
 )
 
 // analyzeText runs analyze_deck on the fixture deck and returns the text and whether it is an error.
@@ -15,20 +16,6 @@ func analyzeText(t *testing.T, s *Server, args map[string]any) (string, bool) {
 		t.Fatal(err)
 	}
 	return resultText(t, res), res.IsError
-}
-
-func TestParsePrice(t *testing.T) {
-	t.Parallel()
-	for text, want := range map[string]money{"0.29": 29, "1234.5": 123450, "3": 300} {
-		if got, ok := parsePrice(text); !ok || got != want {
-			t.Errorf("parsePrice(%q) = %d, %t; want %d", text, got, ok, want)
-		}
-	}
-	for _, text := range []string{"", "0", "0.00", "-1", "NaN", "Inf", "abc"} {
-		if got, ok := parsePrice(text); ok {
-			t.Errorf("parsePrice(%q) = %d, want no price", text, got)
-		}
-	}
 }
 
 func TestPriceCards(t *testing.T) {
@@ -44,10 +31,10 @@ func TestPriceCards(t *testing.T) {
 		card("No Euro", 1, scryfall.Prices{USD: "1.00", EURFoil: "50.00"}),
 		card("Nothing", 1, scryfall.Prices{}),
 	}
-	for market, want := range map[PriceMarket]string{
-		PriceMarketCardmarket: "€4.60; most expensive: Foil Only €4.00 (foil), 3 Both €0.60; " +
+	for market, want := range map[prices.Market]string{
+		prices.Cardmarket: "€4.60; most expensive: Foil Only €4.00 (foil), 3 Both €0.60; " +
 			"not counted, without a price: 3 cards (Etched Only, No Euro, Nothing)",
-		PriceMarketTCGplayer: "$13.33; most expensive: Etched Only $7.00 (etched), Foil Only $5.00 (foil), " +
+		prices.TCGplayer: "$13.33; most expensive: Etched Only $7.00 (etched), Foil Only $5.00 (foil), " +
 			"No Euro $1.00, 3 Both $0.33; not counted, without a price: 1 card (Nothing)",
 	} {
 		if got := priceCards(market, cards).format(); got != want {
@@ -61,13 +48,13 @@ func TestPriceCards(t *testing.T) {
 func TestAnalyzeDeckPriceMarket(t *testing.T) {
 	t.Parallel()
 	for name, tt := range map[string]struct {
-		setting       PriceMarket
+		setting       prices.Market
 		argument      string
 		want, notWant string
 	}{
 		"argument":              {"", "cardmarket", "**Price, Cardmarket:** €36.80", "$"},
-		"server setting":        {PriceMarketTCGplayer, "", "**Price, TCGplayer:** $48.75", "€"},
-		"argument over setting": {PriceMarketTCGplayer, "Cardmarket", "**Price, Cardmarket:** €36.80", "$"},
+		"server setting":        {prices.TCGplayer, "", "**Price, TCGplayer:** $48.75", "€"},
+		"argument over setting": {prices.TCGplayer, "Cardmarket", "**Price, Cardmarket:** €36.80", "$"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

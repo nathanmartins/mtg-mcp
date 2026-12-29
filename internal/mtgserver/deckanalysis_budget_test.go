@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/BlueMonday/go-scryfall"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/spellbook"
 )
 
@@ -19,11 +20,11 @@ func euroCard(name, price string) scryfall.Card {
 
 // budgetAnalysis is a deck of €16.50: a commander at €8, cards at €5, €2 and €1, a card without a
 // price, and basic lands for €0.50.
-func budgetAnalysis(budget money) *deckAnalysis {
+func budgetAnalysis(budget prices.Money) *deckAnalysis {
 	forest := euroCard("Forest", "0.05")
 	forest.TypeLine = "Basic Land — Forest"
 	return &deckAnalysis{
-		market: PriceMarketCardmarket, budget: budget, target: bracketClash,
+		market: prices.Cardmarket, budget: budget, target: bracketClash,
 		commanders: []scryfall.Card{euroCard("Leader", "8.00")},
 		cards: []deckCard{
 			{card: forest, copies: 10, land: true},
@@ -38,8 +39,8 @@ func budgetAnalysis(budget money) *deckAnalysis {
 func TestBudget(t *testing.T) {
 	t.Parallel()
 	for name, tt := range map[string]struct {
-		budget money
-		left   money
+		budget prices.Money
+		left   prices.Money
 		stats  string
 		tip    string
 	}{
@@ -129,14 +130,14 @@ func TestSuggestionsShareTheBudget(t *testing.T) {
 func TestHandleAnalyzeDeckBudget(t *testing.T) {
 	t.Parallel()
 	for name, tt := range map[string]struct {
-		setting PriceMarket
+		setting prices.Market
 		args    map[string]any
 		want    []string
 		notWant []string
 	}{
 		// $1.25 left: Pongify and Arcane Signet cost $0.50 each, Halimar Depths $0.30, Mystic Remora $10.
 		"money left": {
-			args: map[string]any{paramPriceMarket: string(PriceMarketTCGplayer), paramBudget: 50.0},
+			args: map[string]any{paramPriceMarket: string(prices.TCGplayer), paramBudget: 50.0},
 			want: []string{
 				"- **Budget, TCGplayer:** the deck costs $48.75 of $50.00, commanders included: $1.25 left; " +
 					"the price of 2 cards (Evolving Wilds, Notacard) is unknown and comes on top",
@@ -145,7 +146,7 @@ func TestHandleAnalyzeDeckBudget(t *testing.T) {
 			notWant: []string{anRemora, "Over budget", "Third Piece"},
 		},
 		"over budget with the server setting": {
-			setting: PriceMarketTCGplayer,
+			setting: prices.TCGplayer,
 			args:    map[string]any{paramBudget: 20.0, paramBracket: 2.0},
 			want: []string{
 				"⚠️ over by $28.75",
@@ -192,7 +193,7 @@ func TestHandleAnalyzeMainDeckBudget(t *testing.T) {
 	t.Parallel()
 	text, failed := analyzeText(t, (&analysisFixture{}).server(t), map[string]any{
 		argDecklist: mainDeckList(), paramFormat: testPauper, paramSideboard: "1 Rhystic Study\n1 Counterspell",
-		paramPriceMarket: string(PriceMarketTCGplayer), paramBudget: 100.0,
+		paramPriceMarket: string(prices.TCGplayer), paramBudget: 100.0,
 	})
 	if failed {
 		t.Fatalf("error result: %s", text)
@@ -207,7 +208,7 @@ func TestHandleAnalyzeMainDeckBudget(t *testing.T) {
 
 func TestBudgetArg(t *testing.T) {
 	t.Parallel()
-	got, err := budgetArg(map[string]any{paramBudget: 99.99}, PriceMarketCardmarket)
+	got, err := budgetArg(map[string]any{paramBudget: 99.99}, prices.Cardmarket)
 	if err != nil || got != 9999 {
 		t.Errorf("budgetArg(99.99) = %d, %v", got, err)
 	}
@@ -217,14 +218,14 @@ func TestBudgetArg(t *testing.T) {
 	const wantPositive = "accepted: a positive amount"
 	for name, tt := range map[string]struct {
 		value  any
-		market PriceMarket
+		market prices.Market
 		want   string
 	}{
-		"zero":        {0.0, PriceMarketCardmarket, wantPositive},
-		"negative":    {-5.0, PriceMarketCardmarket, wantPositive},
-		"below cent":  {0.001, PriceMarketCardmarket, wantPositive},
-		"too high":    {1e12, PriceMarketCardmarket, "up to 1000000"},
-		"text":        {"100", PriceMarketCardmarket, "expected a number"},
+		"zero":        {0.0, prices.Cardmarket, wantPositive},
+		"negative":    {-5.0, prices.Cardmarket, wantPositive},
+		"below cent":  {0.001, prices.Cardmarket, wantPositive},
+		"too high":    {1e12, prices.Cardmarket, "up to 1000000"},
+		"text":        {"100", prices.Cardmarket, "expected a number"},
 		"no currency": {100.0, "", "pass price_market as well"},
 	} {
 		if _, err = budgetArg(map[string]any{paramBudget: tt.value}, tt.market); err == nil ||

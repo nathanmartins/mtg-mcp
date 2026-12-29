@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/BlueMonday/go-scryfall"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/spellbook"
 )
 
@@ -91,7 +92,7 @@ func TestHandleAnalyzeDeckProtected(t *testing.T) {
 		},
 		"bracket and budget as JSON": {
 			args: map[string]any{
-				paramProtectedCards: `["Rhystic Study"]`, paramBracket: 2.0, paramPriceMarket: string(PriceMarketTCGplayer), paramBudget: 47.0,
+				paramProtectedCards: `["Rhystic Study"]`, paramBracket: 2.0, paramPriceMarket: string(prices.TCGplayer), paramBudget: 47.0,
 			},
 			want: []string{
 				"1 Game Changers, bracket 2 allows 0. Cut: Rhystic Study (protected). Protected cards that must go for it: 1.",

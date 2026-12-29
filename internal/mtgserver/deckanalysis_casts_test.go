@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/BlueMonday/go-scryfall"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
 )
 
 const (
@@ -115,7 +116,7 @@ func TestColorTips(t *testing.T) {
 	three := spell("Three Colors", testTriCost, 3)
 	for name, tt := range map[string]struct {
 		deck    *deckAnalysis
-		budget  money
+		budget  prices.Money
 		want    []string
 		notWant []string
 	}{
@@ -140,12 +141,12 @@ func TestColorTips(t *testing.T) {
 		},
 		"within the budget": {
 			deck:    filledDeck(evenLands(), three),
-			budget:  newMoney(10),
+			budget:  prices.NewMoney(10),
 			want:    []string{"in place of basics, such as Fair Triome (50%, $2.00)."},
 			notWant: []string{"Dear Triome"},
 		},
 	} {
-		tt.deck.popular, tt.deck.budget, tt.deck.market = popular, tt.budget, PriceMarketTCGplayer
+		tt.deck.popular, tt.deck.budget, tt.deck.market = popular, tt.budget, prices.TCGplayer
 		stats := tt.deck.manaStats()
 		var texts []string
 		for _, tip := range tt.deck.colorTips(&stats, tt.deck.newSuggester()) {

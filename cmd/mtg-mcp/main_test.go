@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/nathanmartins/mtg-mcp/v4/internal/logging"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/mtgserver"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
 )
 
 func noEnv(string) string { return "" }
@@ -59,12 +59,12 @@ func TestParseOptions(t *testing.T) {
 		},
 		{
 			name: "env sets the price market", getenv: envOf(priceMarketEnv, "Cardmarket"),
-			want: options{logFile: logging.DefaultFilePath(), priceMarket: mtgserver.PriceMarketCardmarket},
+			want: options{logFile: logging.DefaultFilePath(), priceMarket: prices.Cardmarket},
 		},
 		{
 			name: "price market flag beats env", args: []string{"--price-market", "tcgplayer"},
 			getenv: envOf(priceMarketEnv, "cardmarket"),
-			want:   options{logFile: logging.DefaultFilePath(), priceMarket: mtgserver.PriceMarketTCGplayer},
+			want:   options{logFile: logging.DefaultFilePath(), priceMarket: prices.TCGplayer},
 		},
 		{name: "unknown flag", args: []string{"--bogus"}, getenv: noEnv, wantErr: true},
 		{name: "stray argument", args: []string{"serve"}, getenv: noEnv, wantErr: true},

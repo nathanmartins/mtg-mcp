@@ -9,6 +9,7 @@ import (
 
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardrules"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
 )
 
 // maxBudget is the highest budget accepted, in units of the currency. Anything above is a mistake.
@@ -16,7 +17,7 @@ const maxBudget = 1_000_000
 
 // budgetArg reads the budget for the whole deck, or 0 if there is none. Its currency is that of the
 // marketplace, so it needs one: an assumed currency could be the wrong one.
-func budgetArg(args map[string]any, market PriceMarket) (money, error) {
+func budgetArg(args map[string]any, market prices.Market) (prices.Money, error) {
 	raw, given := args[paramBudget]
 	if !given || raw == nil {
 		return 0, nil
@@ -25,15 +26,15 @@ func budgetArg(args map[string]any, market PriceMarket) (money, error) {
 	if !isNumber {
 		return 0, fmt.Errorf("%w %s: expected a number, got %T", errInvalid, paramBudget, raw)
 	}
-	if amount > maxBudget || newMoney(amount) <= 0 {
+	if amount > maxBudget || prices.NewMoney(amount) <= 0 {
 		return 0, fmt.Errorf("%w %s %v (accepted: a positive amount up to %d)",
 			errInvalid, paramBudget, amount, maxBudget)
 	}
 	if market == "" {
 		return 0, fmt.Errorf("%w %s: its currency is open; pass %s as well, %s for euros or %s for US dollars",
-			errInvalid, paramBudget, paramPriceMarket, PriceMarketCardmarket, PriceMarketTCGplayer)
+			errInvalid, paramBudget, paramPriceMarket, prices.Cardmarket, prices.TCGplayer)
 	}
-	return newMoney(amount), nil
+	return prices.NewMoney(amount), nil
 }
 
 // wholeDeck returns all cards of the deck with the commanders and the sideboard, each card once.
@@ -54,14 +55,14 @@ func (a *deckAnalysis) wholeDeck() []deckCard {
 type budgetCheck struct {
 	price cardsPrice
 	// over is how far the deck is over the budget, or 0.
-	over money
+	over prices.Money
 	// replace lists the most expensive cards of a deck over the budget. Without the first enough of
 	// them the deck is within it; enough is 0 if all of them do not suffice.
 	replace []pricedCard
 	enough  int
 	// left is the money for new cards, all of them together. If the deck is over the budget, the
 	// first enough cards of replace count as gone.
-	left money
+	left prices.Money
 }
 
 func (a *deckAnalysis) checkBudget() budgetCheck {
@@ -75,7 +76,7 @@ func (a *deckAnalysis) checkBudget() budgetCheck {
 		return !a.replaceable(card.card)
 	})).priced
 	check.replace = replaceable[:min(len(replaceable), maxPriceList)]
-	freed := money(0)
+	freed := prices.Money(0)
 	for i, card := range check.replace {
 		if freed += card.price; freed >= check.over {
 			check.enough = i + 1
@@ -104,12 +105,12 @@ func (a *deckAnalysis) writeBudget(out *strings.Builder) {
 	if a.withoutCommander() {
 		scope = "sideboard included"
 	}
-	result := a.market.format(check.left) + " left"
+	result := a.market.Format(check.left) + " left"
 	if check.over > 0 {
-		result = "⚠️ over by " + a.market.format(check.over)
+		result = "⚠️ over by " + a.market.Format(check.over)
 	}
-	_, _ = fmt.Fprintf(out, "- **Budget, %s:** the deck costs %s of %s, %s: %s", a.market.label(),
-		a.market.format(check.price.total), a.market.format(a.budget), scope, result)
+	_, _ = fmt.Fprintf(out, "- **Budget, %s:** the deck costs %s of %s, %s: %s", a.market.Label(),
+		a.market.Format(check.price.total), a.market.Format(a.budget), scope, result)
 	if missing := slices.Concat(check.price.unpriced, a.unknown); len(missing) > 0 {
 		_, _ = fmt.Fprintf(out, "; the price of %s is unknown and comes on top", countedNames(missing))
 	}
@@ -125,13 +126,13 @@ func (a *deckAnalysis) budgetTips() []tip {
 	if check.over == 0 {
 		return nil
 	}
-	text := fmt.Sprintf("**Over budget by %s.**", a.market.format(check.over))
+	text := fmt.Sprintf("**Over budget by %s.**", a.market.Format(check.over))
 	if len(check.replace) == 0 {
 		return []tip{{impactBudget, text + " No card with a known price can be named to replace."}}
 	}
 	names := make([]string, len(check.replace))
 	for i, card := range check.replace {
-		names[i] = a.market.formatCard(card)
+		names[i] = formatCard(a.market, card)
 	}
 	text += " Consider cheaper cards for the most expensive ones: " + strings.Join(names, ", ") + "."
 	switch check.enough {
@@ -139,10 +140,10 @@ func (a *deckAnalysis) budgetTips() []tip {
 		text += " Even without all of these the deck is over budget, so no cards to add are suggested."
 	case 1:
 		text += fmt.Sprintf(" Without the first one, %s are left for all new cards together.",
-			a.market.format(check.left))
+			a.market.Format(check.left))
 	default:
 		text += fmt.Sprintf(" Without the first %d, %s are left for all new cards together.", check.enough,
-			a.market.format(check.left))
+			a.market.Format(check.left))
 	}
 	return []tip{{impactBudget, text}}
 }
@@ -179,7 +180,7 @@ func (s *suggester) pay(card *scryfall.Card) bool {
 	if s.paid[key] {
 		return true
 	}
-	price, _, known := s.analysis.market.price(*card)
+	price, _, known := s.analysis.market.Price(*card)
 	if !known || price > s.left {
 		return false
 	}
@@ -193,11 +194,11 @@ func (a *deckAnalysis) newCardPrice(separator string, card *scryfall.Card) strin
 	if a.budget == 0 || card == nil {
 		return ""
 	}
-	price, finish, known := a.market.price(*card)
+	price, finish, known := a.market.Price(*card)
 	if !known {
 		return ""
 	}
-	text := separator + a.market.format(price)
+	text := separator + a.market.Format(price)
 	if finish != "" {
 		text += " " + string(finish)
 	}

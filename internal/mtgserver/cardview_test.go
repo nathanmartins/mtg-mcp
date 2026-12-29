@@ -11,6 +11,7 @@ import (
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
 )
 
 // cardViewCollectionJSON answers a collection lookup out of request order, with a double-faced
@@ -93,7 +94,7 @@ func TestHandleShowCards(t *testing.T) {
 		}
 	}
 	if sol := data.Cards[0]; sol.OracleID != "sol-oracle" || sol.Set != "c21" || sol.CollectorNumber != "263" ||
-		sol.Quantity != 2 || sol.Prices != (cardPrices{USD: "1.58", EUR: "1.46"}) {
+		sol.Quantity != 2 || sol.Prices != (prices.Printing{USD: "1.58", EUR: "1.46"}) {
 		t.Errorf("Sol Ring misses what the view needs: %+v", sol)
 	}
 	if !slices.Equal(data.NotFound, []string{testUnknownCard}) {
@@ -349,6 +350,6 @@ func TestCardViewHTMLIsSelfContained(t *testing.T) {
 	}
 	assertContainsAll(t, cardViewHTML, "<!doctype html>", "ui/initialize", "textContent",
 		`"`+cardPrintingsTool+`", { `+paramOracleID+`: `,
-		string(PriceMarketCardmarket)+": {", string(PriceMarketTCGplayer)+": {",
+		string(prices.Cardmarket)+": {", string(prices.TCGplayer)+": {",
 		"data."+paramPriceMarket)
 }
