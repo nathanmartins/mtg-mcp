@@ -26,7 +26,7 @@ services:
       # Internal port is fixed at 8080; change only the host side via MTG_MCP_PORT.
       - "${MTG_MCP_PORT:-8080}:8080"
     volumes:
-      - mtg-mcp-logs:/data          # persists mtg-commander-server.log
+      - mtg-mcp-logs:/data          # persists mtg-mcp.log
     restart: unless-stopped
     healthcheck:
       # MCP has no plain /health endpoint; just confirm the listener is up.

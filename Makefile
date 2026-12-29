@@ -1,4 +1,4 @@
-# Makefile for MTG Commander MCP Server
+# Makefile for MTG MCP Server
 # Compatible with MacOS and Linux
 
 # Go parameters
@@ -31,7 +31,7 @@ all: fmt lint test-unit build
 
 ## help: Display this help message
 help:
-	@echo "MTG Commander MCP Server - Development Commands"
+	@echo "MTG MCP Server - Development Commands"
 	@echo ""
 	@echo "Usage: make [target]"
 	@echo ""

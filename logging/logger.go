@@ -46,7 +46,7 @@ func newLoggerInstance() *loggerInstance {
 var loggerHolder = newLoggerInstance() //nolint:gochecknoglobals // logger needs to be accessible throughout the application
 
 // FileName is the log file's name inside the default log directory.
-const FileName = "mtg-commander-server.log"
+const FileName = "mtg-mcp.log"
 
 // DefaultFilePath returns where the log file goes when none is configured: an mtg-mcp folder
 // in the user's cache directory. MCP clients may launch the server from any working directory,

@@ -53,7 +53,7 @@ RUN apk add --no-cache ca-certificates \
 COPY --from=builder /out/mtg-mcp /usr/local/bin/mtg-mcp
 USER node
 WORKDIR /data
-ENV MTG_MCP_LOG_FILE=/data/mtg-commander-server.log
+ENV MTG_MCP_LOG_FILE=/data/mtg-mcp.log
 EXPOSE 8080
 # DEFAULT (stateful) mode — never pass --stateless: it breaks the MCP Apps
 # tool-call -> resources/read round-trip. Internal port fixed at 8080; remap on
@@ -63,15 +63,15 @@ ENTRYPOINT ["mcp-proxy", "--port", "8080", "--", "/usr/local/bin/mtg-mcp"]
 # ---- Runtime target: pure stdio MCP command (DEFAULT stage = smallest) -------
 FROM gcr.io/distroless/static-debian12:nonroot AS runtime
 LABEL org.opencontainers.image.source="https://github.com/nathanmartins/mtg-mcp"
-LABEL org.opencontainers.image.description="MTG Commander MCP server (stdio)"
+LABEL org.opencontainers.image.description="MTG MCP Server for Magic: The Gathering (stdio)"
 COPY --from=builder /out/mtg-mcp /usr/local/bin/mtg-mcp
-# Writable, nonroot-owned /data for mtg-commander-server.log, pointed at via
+# Writable, nonroot-owned /data for mtg-mcp.log, pointed at via
 # MTG_MCP_LOG_FILE so a mounted volume keeps it (without a writable path the app
 # logs to stderr only). distroless has no shell to chown at build time, so the
 # dir is created + chowned in the builder stage and copied here.
 COPY --from=builder --chown=65532:65532 /out/data /data
 WORKDIR /data
-ENV MTG_MCP_LOG_FILE=/data/mtg-commander-server.log
+ENV MTG_MCP_LOG_FILE=/data/mtg-mcp.log
 # `docker run -i --rm <image>` is then a valid MCP stdio command. Do not add -t:
 # a TTY corrupts JSON-RPC framing. distroless static already ships CA certs.
 ENTRYPOINT ["/usr/local/bin/mtg-mcp"]

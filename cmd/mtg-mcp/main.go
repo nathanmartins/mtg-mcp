@@ -1,4 +1,4 @@
-// Command mtg-mcp serves Magic: The Gathering Commander tools over the MCP stdio transport.
+// Command mtg-mcp serves Magic: The Gathering tools over the MCP stdio transport.
 package main
 
 import (
@@ -140,15 +140,15 @@ func main() {
 		Str("version", about.version).
 		Str("commit", about.commit).
 		Str("build_date", about.date).
-		Msg("Initializing MTG Commander MCP Server")
+		Msg("Initializing MTG MCP Server")
 
 	mtgServer, err := mtgserver.New(mtgserver.WithPriceMarket(opts.priceMarket))
 	if err != nil {
-		log.Fatal().Err(err).Msg("Failed to create MTG Commander server")
+		log.Fatal().Err(err).Msg("Failed to create MTG MCP Server")
 	}
 
 	mcpServer := server.NewMCPServer(
-		"MTG Commander Assistant",
+		"MTG Assistant",
 		about.version,         // the build version, so clients and bug reports see the real release
 		server.WithRecovery(), // Add panic recovery middleware
 		server.WithInstructions(mtgserver.Instructions()),
@@ -158,7 +158,7 @@ func main() {
 	log.Info().
 		Str("transport", "stdio").
 		Str("log_file", opts.logFile).
-		Msg("Starting MTG Commander MCP Server")
+		Msg("Starting MTG MCP Server")
 
 	if serveErr := server.ServeStdio(mcpServer); serveErr != nil {
 		log.Fatal().Err(serveErr).Msg("Server error")

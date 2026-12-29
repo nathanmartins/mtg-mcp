@@ -15,7 +15,7 @@ build/
 *.out
 coverage.html
 
-# Logs (incl. the committed mtg-commander-server.log)
+# Logs (incl. a stray mtg-mcp.log)
 *.log
 
 # Vendored deps (the module cache is used instead)

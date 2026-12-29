@@ -1,4 +1,4 @@
-// Package mtgserver implements the MTG Commander MCP tools, resources and prompts on top of the
+// Package mtgserver implements the MTG MCP Server tools, resources and prompts on top of the
 // upstream API clients.
 package mtgserver
 
@@ -71,7 +71,7 @@ func WithPriceMarket(market prices.Market) Option {
 	return func(s *Server) { s.priceMarket = market }
 }
 
-// New creates a new MTG Commander MCP server.
+// New creates a new MTG MCP Server.
 func New(options ...Option) (*Server, error) {
 	client, err := cardlookup.New()
 	if err != nil {
