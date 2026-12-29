@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nathanmartins/mtg-mcp/v4/internal/decklist"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/edhrec"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/spellbook"
+	"github.com/nathanmartins/mtg-mcp/v4/decklist"
+	"github.com/nathanmartins/mtg-mcp/v4/edhrec"
+	"github.com/nathanmartins/mtg-mcp/v4/formats"
+	"github.com/nathanmartins/mtg-mcp/v4/prices"
+	"github.com/nathanmartins/mtg-mcp/v4/spellbook"
 )
 
 func TestHandleAnalyzeDeckProtected(t *testing.T) {

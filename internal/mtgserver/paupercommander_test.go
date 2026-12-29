@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nathanmartins/mtg-mcp/v4/internal/archidekt"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
+	"github.com/nathanmartins/mtg-mcp/v4/archidekt"
+	"github.com/nathanmartins/mtg-mcp/v4/formats"
 )
 
 const (

@@ -9,13 +9,13 @@ import (
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/brackets"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/deckanalysis"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/decklist"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/edhrec"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/logging"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
+	"github.com/nathanmartins/mtg-mcp/v4/brackets"
+	"github.com/nathanmartins/mtg-mcp/v4/deckanalysis"
+	"github.com/nathanmartins/mtg-mcp/v4/decklist"
+	"github.com/nathanmartins/mtg-mcp/v4/edhrec"
+	"github.com/nathanmartins/mtg-mcp/v4/formats"
+	"github.com/nathanmartins/mtg-mcp/v4/logging"
+	"github.com/nathanmartins/mtg-mcp/v4/prices"
 )
 
 const (

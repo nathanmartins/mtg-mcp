@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nathanmartins/mtg-mcp/v4/internal/archidekt"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/edhrec"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/moxfield"
+	"github.com/nathanmartins/mtg-mcp/v4/archidekt"
+	"github.com/nathanmartins/mtg-mcp/v4/edhrec"
+	"github.com/nathanmartins/mtg-mcp/v4/formats"
+	"github.com/nathanmartins/mtg-mcp/v4/moxfield"
 )
 
 // jsonServer starts a test server that replies to every request with the given value as JSON.

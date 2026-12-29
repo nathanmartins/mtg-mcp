@@ -10,12 +10,12 @@ import (
 
 	"github.com/mark3labs/mcp-go/server"
 
-	"github.com/nathanmartins/mtg-mcp/v4/internal/archidekt"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/cardtags"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/decklist"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/edhrec"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/moxfield"
+	"github.com/nathanmartins/mtg-mcp/v4/archidekt"
+	"github.com/nathanmartins/mtg-mcp/v4/cardtags"
+	"github.com/nathanmartins/mtg-mcp/v4/decklist"
+	"github.com/nathanmartins/mtg-mcp/v4/edhrec"
+	"github.com/nathanmartins/mtg-mcp/v4/formats"
+	"github.com/nathanmartins/mtg-mcp/v4/moxfield"
 )
 
 const (

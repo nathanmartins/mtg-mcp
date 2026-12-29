@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/BlueMonday/go-scryfall"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
+	"github.com/nathanmartins/mtg-mcp/v4/prices"
 )
 
 const testOracleID = "0f1e2d3c-0000-4000-8000-00000000abcd"

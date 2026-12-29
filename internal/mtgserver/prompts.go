@@ -11,9 +11,9 @@ import (
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/brackets"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/spellbook"
+	"github.com/nathanmartins/mtg-mcp/v4/brackets"
+	"github.com/nathanmartins/mtg-mcp/v4/prices"
+	"github.com/nathanmartins/mtg-mcp/v4/spellbook"
 )
 
 const (

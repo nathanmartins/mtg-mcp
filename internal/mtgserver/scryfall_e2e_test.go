@@ -9,7 +9,7 @@ import (
 
 	"github.com/BlueMonday/go-scryfall"
 
-	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
+	"github.com/nathanmartins/mtg-mcp/v4/cardlookup"
 )
 
 // TestScryfallSearchCardsE2E tests real Scryfall API card search.

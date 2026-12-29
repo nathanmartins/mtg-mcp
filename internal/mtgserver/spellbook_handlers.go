@@ -9,11 +9,11 @@ import (
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/decklist"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/logging"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/spellbook"
+	"github.com/nathanmartins/mtg-mcp/v4/cardlookup"
+	"github.com/nathanmartins/mtg-mcp/v4/decklist"
+	"github.com/nathanmartins/mtg-mcp/v4/formats"
+	"github.com/nathanmartins/mtg-mcp/v4/logging"
+	"github.com/nathanmartins/mtg-mcp/v4/spellbook"
 )
 
 // Argument names of the Commander Spellbook tools.

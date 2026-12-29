@@ -14,11 +14,11 @@ import (
 	"github.com/BlueMonday/go-scryfall"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/cardrules"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/deckfmt"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/logging"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
+	"github.com/nathanmartins/mtg-mcp/v4/cardlookup"
+	"github.com/nathanmartins/mtg-mcp/v4/cardrules"
+	"github.com/nathanmartins/mtg-mcp/v4/deckfmt"
+	"github.com/nathanmartins/mtg-mcp/v4/logging"
+	"github.com/nathanmartins/mtg-mcp/v4/prices"
 )
 
 const (

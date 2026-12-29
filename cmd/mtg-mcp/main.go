@@ -10,9 +10,9 @@ import (
 	"os"
 
 	"github.com/mark3labs/mcp-go/server"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/logging"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/mtgserver"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
+	"github.com/nathanmartins/mtg-mcp/v4/logging"
+	"github.com/nathanmartins/mtg-mcp/v4/prices"
 )
 
 // errUnexpectedArgs reports positional arguments; the command takes flags only.

@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/BlueMonday/go-scryfall"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
+	"github.com/nathanmartins/mtg-mcp/v4/prices"
 )
 
 // TestShowCardsPriceMarket checks that the marketplace asked for in a call beats the server

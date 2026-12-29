@@ -462,6 +462,6 @@ linters:
 
       # The logging tests reconfigure the process-wide logger and zerolog's global level, so
       # they cannot run alongside each other.
-      - path: 'internal/logging/'
+      - path: '^logging/'
         linters:
           - paralleltest

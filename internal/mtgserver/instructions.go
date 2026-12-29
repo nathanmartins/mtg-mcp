@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/nathanmartins/mtg-mcp/v4/internal/brackets"
+	"github.com/nathanmartins/mtg-mcp/v4/brackets"
 )
 
 // Instructions returns the text the server sends when a client connects. It covers what should happen

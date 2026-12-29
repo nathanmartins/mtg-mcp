@@ -5,7 +5,7 @@ import (
 	"strconv"
 
 	"github.com/BlueMonday/go-scryfall"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
+	"github.com/nathanmartins/mtg-mcp/v4/prices"
 )
 
 // lowestPrices holds the cheapest copy of a card on each marketplace.

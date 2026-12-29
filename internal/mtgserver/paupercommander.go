@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/BlueMonday/go-scryfall"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/cardrules"
+	"github.com/nathanmartins/mtg-mcp/v4/cardrules"
 )
 
 // uncommonRequirement says which printings count for a Pauper Commander commander.

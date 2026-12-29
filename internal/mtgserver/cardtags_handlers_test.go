@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nathanmartins/mtg-mcp/v4/internal/cardtags"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/moxfield"
+	"github.com/nathanmartins/mtg-mcp/v4/cardtags"
+	"github.com/nathanmartins/mtg-mcp/v4/moxfield"
 )
 
 const testTagData = `{"id":"1","slug":"counter-doubler","label":"counter doubler","description":"Doubles counters.",` +

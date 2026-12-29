@@ -11,7 +11,7 @@ import (
 
 	"github.com/mark3labs/mcp-go/server"
 
-	"github.com/nathanmartins/mtg-mcp/v4/internal/spellbook"
+	"github.com/nathanmartins/mtg-mcp/v4/spellbook"
 )
 
 const testOracle = "Thassa's Oracle"

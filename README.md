@@ -793,45 +793,35 @@ Once connected to Claude Desktop, you can ask questions like:
 ## Project Structure
 
 - `cmd/mtg-mcp` holds the binary's entrypoint.
-- `internal/` holds one package per upstream API, plus `mtgserver`.
-  It exposes them as MCP tools, resources and prompts.
+- `internal/mtgserver` exposes the packages as MCP tools, resources and prompts.
+- The packages at the top level are importable libraries: one client per upstream API, plus the card
+  rules, prices and deck analysis behind the tools.
 - Each package keeps its tests next to the code: unit tests use `httptest` mocks.
 - E2E tests (`e2e_test.go`, `*_e2e_test.go`) call the real APIs and only build with the `e2e` tag.
 
 ```text
 mtg-mcp/
-├── cmd/
-│   └── mtg-mcp/
-│       └── main.go          # Entrypoint: flags, logger, stdio transport
-├── internal/
-│   ├── mtgserver/           # MCP server: tool/resource registration and handlers
-│   │   ├── server.go        # Server type, tool and resource registration
-│   │   ├── toolargs.go      # Typed accessors for MCP tool arguments
-│   │   ├── deckargs.go      # Deck arguments shared by the deck tools (decklist or deck link)
-│   │   ├── resources.go     # Resource handlers (Commander rules, banned list)
-│   │   ├── prompts.go       # Prompts (guided deck building)
-│   │   ├── prompt_constructed.go # Prompt for 60-card formats
-│   │   ├── card_cache.go         # In-memory cache for cards looked up by name
-│   │   ├── scryfall_handlers.go  # Scryfall tools (search, details, price, image, …)
-│   │   ├── moxfield_handlers.go  # Moxfield tools
-│   │   ├── archidekt_handlers.go # Archidekt tools
-│   │   ├── edhrec_handlers.go    # EDHREC tools
-│   │   ├── spellbook_handlers.go # Commander Spellbook tools
-│   │   ├── cardtags_handlers.go  # Community tag tools
-│   │   └── rules_handlers.go     # Comprehensive Rules tools
-│   ├── moxfield/            # Moxfield API client, commander verification, deck formatting
-│   ├── archidekt/           # Archidekt API client, deck search, deck formatting
-│   ├── edhrec/              # EDHREC JSON pages client and formatting
-│   ├── spellbook/           # Commander Spellbook client and formatting
-│   ├── formats/             # Known formats and what each data source calls them
-│   ├── cardtags/            # Scryfall community tags: fetcher, search and cache
-│   ├── rules/               # Comprehensive Rules fetcher, parser and cache
-│   ├── decklist/            # Site-neutral decklist that the deck tools check
-│   ├── deckfmt/             # Decklist grouping shared by the Moxfield and Archidekt formatters
-│   ├── httpx/               # Shared HTTP GET/POST JSON helpers with timeouts and status errors
-│   └── logging/             # zerolog setup (stderr + log file, never stdout)
+├── cmd/mtg-mcp/main.go      # Entrypoint: flags, logger, stdio transport
+├── internal/mtgserver/      # MCP server: tool, resource and prompt registration and handlers
+├── cardlookup/              # Scryfall client: shared rate limit, card cache, batch lookups
+├── moxfield/                # Moxfield API client, commander verification, deck formatting
+├── archidekt/               # Archidekt API client, deck search, deck formatting
+├── edhrec/                  # EDHREC JSON pages client and formatting
+├── spellbook/               # Commander Spellbook client and formatting
+├── cardtags/                # Scryfall community tags: fetcher, search and cache
+├── rules/                   # Comprehensive Rules fetcher, parser and cache
+├── deckanalysis/            # Deck analysis: roles, mana base, combos, suggestions, prices, budget
+├── cardrules/               # Deck-construction rules for single cards: commanders, partners, copies
+├── brackets/                # Commander brackets and their guidance
+├── prices/                  # Card prices per marketplace
+├── deckstats/               # Draw odds: lands, colors, curve
+├── formats/                 # Known formats and what each data source calls them
+├── decklist/                # Site-neutral decklist that the deck tools check
+├── deckfmt/                 # Decklist grouping shared by the Moxfield and Archidekt formatters
+├── httpx/                   # Shared HTTP GET/POST JSON helpers with timeouts and status errors
+├── logging/                 # zerolog setup (stderr + log file, never stdout)
 ├── docker/Dockerfile        # stdio and mcp-proxy images
-├── .github/workflows/       # CI, E2E, CD and lint workflows
+├── .github/workflows/       # CI, E2E, Release, CD and lint workflows
 ├── Makefile                 # Build, test, lint and Docker targets
 ├── go.mod / go.sum          # Go module dependencies
 └── README.md                # This file
@@ -954,12 +944,12 @@ The workflow:
 
 **E2E Test Files:**
 
-- `internal/archidekt/e2e_test.go` - Archidekt API integration tests
-- `internal/edhrec/e2e_test.go` - EDHREC API integration tests
-- `internal/moxfield/e2e_test.go` - Moxfield API integration tests
-- `internal/rules/e2e_test.go` - Comprehensive Rules fetch integration tests
-- `internal/spellbook/e2e_test.go` - Commander Spellbook API integration tests
-- `internal/httpx/json_v2_e2e_test.go` - checks `encoding/json/v2` decodes real responses like v1
+- `archidekt/e2e_test.go` - Archidekt API integration tests
+- `edhrec/e2e_test.go` - EDHREC API integration tests
+- `moxfield/e2e_test.go` - Moxfield API integration tests
+- `rules/e2e_test.go` - Comprehensive Rules fetch integration tests
+- `spellbook/e2e_test.go` - Commander Spellbook API integration tests
+- `httpx/json_v2_e2e_test.go` - checks `encoding/json/v2` decodes real responses like v1
 - `internal/mtgserver/scryfall_e2e_test.go` and `scryfall_image_e2e_test.go` - Scryfall API integration tests
 - `internal/mtgserver/tools_e2e_test.go` - calls every MCP tool and reads every resource against the live APIs
   (a test fails when a registered tool has no e2e case)
@@ -985,7 +975,7 @@ golangci-lint run --fix
 
 ### Adding New Tools
 
-1. For a new upstream API, add a client package under `internal/` (`internal/edhrec` is a small example).
+1. For a new upstream API, add a client package at the top level (`edhrec` is a small example).
    Give it a `Client` with a `BaseURL` field and a `NewClient()` for production, and hold it on `Server`.
    Fetch through `httpx.GetJSON`, which adds a request timeout, typed status errors and `encoding/json/v2` decoding.
    Unit tests point a `&Client{BaseURL: server.URL}` at an `httptest` server, so they never call the real API.

@@ -12,7 +12,7 @@ import (
 
 	"github.com/BlueMonday/go-scryfall"
 
-	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
+	"github.com/nathanmartins/mtg-mcp/v4/cardlookup"
 )
 
 // scryfallCardJSON is the subset of a Scryfall card object the validate_deck fixtures need.
