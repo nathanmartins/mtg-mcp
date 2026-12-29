@@ -1,4 +1,4 @@
-package mtgserver
+package deckanalysis
 
 import (
 	"cmp"
@@ -10,22 +10,8 @@ import (
 	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
 )
 
-// priceMarketArg reads the marketplace of a call. Without one, the server setting decides, and if that
-// is not set either, the result is empty: the server does not know the user's region.
-func (s *Server) priceMarketArg(args map[string]any) (prices.Market, error) {
-	name, err := optionalStringArg(args, paramPriceMarket)
-	if err != nil {
-		return "", err
-	}
-	market, err := prices.ParseMarket(name)
-	if err != nil {
-		return "", fmt.Errorf("%w %s: %w", errInvalid, paramPriceMarket, err)
-	}
-	return cmp.Or(market, s.priceMarket), nil
-}
-
 // markets returns the marketplaces to show prices from: the chosen one, or else both.
-func (a *deckAnalysis) markets() []prices.Market {
+func (a *Analysis) markets() []prices.Market {
 	if a.market == "" {
 		return []prices.Market{prices.Cardmarket, prices.TCGplayer}
 	}
@@ -70,7 +56,7 @@ func priceCards(market prices.Market, cards []deckCard) cardsPrice {
 }
 
 // withCommanders returns the cards of the main deck and the commanders.
-func (a *deckAnalysis) withCommanders() []deckCard {
+func (a *Analysis) withCommanders() []deckCard {
 	cards := slices.Clone(a.cards)
 	for _, card := range a.commanders {
 		cards = append(cards, deckCard{card: card, copies: 1})
@@ -79,7 +65,7 @@ func (a *deckAnalysis) withCommanders() []deckCard {
 }
 
 // writePrices writes one line per marketplace with the price of the cards.
-func (a *deckAnalysis) writePrices(out *strings.Builder, title string, cards []deckCard) {
+func (a *Analysis) writePrices(out *strings.Builder, title string, cards []deckCard) {
 	for _, market := range a.markets() {
 		_, _ = fmt.Fprintf(out, "- **%s, %s:** %s\n", title, market.Label(), priceCards(market, cards).format())
 	}
@@ -127,7 +113,7 @@ func countedNames(names []string) string {
 }
 
 // priceNote says what the prices are worth.
-func (a *deckAnalysis) priceNote() string {
+func (a *Analysis) priceNote() string {
 	note := " Prices are Scryfall's estimates for one printing of each card, without shipping; a foil or etched " +
 		"price is used only for a printing without a nonfoil one."
 	if a.market == "" {

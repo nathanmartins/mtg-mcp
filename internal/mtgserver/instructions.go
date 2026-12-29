@@ -3,6 +3,8 @@ package mtgserver
 import (
 	"fmt"
 	"strings"
+
+	"github.com/nathanmartins/mtg-mcp/v4/internal/brackets"
 )
 
 // Instructions returns the text the server sends when a client connects. It covers what should happen
@@ -34,8 +36,8 @@ func showChoicesHint() string {
 
 // bracketQuestion tells the client to ask for the target bracket of a new Commander deck.
 func bracketQuestion() string {
-	options := make([]string, 0, maxBracket)
-	for number := minBracket; number <= maxBracket; number++ {
+	options := make([]string, 0, brackets.Max)
+	for number := brackets.Min; number <= brackets.Max; number++ {
 		options = append(options, bracketSummary(number))
 	}
 	return fmt.Sprintf("Before you build a new Commander deck, ask the user for the target bracket unless they "+
@@ -50,8 +52,8 @@ func bracketNote() string {
 	var out strings.Builder
 	out.WriteString("\n## If You Are Building a Deck\n\n" +
 		"The official brackets changed on December 14, 2026; older names and limits no longer apply:\n\n")
-	for number := minBracket; number <= maxBracket; number++ {
-		out.WriteString("- " + bracketGuidance()[number] + "\n")
+	for number := brackets.Min; number <= brackets.Max; number++ {
+		out.WriteString("- " + brackets.Guidance()[number] + "\n")
 	}
 	out.WriteString(
 		"\nIf the user has not named a bracket, ask before you choose cards. If they chose one by an older " +
@@ -62,7 +64,7 @@ func bracketNote() string {
 
 // bracketSummary shortens the guidance to its first phrase: "Bracket 1 (Exhibition): theme before power".
 func bracketSummary(number int) string {
-	guidance := bracketGuidance()[number]
+	guidance := brackets.Guidance()[number]
 	if end := strings.IndexAny(guidance, ";."); end >= 0 {
 		return guidance[:end]
 	}

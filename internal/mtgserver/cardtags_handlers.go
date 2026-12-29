@@ -12,6 +12,7 @@ import (
 	"github.com/BlueMonday/go-scryfall"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardrules"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardtags"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/decklist"
@@ -332,7 +333,7 @@ func (s *Server) readSuggestionTarget(ctx context.Context, request mcp.CallToolR
 
 // has reports whether the deck already contains the card.
 func (t *suggestionTarget) has(card scryfall.Card) bool {
-	same := func(name string) bool { return sameCard(name, card.Name) }
+	same := func(name string) bool { return cardlookup.SameName(name, card.Name) }
 	if slices.ContainsFunc(t.deck.commanders, same) || slices.ContainsFunc(t.deck.main, same) {
 		return true
 	}

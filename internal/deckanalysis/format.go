@@ -1,4 +1,4 @@
-package mtgserver
+package deckanalysis
 
 import (
 	"cmp"
@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/BlueMonday/go-scryfall"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/brackets"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardrules"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/deckstats"
@@ -59,19 +60,19 @@ type tip struct {
 
 // maxTappedLands is how many lands that always enter tapped a deck of each bracket can afford.
 func maxTappedLands(bracket int) int {
-	return [maxBracket]int{8, 6, 4, 2, 0}[bracket-1]
+	return [brackets.Max]int{8, 6, 4, 2, 0}[bracket-1]
 }
 
 // maxGameChangers is how many Game Changers a bracket allows, -1 for any number.
 func maxGameChangers(bracket int) int {
-	return [maxBracket]int{0, 0, 3, 6, -1}[bracket-1]
+	return [brackets.Max]int{0, 0, 3, 6, -1}[bracket-1]
 }
 
 // suggester picks cards to add from the popular cards the deck lacks, each card once. It counts
 // the Game Changers, and the permanent fast mana among them, that the deck and the picks have. With a
 // budget, left is the money for the cards not yet in paid.
 type suggester struct {
-	analysis     *deckAnalysis
+	analysis     *Analysis
 	used         map[string]bool
 	gameChangers int
 	fastMana     int
@@ -79,7 +80,7 @@ type suggester struct {
 	paid         map[string]bool
 }
 
-func (a *deckAnalysis) newSuggester() *suggester {
+func (a *Analysis) newSuggester() *suggester {
 	s := &suggester{analysis: a, used: map[string]bool{}, paid: map[string]bool{}}
 	if a.budget > 0 {
 		s.left = a.checkBudget().left
@@ -128,7 +129,7 @@ func (s *suggester) fits(card scryfall.Card) bool {
 		!cardrules.ColorIdentityWithin(card, s.analysis.identity) {
 		return false
 	}
-	if s.analysis.target < minComboBracket && s.analysis.completesTwoCardCombo(card.Name) {
+	if s.analysis.target < brackets.MinCombo && s.analysis.completesTwoCardCombo(card.Name) {
 		return false
 	}
 	if !cardrules.IsGameChanger(card) {
@@ -141,20 +142,20 @@ func (s *suggester) fits(card scryfall.Card) bool {
 }
 
 // completesTwoCardCombo reports whether a card makes a combo of two cards with one in the deck.
-func (a *deckAnalysis) completesTwoCardCombo(name string) bool {
+func (a *Analysis) completesTwoCardCombo(name string) bool {
 	return a.combos != nil && slices.ContainsFunc(a.combos.MissingOne, func(combo spellbook.DeckCombo) bool {
-		return combo.Pieces() <= 2 && sameCard(combo.Missing, name)
+		return combo.Pieces() <= 2 && cardlookup.SameName(combo.Missing, name)
 	})
 }
 
 // bracketName shortens the guidance to "Bracket 3 (Clash)".
 func bracketName(number int) string {
-	name, _, _ := strings.Cut(bracketGuidance()[number], ":")
+	name, _, _ := strings.Cut(brackets.Guidance()[number], ":")
 	return name
 }
 
 // formatPopular renders cards with their share of the commander's decks and, with a budget, their price.
-func (a *deckAnalysis) formatPopular(cards []popularCard) string {
+func (a *Analysis) formatPopular(cards []popularCard) string {
 	parts := make([]string, len(cards))
 	for i, card := range cards {
 		parts[i] = fmt.Sprintf("%s (%.0f%%%s)", card.card.Name, card.inclusion*percent, a.newCardPrice(", ", card.card))
@@ -163,7 +164,7 @@ func (a *deckAnalysis) formatPopular(cards []popularCard) string {
 }
 
 // tips collects the tips, the most important first.
-func (a *deckAnalysis) tips(stats *manaStats) []tip {
+func (a *Analysis) tips(stats *manaStats) []tip {
 	add := a.newSuggester()
 	tips := a.budgetTips()
 	tips = append(tips, a.bracketTips()...)
@@ -185,7 +186,7 @@ func (a *deckAnalysis) tips(stats *manaStats) []tip {
 	return tips[:min(len(tips), maxTips)]
 }
 
-func (a *deckAnalysis) commanderNames() string {
+func (a *Analysis) commanderNames() string {
 	names := make([]string, len(a.commanders))
 	for i, card := range a.commanders {
 		names[i] = card.Name
@@ -194,7 +195,7 @@ func (a *deckAnalysis) commanderNames() string {
 }
 
 // bracketTips says what keeps the deck out of the target bracket.
-func (a *deckAnalysis) bracketTips() []tip {
+func (a *Analysis) bracketTips() []tip {
 	if a.estimate == nil {
 		return nil
 	}
@@ -207,7 +208,7 @@ func (a *deckAnalysis) bracketTips() []tip {
 }
 
 // landTips compares the land count with the range for the bracket and flags tapped lands.
-func (a *deckAnalysis) landTips(stats *manaStats, add *suggester) []tip {
+func (a *Analysis) landTips(stats *manaStats, add *suggester) []tip {
 	var tips []tip
 	low, high := landRange(a.target)
 	lands := stats.library.Lands
@@ -254,7 +255,7 @@ func share(part, whole int) float64 {
 }
 
 // roleTips names cards for the roles below their target.
-func (a *deckAnalysis) roleTips(add *suggester) []tip {
+func (a *Analysis) roleTips(add *suggester) []tip {
 	if a.tags == nil {
 		return nil
 	}
@@ -272,7 +273,7 @@ func (a *deckAnalysis) roleTips(add *suggester) []tip {
 		if len(picked) > 0 {
 			text += " Add e.g. " + a.formatPopular(picked) + "."
 		}
-		text += fmt.Sprintf(" More: `%s` with tag `%s`.", toolSuggestCardsByTag, role.tag)
+		text += fmt.Sprintf(" More: `suggest_cards_by_tag` with tag `%s`.", role.tag)
 		tips = append(tips, tip{impactRole + (impactColor-impactRole)*(target-have)/target, text})
 	}
 	return tips
@@ -280,7 +281,7 @@ func (a *deckAnalysis) roleTips(add *suggester) []tip {
 
 // comboTips lists combos one card away that the target bracket and the money left allow, most popular
 // first. The price of the missing card is known only if it is also a popular card.
-func (a *deckAnalysis) comboTips(add *suggester) []tip {
+func (a *Analysis) comboTips(add *suggester) []tip {
 	if a.combos == nil || a.target < minComboTipBracket {
 		return nil
 	}
@@ -291,7 +292,7 @@ func (a *deckAnalysis) comboTips(add *suggester) []tip {
 			break
 		}
 		suggested := func(part string) bool { return strings.HasPrefix(part, "add "+combo.Missing+" ") }
-		if strings.HasPrefix(combo.Missing, "any card") || a.target < minComboBracket && combo.Pieces() <= 2 ||
+		if strings.HasPrefix(combo.Missing, "any card") || a.target < brackets.MinCombo && combo.Pieces() <= 2 ||
 			slices.ContainsFunc(parts, suggested) {
 			continue
 		}
@@ -309,7 +310,7 @@ func (a *deckAnalysis) comboTips(add *suggester) []tip {
 }
 
 // cutCandidates lists unprotected nonland cards without a role, the least played with the commander first.
-func (a *deckAnalysis) cutCandidates() []string {
+func (a *Analysis) cutCandidates() []string {
 	if !a.edhrecSet || a.tags == nil {
 		return nil
 	}
@@ -352,7 +353,7 @@ func (a *deckAnalysis) cutCandidates() []string {
 }
 
 // format renders the analysis: stats first, then the tips.
-func (a *deckAnalysis) format() string {
+func (a *Analysis) format() string {
 	if a.withoutCommander() {
 		return a.formatMainDeck()
 	}
@@ -401,7 +402,7 @@ func (a *deckAnalysis) format() string {
 	return out.String()
 }
 
-func (a *deckAnalysis) writeManaStats(out *strings.Builder, stats *manaStats) {
+func (a *Analysis) writeManaStats(out *strings.Builder, stats *manaStats) {
 	a.writeCurve(out, stats)
 	low, high := landRange(a.target)
 	_, _ = fmt.Fprintf(out, "- **Lands:** %d (rough range for bracket %d: %d-%d, cheap ramp counting half); "+
@@ -411,7 +412,7 @@ func (a *deckAnalysis) writeManaStats(out *strings.Builder, stats *manaStats) {
 }
 
 // writeCurve writes the mana curve and the average mana value.
-func (a *deckAnalysis) writeCurve(out *strings.Builder, stats *manaStats) {
+func (a *Analysis) writeCurve(out *strings.Builder, stats *manaStats) {
 	curve := make([]string, curveSlots)
 	for value, count := range stats.curve {
 		label := strconv.Itoa(value)
@@ -425,7 +426,7 @@ func (a *deckAnalysis) writeCurve(out *strings.Builder, stats *manaStats) {
 }
 
 // writeOdds writes the colored sources and the odds of the lands drawn.
-func (a *deckAnalysis) writeOdds(out *strings.Builder, stats *manaStats) {
+func (a *Analysis) writeOdds(out *strings.Builder, stats *manaStats) {
 	if len(a.identity) > 0 {
 		colors := make([]string, len(a.identity))
 		for i, color := range a.identity {
@@ -462,7 +463,7 @@ func (a *deckAnalysis) writeOdds(out *strings.Builder, stats *manaStats) {
 	}
 }
 
-func (a *deckAnalysis) writeRoles(out *strings.Builder) {
+func (a *Analysis) writeRoles(out *strings.Builder) {
 	if a.tags == nil {
 		return
 	}
@@ -482,7 +483,7 @@ func (a *deckAnalysis) writeRoles(out *strings.Builder) {
 	_, _ = fmt.Fprintf(out, "- **Roles (have/target):** %s\n", strings.Join(parts, " · "))
 }
 
-func (a *deckAnalysis) writeOtherStats(out *strings.Builder) {
+func (a *Analysis) writeOtherStats(out *strings.Builder) {
 	a.writePrices(out, "Price", a.withCommanders())
 	a.writeBudget(out)
 	if a.estimate != nil {

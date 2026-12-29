@@ -1,4 +1,4 @@
-package mtgserver
+package deckanalysis
 
 import (
 	"cmp"
@@ -168,7 +168,7 @@ func (o *castOdds) rate(card scryfall.Card) cardCast {
 // commander tax: later casts cost {2} more each (rule 903.8). A commander is not part of the library,
 // so it is rated apart from the cards of the deck. Free commanders, which need no lands, and those
 // above maxCommanderValue are left out.
-func (a *deckAnalysis) commanderCasts(odds *castOdds) []cardCast {
+func (a *Analysis) commanderCasts(odds *castOdds) []cardCast {
 	var casts []cardCast
 	for _, card := range a.commanders {
 		if card.CMC > 0 && card.CMC <= maxCommanderValue {
@@ -180,7 +180,7 @@ func (a *deckAnalysis) commanderCasts(odds *castOdds) []cardCast {
 
 // hardCasts finds the cards that their colors make hard to cast on curve, the hardest first. Cards
 // with a land face are left out: they need not be cast.
-func (a *deckAnalysis) hardCasts(odds *castOdds) []cardCast {
+func (a *Analysis) hardCasts(odds *castOdds) []cardCast {
 	var hard []cardCast
 	for _, card := range a.cards {
 		if card.land || cardrules.HasLandFace(card.card) {

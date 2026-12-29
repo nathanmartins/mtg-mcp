@@ -11,6 +11,7 @@ import (
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/brackets"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/spellbook"
 )
@@ -21,11 +22,6 @@ const (
 	paramBracket = "bracket"
 	paramBudget  = "budget"
 
-	minBracket = 1
-	maxBracket = 5
-	// minComboBracket is the lowest bracket that allows two-card combos.
-	minComboBracket = 4
-
 	// maxPromptArgLength bounds the free-text arguments, in characters. The longest card names
 	// are well below it; anything longer is not a card name or a theme.
 	maxPromptArgLength = 200
@@ -33,31 +29,6 @@ const (
 	defaultBudgetCurrency = "USD"
 	currencyBRL           = "BRL"
 )
-
-// bracketGuidance returns one line per Commander bracket, keyed by bracket number.
-//
-// Condensed from the official Wizards of the Coast description, as of December 14, 2026:
-// https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026
-// The current Game Changer limits are also on the format page:
-// https://magic.wizards.com/en/formats/commander
-// Brackets are still a beta, so check both pages when changing this text.
-func bracketGuidance() map[int]string {
-	return map[int]string{
-		1: "Bracket 1 (Exhibition): theme before power; expect about nine turns of setup before anyone loses. " +
-			"No Game Changers, no two-card combos, no mass land denial, no more than one intended extra turn.",
-		2: "Bracket 2 (Battlecruiser): focused but unhurried, with wins set up over several turns; expect about " +
-			"eight turns of setup before anyone loses. " +
-			"No Game Changers, no two-card combos, no mass land denial, no more than one intended extra turn.",
-		3: "Bracket 3 (Clash): more disruption, consistency and power; expect about seven turns of setup before " +
-			"anyone loses. Up to three Game Changers, none of them permanent fast mana. " +
-			"No two-card combos, no mass land denial, no more than one intended extra turn.",
-		4: "Bracket 4 (High-Power): explosive and well tuned; expect about five turns of setup before anyone " +
-			"loses. Up to six Game Changers, at most three of them permanent fast mana. " +
-			"Two-card combos and extra turns are fine; no mass land denial.",
-		5: "Bracket 5 (Unlimited): the strongest deck you can build, cEDH included. " +
-			"No restrictions beyond the format's own rules and banned list.",
-	}
-}
 
 // deckPromptArgs are the validated arguments of the build_commander_deck prompt.
 type deckPromptArgs struct {
@@ -98,8 +69,11 @@ func (s *Server) registerPrompts(mcpServer *server.MCPServer) {
 		mcp.WithArgument(paramPartner,
 			mcp.ArgumentDescription("Second commander card name, for decks with two commanders (optional)"),
 		),
-		mcp.WithArgument(paramBracket,
-			mcp.ArgumentDescription(fmt.Sprintf("Target Commander bracket, %d-%d (optional)", minBracket, maxBracket)),
+		mcp.WithArgument(
+			paramBracket,
+			mcp.ArgumentDescription(
+				fmt.Sprintf("Target Commander bracket, %d-%d (optional)", brackets.Min, brackets.Max),
+			),
 		),
 		mcp.WithArgument(paramBudget,
 			mcp.ArgumentDescription(
@@ -187,9 +161,9 @@ func parseBracket(raw string) (int, error) {
 		return 0, nil
 	}
 	bracket, err := strconv.Atoi(raw)
-	if err != nil || bracket < minBracket || bracket > maxBracket {
+	if err != nil || bracket < brackets.Min || bracket > brackets.Max {
 		return 0, fmt.Errorf("%w %s %q (accepted: whole numbers %d to %d)",
-			errInvalid, paramBracket, raw, minBracket, maxBracket)
+			errInvalid, paramBracket, raw, brackets.Min, brackets.Max)
 	}
 	return bracket, nil
 }
@@ -296,7 +270,7 @@ func renderDeckPrompt(args deckPromptArgs) string {
 // bracketSection describes the target bracket, or all of them when none was chosen.
 func bracketSection(bracket int) string {
 	var out strings.Builder
-	guidance := bracketGuidance()
+	guidance := brackets.Guidance()
 	if bracket != 0 {
 		out.WriteString(guidance[bracket] + "\n")
 	} else {
@@ -304,7 +278,7 @@ func bracketSection(bracket int) string {
 			"No target was given. Before the first step, ask the user to choose one, with a short explanation of each, " +
 				"and wait for the answer. If they leave it to you, pick the one that suits the request and name it:\n\n",
 		)
-		for number := minBracket; number <= maxBracket; number++ {
+		for number := brackets.Min; number <= brackets.Max; number++ {
 			out.WriteString("- " + guidance[number] + "\n")
 		}
 	}
@@ -382,7 +356,7 @@ func searchStep(args deckPromptArgs) string {
 		"`f:commander id<=COLORS otag:ramp order:edhrec` finds ramp, with COLORS as the color identity letters " +
 		"(`id:c` instead for a colorless deck). Other useful tags are `otag:card-advantage`, `otag:removal` and " +
 		"`otag:board-wipe`."
-	if args.bracket == 0 || args.bracket >= minComboBracket {
+	if args.bracket == 0 || args.bracket >= brackets.MinCombo {
 		step += " If the plan includes combos, `search_combos` finds those that use given `cards`."
 	}
 	if args.budget == "" {

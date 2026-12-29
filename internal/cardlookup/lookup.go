@@ -105,3 +105,9 @@ func FrontName(name string) string {
 	front, _, _ := strings.Cut(name, "//")
 	return strings.TrimSpace(front)
 }
+
+// SameName reports whether two names mean the same card, when either may be shortened to the front
+// face of a double-faced card.
+func SameName(a, b string) bool {
+	return Key(FrontName(a)) == Key(FrontName(b))
+}

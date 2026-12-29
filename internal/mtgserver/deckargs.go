@@ -367,7 +367,7 @@ func newLinkedDeckArgs(link deckLink, deck decklist.Deck, commander, partner str
 			errLinkedDeck, link.url, len(args.commanders), commanderPairSize, strings.Join(args.commanders, "; "))
 	}
 	for _, name := range given {
-		if !slices.ContainsFunc(args.commanders, func(own string) bool { return sameCard(own, name) }) {
+		if !slices.ContainsFunc(args.commanders, func(own string) bool { return cardlookup.SameName(own, name) }) {
 			return nil, fmt.Errorf("%w: %s already marks its commanders (%s), which do not include %q; omit %s and %s",
 				errLinkedDeck, link.url, strings.Join(args.commanders, "; "), name, paramCommander, paramPartner)
 		}
@@ -413,7 +413,7 @@ func newLinkedMainDeckArgs(
 func (d *deckArgs) takeOutCommanders(names []string) {
 	d.linked.separated = true
 	for _, name := range names {
-		position := slices.IndexFunc(d.main, func(card string) bool { return sameCard(card, name) })
+		position := slices.IndexFunc(d.main, func(card string) bool { return cardlookup.SameName(card, name) })
 		if position < 0 {
 			d.commanders = append(d.commanders, name)
 			d.linked.separated = false
@@ -433,7 +433,10 @@ func (d *deckArgs) takeOutListed(commanders []scryfall.Card) bool {
 	}
 	found := false
 	for _, commander := range commanders {
-		position := slices.IndexFunc(d.main, func(name string) bool { return sameCard(name, commander.Name) })
+		position := slices.IndexFunc(
+			d.main,
+			func(name string) bool { return cardlookup.SameName(name, commander.Name) },
+		)
 		if position >= 0 {
 			d.main = slices.Delete(d.main, position, position+1)
 			found = true
@@ -458,12 +461,6 @@ func expandCards(cards []decklist.Card) ([]string, error) {
 		}
 	}
 	return names, nil
-}
-
-// sameCard reports whether two names mean the same card, when either may be shortened to the front
-// face of a double-faced card.
-func sameCard(a, b string) bool {
-	return cardlookup.Key(cardlookup.FrontName(a)) == cardlookup.Key(cardlookup.FrontName(b))
 }
 
 func formatLabel(deck decklist.Deck) string {

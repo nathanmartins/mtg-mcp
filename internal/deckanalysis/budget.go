@@ -1,4 +1,4 @@
-package mtgserver
+package deckanalysis
 
 import (
 	"fmt"
@@ -12,33 +12,8 @@ import (
 	"github.com/nathanmartins/mtg-mcp/v4/internal/prices"
 )
 
-// maxBudget is the highest budget accepted, in units of the currency. Anything above is a mistake.
-const maxBudget = 1_000_000
-
-// budgetArg reads the budget for the whole deck, or 0 if there is none. Its currency is that of the
-// marketplace, so it needs one: an assumed currency could be the wrong one.
-func budgetArg(args map[string]any, market prices.Market) (prices.Money, error) {
-	raw, given := args[paramBudget]
-	if !given || raw == nil {
-		return 0, nil
-	}
-	amount, isNumber := raw.(float64)
-	if !isNumber {
-		return 0, fmt.Errorf("%w %s: expected a number, got %T", errInvalid, paramBudget, raw)
-	}
-	if amount > maxBudget || prices.NewMoney(amount) <= 0 {
-		return 0, fmt.Errorf("%w %s %v (accepted: a positive amount up to %d)",
-			errInvalid, paramBudget, amount, maxBudget)
-	}
-	if market == "" {
-		return 0, fmt.Errorf("%w %s: its currency is open; pass %s as well, %s for euros or %s for US dollars",
-			errInvalid, paramBudget, paramPriceMarket, prices.Cardmarket, prices.TCGplayer)
-	}
-	return prices.NewMoney(amount), nil
-}
-
 // wholeDeck returns all cards of the deck with the commanders and the sideboard, each card once.
-func (a *deckAnalysis) wholeDeck() []deckCard {
+func (a *Analysis) wholeDeck() []deckCard {
 	cards := a.withCommanders()
 	for _, side := range a.sideboard {
 		same := func(card deckCard) bool { return card.card.ID == side.card.ID }
@@ -65,7 +40,7 @@ type budgetCheck struct {
 	left prices.Money
 }
 
-func (a *deckAnalysis) checkBudget() budgetCheck {
+func (a *Analysis) checkBudget() budgetCheck {
 	check := budgetCheck{price: priceCards(a.market, a.wholeDeck())}
 	if check.price.total <= a.budget {
 		check.left = a.budget - check.price.total
@@ -89,14 +64,14 @@ func (a *deckAnalysis) checkBudget() budgetCheck {
 
 // replaceable reports whether a card may be named as one to replace for the budget. The commanders
 // define the deck, nothing is cheaper than a basic land, and protected cards stay.
-func (a *deckAnalysis) replaceable(card scryfall.Card) bool {
+func (a *Analysis) replaceable(card scryfall.Card) bool {
 	isCommander := func(commander scryfall.Card) bool { return commander.ID == card.ID }
 	return !slices.ContainsFunc(a.commanders, isCommander) &&
 		!strings.HasPrefix(cardrules.FrontFace(card).TypeLine, "Basic ") && !a.isProtected(card.Name)
 }
 
 // writeBudget compares the price with the budget, if there is one.
-func (a *deckAnalysis) writeBudget(out *strings.Builder) {
+func (a *Analysis) writeBudget(out *strings.Builder) {
 	if a.budget == 0 {
 		return
 	}
@@ -118,7 +93,7 @@ func (a *deckAnalysis) writeBudget(out *strings.Builder) {
 }
 
 // budgetTips names the most expensive cards of a deck over the budget.
-func (a *deckAnalysis) budgetTips() []tip {
+func (a *Analysis) budgetTips() []tip {
 	if a.budget == 0 {
 		return nil
 	}
@@ -149,7 +124,7 @@ func (a *deckAnalysis) budgetTips() []tip {
 }
 
 // budgetNote explains how the budget limits the suggestions, if there is one.
-func (a *deckAnalysis) budgetNote() string {
+func (a *Analysis) budgetNote() string {
 	if a.budget == 0 || a.withoutCommander() {
 		return ""
 	}
@@ -158,9 +133,9 @@ func (a *deckAnalysis) budgetNote() string {
 }
 
 // popularCardNamed returns the looked-up card with the name among the popular cards, or nil.
-func (a *deckAnalysis) popularCardNamed(name string) *scryfall.Card {
+func (a *Analysis) popularCardNamed(name string) *scryfall.Card {
 	for _, popular := range a.popular {
-		if popular.card != nil && sameCard(popular.name, name) {
+		if popular.card != nil && cardlookup.SameName(popular.name, name) {
 			return popular.card
 		}
 	}
@@ -190,7 +165,7 @@ func (s *suggester) pay(card *scryfall.Card) bool {
 }
 
 // newCardPrice renders the price of a suggested card after a separator, if there is a budget.
-func (a *deckAnalysis) newCardPrice(separator string, card *scryfall.Card) string {
+func (a *Analysis) newCardPrice(separator string, card *scryfall.Card) string {
 	if a.budget == 0 || card == nil {
 		return ""
 	}

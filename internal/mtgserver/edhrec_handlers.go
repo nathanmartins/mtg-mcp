@@ -162,7 +162,7 @@ func (s *Server) commanderPage(
 		if nameErr != nil {
 			return nil, err
 		}
-		changed = changed || !sameCard(card.Name, name)
+		changed = changed || !cardlookup.SameName(card.Name, name)
 		completed = append(completed, cardlookup.FrontName(card.Name))
 	}
 	if !changed {

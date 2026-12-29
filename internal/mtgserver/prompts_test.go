@@ -374,16 +374,3 @@ func checkPromptToolNames(t *testing.T, mcpServer *server.MCPServer, text, wantT
 		}
 	}
 }
-
-func TestBracketGuidanceCoversEveryBracket(t *testing.T) {
-	t.Parallel()
-	guidance := bracketGuidance()
-	if len(guidance) != maxBracket-minBracket+1 {
-		t.Errorf("guidance has %d entries, want %d", len(guidance), maxBracket-minBracket+1)
-	}
-	for bracket := minBracket; bracket <= maxBracket; bracket++ {
-		if guidance[bracket] == "" {
-			t.Errorf("no guidance for bracket %d", bracket)
-		}
-	}
-}

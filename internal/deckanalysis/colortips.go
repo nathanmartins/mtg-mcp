@@ -1,4 +1,4 @@
-package mtgserver
+package deckanalysis
 
 import (
 	"fmt"
@@ -12,7 +12,7 @@ import (
 // colorTips flags the cards that their colors make hard to cast, and colors with too few sources for
 // the pips. Cards that several colors hold back about equally come first: lands that make several
 // colors help most cards. The commanders lead the lists of cards.
-func (a *deckAnalysis) colorTips(stats *manaStats, add *suggester) []tip {
+func (a *Analysis) colorTips(stats *manaStats, add *suggester) []tip {
 	var several []cardCast
 	single := make(map[scryfall.Color][]cardCast)
 	for _, card := range slices.Concat(hardCommanders(stats), stats.hardCasts) {
@@ -73,7 +73,7 @@ func hardCommanders(stats *manaStats) []cardCast {
 }
 
 // severalColorsTip recommends lands of several colors for cards that no single color holds back.
-func (a *deckAnalysis) severalColorsTip(cards []cardCast, add *suggester) tip {
+func (a *Analysis) severalColorsTip(cards []cardCast, add *suggester) tip {
 	text := "**Hard to cast for several colors at once:** no single color holds these cards back." +
 		castChances(cards) + " Add lands that make two or more of their colors in place of basics"
 	// A land helps if it makes two of the colors that hold back the same card.

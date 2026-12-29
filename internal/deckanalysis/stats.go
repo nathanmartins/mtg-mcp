@@ -1,4 +1,4 @@
-package mtgserver
+package deckanalysis
 
 import (
 	"regexp"
@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/BlueMonday/go-scryfall"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/brackets"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardrules"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/deckstats"
 )
@@ -17,7 +18,7 @@ type deckRole struct {
 	tag    string
 	except []string
 	// targets holds the rough minimum per bracket, at index bracket-1; 0 means no target.
-	targets [maxBracket]int
+	targets [brackets.Max]int
 	// color, if set, is the color the role needs: counterspells are blue.
 	color scryfall.Color
 }
@@ -42,30 +43,30 @@ const (
 // brackets that expect them. They are guidance.
 func deckRoles() []deckRole {
 	return []deckRole{
-		{name: roleRamp, tag: "ramp", targets: [maxBracket]int{8, 10, 10, 12, 14}},
+		{name: roleRamp, tag: "ramp", targets: [brackets.Max]int{8, 10, 10, 12, 14}},
 		{
 			name: roleDraw, tag: "card-advantage",
 			// Cantrips and looting replace themselves without gaining cards.
 			except:  []string{"cantrip", "loot", "rummage"},
-			targets: [maxBracket]int{8, 10, 10, 12, 12},
+			targets: [brackets.Max]int{8, 10, 10, 12, 12},
 		},
-		{name: roleRemoval, tag: "spot-removal", targets: [maxBracket]int{5, 7, 8, 8, 6}},
-		{name: roleWipes, tag: "sweeper", targets: [maxBracket]int{2, 3, 3, 2, 0}},
+		{name: roleRemoval, tag: "spot-removal", targets: [brackets.Max]int{5, 7, 8, 8, 6}},
+		{name: roleWipes, tag: "sweeper", targets: [brackets.Max]int{2, 3, 3, 2, 0}},
 		{
 			name: roleCounters, tag: "counterspell", color: scryfall.ColorBlue,
-			targets: [maxBracket]int{0, 0, 2, 4, 6},
+			targets: [brackets.Max]int{0, 0, 2, 4, 6},
 		},
 		// Land tutors are ramp.
-		{name: roleTutors, tag: "tutor", except: []string{"tutor-land"}, targets: [maxBracket]int{0, 0, 0, 2, 5}},
-		{name: roleProtection, tag: "protection", targets: [maxBracket]int{2, 3, 3, 3, 2}},
+		{name: roleTutors, tag: "tutor", except: []string{"tutor-land"}, targets: [brackets.Max]int{0, 0, 0, 2, 5}},
+		{name: roleProtection, tag: "protection", targets: [brackets.Max]int{2, 3, 3, 3, 2}},
 	}
 }
 
 // landRange returns the rough land count range for a bracket. Faster decks lean on cheap ramp
 // and a lower curve; cEDH decks often run under 30 lands with much fast mana.
 func landRange(bracket int) (int, int) {
-	ranges := [maxBracket][2]int{{36, 39}, {36, 39}, {35, 38}, {33, 37}, {28, 34}}
-	lands := ranges[min(max(bracket, minBracket), maxBracket)-1]
+	ranges := [brackets.Max][2]int{{36, 39}, {36, 39}, {35, 38}, {33, 37}, {28, 34}}
+	lands := ranges[min(max(bracket, brackets.Min), brackets.Max)-1]
 	return lands[0], lands[1]
 }
 
@@ -78,7 +79,7 @@ const (
 )
 
 // cheapRamp counts the ramp cards of mana value 2 or less.
-func (a *deckAnalysis) cheapRamp() int {
+func (a *Analysis) cheapRamp() int {
 	count := 0
 	for _, card := range a.cards {
 		if card.card.CMC <= cheapRampValue && slices.Contains(card.roles, roleRamp) {
@@ -93,16 +94,16 @@ func (r deckRole) target(bracket int, identity []scryfall.Color) int {
 	if r.color != "" && !slices.Contains(identity, r.color) {
 		return 0
 	}
-	return r.targets[min(max(bracket, minBracket), maxBracket)-1]
+	return r.targets[min(max(bracket, brackets.Min), brackets.Max)-1]
 }
 
 // hasRole reports whether a card fills a role by its tags.
-func (a *deckAnalysis) hasRole(card scryfall.Card, role deckRole) bool {
+func (a *Analysis) hasRole(card scryfall.Card, role deckRole) bool {
 	return a.tags != nil && a.tags.HasTag(card.OracleID, role.tag, role.except...)
 }
 
 // countRoles tags the nonland cards of the deck with their roles.
-func (a *deckAnalysis) countRoles() {
+func (a *Analysis) countRoles() {
 	if a.tags == nil {
 		return
 	}
@@ -119,7 +120,7 @@ func (a *deckAnalysis) countRoles() {
 }
 
 // roleCount counts the copies of cards with a role.
-func (a *deckAnalysis) roleCount(name string) int {
+func (a *Analysis) roleCount(name string) int {
 	count := 0
 	for _, card := range a.cards {
 		if slices.Contains(card.roles, name) {
@@ -220,7 +221,7 @@ type manaStats struct {
 // curveSlots are the mana values 0 to 6 and one slot for 7 and more.
 const curveSlots = 8
 
-func (a *deckAnalysis) manaStats() manaStats {
+func (a *Analysis) manaStats() manaStats {
 	stats := manaStats{sources: make(map[scryfall.Color]int), pipCounts: make(map[scryfall.Color]int)}
 	// A deck without a commander is played by two players, and the odds are for the one who goes first.
 	stats.library.OnThePlay = a.withoutCommander()

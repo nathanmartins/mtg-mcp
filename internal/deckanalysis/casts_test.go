@@ -1,4 +1,4 @@
-package mtgserver
+package deckanalysis
 
 import (
 	"math"
@@ -29,7 +29,7 @@ func spell(name, cost string, value float64) scryfall.Card {
 }
 
 // castDeck returns a deck of 99 cards with 37 lands in white, blue and black, few of them black.
-func castDeck(cards ...scryfall.Card) *deckAnalysis {
+func castDeck(cards ...scryfall.Card) *Analysis {
 	return filledDeck([]deckCard{
 		landsMaking(14, "W"), landsMaking(8, "U"), landsMaking(4, "B"), landsMaking(5, "WU"), landsMaking(2, "UB"),
 		landsMaking(2, "WB"), landsMaking(2, "WUB"),
@@ -37,10 +37,10 @@ func castDeck(cards ...scryfall.Card) *deckAnalysis {
 }
 
 // filledDeck adds the cards and as much filler as 99 cards need to the lands.
-func filledDeck(lands []deckCard, cards ...scryfall.Card) *deckAnalysis {
-	analysis := &deckAnalysis{
+func filledDeck(lands []deckCard, cards ...scryfall.Card) *Analysis {
+	analysis := &Analysis{
 		identity: []scryfall.Color{scryfall.ColorWhite, scryfall.ColorBlue, scryfall.ColorBlack},
-		target:   3, turn: defaultAnalysisTurn, cards: lands,
+		target:   3, turn: DefaultTurn, cards: lands,
 	}
 	for _, card := range cards {
 		analysis.cards = append(analysis.cards, deckCard{card: card, copies: 1})
@@ -115,7 +115,7 @@ func TestColorTips(t *testing.T) {
 	}
 	three := spell("Three Colors", testTriCost, 3)
 	for name, tt := range map[string]struct {
-		deck    *deckAnalysis
+		deck    *Analysis
 		budget  prices.Money
 		want    []string
 		notWant []string

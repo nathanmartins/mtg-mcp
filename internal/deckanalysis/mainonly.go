@@ -1,16 +1,14 @@
-package mtgserver
+package deckanalysis
 
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/BlueMonday/go-scryfall"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardrules"
-	"github.com/nathanmartins/mtg-mcp/v4/internal/decklist"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/deckstats"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
 )
@@ -33,96 +31,23 @@ const (
 	maxTappedMainDeckLands = 4
 )
 
-var errUnsupportedDeckFormat = errors.New("analyze_deck cannot analyze this deck's format")
-
-// analyzable reports whether analyze_deck knows the format: Commander, and the formats of 60-card
-// decks that validate_deck checks. The Commander advice rests on brackets, Game Changers and EDHREC
-// data, which Pauper Commander and the other formats with a commander lack.
-func analyzable(format formats.Format) bool {
-	return format.Name == defaultFormat || validatable(format) && !format.HasCommander
-}
-
-// analyzeFormatArg reads analyze_deck's format argument. It returns the zero Format when the argument
-// is absent, so that a linked deck can be analyzed by its own format.
-func analyzeFormatArg(args map[string]any) (formats.Format, error) {
-	if _, given := args[paramFormat]; !given {
-		return formats.Format{}, nil
-	}
-	format, err := formatArg(args, formats.OnScryfall)
-	if err != nil {
-		return formats.Format{}, err
-	}
-	if !analyzable(format) {
-		return formats.Format{}, fmt.Errorf("%w %s %s: %s (accepted: %s)",
-			errInvalid, paramFormat, format.Name, notAnalyzableReason(format), formats.Names(analyzable))
-	}
-	return format, nil
-}
-
-// notAnalyzableReason says why analyze_deck refuses a format, and what checks the deck instead.
-func notAnalyzableReason(format formats.Format) string {
-	reason := fmt.Sprintf("analyze_deck cannot analyze %s decks yet: the Commander advice (brackets, Game "+
-		"Changers, EDHREC suggestions, role targets) does not fit them, nor does the advice for 60-card decks",
-		format.Label)
-	if validatable(format) {
-		reason += ". validate_deck checks them"
-	}
-	return reason
-}
-
-// analyzedFormat picks the format a deck is analyzed by: the given one, else the linked deck's own
-// format if analyze_deck knows it, else Commander as before there was a format parameter. A linked
-// Pauper Commander deck is refused rather than given Commander advice that does not fit it.
-func analyzedFormat(given formats.Format) deckFormatChooser {
-	return func(linked *decklist.Deck) (formats.Format, error) {
-		if given != (formats.Format{}) {
-			return given, nil
-		}
-		if linked == nil {
-			return formats.Commander(), nil
-		}
-		own, known := knownFormat(linked.FormatName)
-		switch {
-		case !known:
-		case analyzable(own):
-			return own, nil
-		case own.Name == formats.PauperCommander:
-			return formats.Format{}, fmt.Errorf("%w: %q is a %s deck, and %s. Pass %s %s to analyze it by the "+
-				"Commander advice all the same",
-				errUnsupportedDeckFormat, strings.Join(strings.Fields(linked.Name), " "), own.Label,
-				notAnalyzableReason(own), paramFormat, defaultFormat)
-		}
-		return formats.Commander(), nil
-	}
-}
-
 // withoutCommander reports whether the deck is of a format without a commander.
-func (a *deckAnalysis) withoutCommander() bool {
-	return a.deck != nil && !a.deck.format.OrCommander().HasCommander
-}
-
-// knownFormat returns the format with the canonical name, as decklist.Deck.FormatName gives it.
-func knownFormat(name string) (formats.Format, bool) {
-	for _, format := range formats.All() {
-		if name != "" && format.Name == name {
-			return format, true
-		}
-	}
-	return formats.Format{}, false
+func (a *Analysis) withoutCommander() bool {
+	return !a.deck.Format.OrCommander().HasCommander
 }
 
 // analyzeMainDeck collects what the analysis of a deck without a commander needs: its cards and
 // sideboard in one Scryfall lookup, its colors and the role tags.
-func (s *Server) analyzeMainDeck(ctx context.Context, a *deckAnalysis) error {
-	found, unknown, err := s.scryfallClient.Lookup(ctx, slices.Concat(a.deck.main, a.deck.sideboard))
+func (az *Analyzer) analyzeMainDeck(ctx context.Context, a *Analysis) error {
+	found, unknown, err := az.Cards.Lookup(ctx, slices.Concat(a.deck.Main, a.deck.Sideboard))
 	if err != nil {
 		return err
 	}
-	a.cards = groupCards(a.deck.main, found)
-	a.sideboard = groupCards(a.deck.sideboard, found)
+	a.cards = groupCards(a.deck.Main, found)
+	a.sideboard = groupCards(a.deck.Sideboard, found)
 	a.unknown = unknown
 	a.identity = deckColors(a.cards)
-	if a.tags, err = s.cardTags.Get(ctx); err != nil {
+	if a.tags, err = az.Tags.Get(ctx); err != nil {
 		a.notef("Card roles were not counted: the Scryfall tag data could not be loaded (%v).", err)
 	}
 	a.countRoles()
@@ -149,7 +74,7 @@ func deckColors(cards []deckCard) []scryfall.Color {
 
 // curveChance returns the mean chance, weighted by copies, of having as many lands as each nonland
 // card's mana value by that turn. Cards with a land face are left out, as for the hard casts.
-func (a *deckAnalysis) curveChance(library deckstats.Library) float64 {
+func (a *Analysis) curveChance(library deckstats.Library) float64 {
 	total, copies := 0.0, 0
 	for _, card := range a.cards {
 		if card.land || cardrules.HasLandFace(card.card) {
@@ -166,7 +91,7 @@ func (a *deckAnalysis) curveChance(library deckstats.Library) float64 {
 
 // extraLandsNeeded returns how many lands in place of spells lift the curve chance to the target, or 0
 // if maxExtraLands do not.
-func (a *deckAnalysis) extraLandsNeeded(library deckstats.Library) int {
+func (a *Analysis) extraLandsNeeded(library deckstats.Library) int {
 	for extra := 1; extra <= maxExtraLands && library.Lands+extra <= library.Cards; extra++ {
 		more := library
 		more.Lands += extra
@@ -178,7 +103,7 @@ func (a *deckAnalysis) extraLandsNeeded(library deckstats.Library) int {
 }
 
 // mainDeckTips collects the tips on the budget and the mana base, the most important first.
-func (a *deckAnalysis) mainDeckTips(stats *manaStats) []tip {
+func (a *Analysis) mainDeckTips(stats *manaStats) []tip {
 	tips := a.budgetTips()
 	library := stats.library
 	if chance := a.curveChance(library); chance < curveChanceTarget {
@@ -221,17 +146,17 @@ func copies(cards []deckCard) int {
 }
 
 // formatMainDeck renders the analysis of a deck without a commander: stats first, then the tips.
-func (a *deckAnalysis) formatMainDeck() string {
+func (a *Analysis) formatMainDeck() string {
 	stats := a.manaStats()
-	format := a.deck.format
+	format := a.deck.Format
 	var out strings.Builder
 	_, _ = fmt.Fprintf(&out, "# Deck analysis: %s deck\n\n", format.Label)
-	switch {
-	case a.deck.linked == nil:
+	switch a.deck.FormatSource {
+	case FormatUnstated:
 		_, _ = fmt.Fprintf(&out, "**Format:** %s\n", format.Label)
-	case a.ownFormat:
+	case FormatOfLinkedDeck:
 		_, _ = fmt.Fprintf(&out, "**Format:** %s, the linked deck's format\n", format.Label)
-	default:
+	case FormatGiven:
 		_, _ = fmt.Fprintf(&out, "**Format:** %s, as given\n", format.Label)
 	}
 	_, _ = fmt.Fprintf(&out, "**Main deck:** %d cards, %d lands · **Sideboard:** %d cards\n",
