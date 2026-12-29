@@ -273,7 +273,7 @@ func TestConstructedPromptNamesRegisteredTools(t *testing.T) {
 	}
 	mcpServer := server.NewMCPServer("test", "0.0.0")
 	s.Register(mcpServer)
-	const wantTools = "get_banned_list get_card_details check_commander_legality search_cards find_card_tags " +
+	const wantTools = "get_banned_list get_card_details check_commander_legality search_cards get_card_rulings search_rules find_card_tags " +
 		"validate_deck analyze_deck show_cards"
 
 	for _, format := range formats.All() {

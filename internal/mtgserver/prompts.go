@@ -245,7 +245,7 @@ func renderDeckPrompt(args deckPromptArgs) string {
 	} else {
 		write("- Color identity: every card must fit within the combined color identity of both commanders.\n")
 	}
-	write("- Take card facts from the tools, not from memory.\n")
+	write("- Take card facts from the tools, not from memory. %s\n", readCardsHint())
 
 	write("\n## Bracket\n\n%s", bracketSection(args.bracket))
 	if open := openOptions(args); args.bracket == 0 && open != "" {

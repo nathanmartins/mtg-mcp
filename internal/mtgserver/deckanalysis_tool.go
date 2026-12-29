@@ -97,7 +97,7 @@ func (s *Server) handleAnalyzeDeck(ctx context.Context, request mcp.CallToolRequ
 		logging.Get().Error().Err(err).Str("tool", toolAnalyzeDeck).Msg("Analyzing the deck failed")
 		return mcp.NewToolResultError(nameErrorText("Analyzing the deck failed", err)), nil
 	}
-	return mcp.NewToolResultText(report), nil
+	return mcp.NewToolResultText(report + comboStepsNote()), nil
 }
 
 // analyzeDeck reads the arguments of analyze_deck, analyzes the deck and returns the report.

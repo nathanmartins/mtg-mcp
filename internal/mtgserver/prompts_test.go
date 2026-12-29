@@ -330,7 +330,7 @@ func TestDeckPromptNamesRegisteredTools(t *testing.T) {
 	}
 	mcpServer := server.NewMCPServer("test", "0.0.0")
 	s.Register(mcpServer)
-	const wantTools = "get_card_details get_edhrec_recommendations search_cards get_game_changers " +
+	const wantTools = "get_card_details get_edhrec_recommendations search_cards get_card_rulings search_rules get_game_changers " +
 		"validate_deck find_deck_combos estimate_bracket show_cards"
 
 	for name, args := range map[string]deckPromptArgs{

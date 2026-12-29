@@ -858,8 +858,8 @@ func TestHandleGetEDHRECRecommendations(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if !strings.HasSuffix(resultText(t, res), bracketNote()) {
-			t.Errorf("the output does not end with the brackets:\n%s", resultText(t, res))
+		if !strings.HasSuffix(resultText(t, res), readCardsNote()+bracketNote()) {
+			t.Errorf("the output does not end with the note on card texts and the brackets:\n%s", resultText(t, res))
 		}
 		res, err = s.handleGetEDHRECRecommendations(
 			t.Context(),
@@ -915,9 +915,7 @@ func TestHandleGetEDHRECCombos(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if !strings.Contains(resultText(t, res), "Infinite mana") {
-			t.Errorf("expected combo in output:\n%s", resultText(t, res))
-		}
+		assertContainsAll(t, resultText(t, res), "Infinite mana", comboStepsNote())
 	})
 
 	t.Run("failure", func(t *testing.T) {

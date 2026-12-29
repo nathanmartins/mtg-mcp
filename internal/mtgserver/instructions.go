@@ -13,6 +13,7 @@ import (
 // Clients may ignore or cut it, so descriptions and results of the tools repeat the main points.
 func Instructions() string {
 	return "Tools for Magic: The Gathering cards, rules, prices, decks and combos.\n\n" +
+		"Reading cards: " + readCardsHint() + "\n\n" +
 		"Choosing between cards: " + showChoicesHint() + "\n\n" +
 		"Card names: if the user gives only part of a name, pass it to `get_card_details`, which finds all cards " +
 		"that fit. A single match is used; say which card it is. If several fit, let the user choose as above. " +
@@ -23,6 +24,37 @@ func Instructions() string {
 		"and apply the tips that fit the user's plan. " + showDeckHint() + "\n\n" +
 		"Building a deck without a commander, such as Pauper: the user can start the `build_constructed_deck` " +
 		"prompt; either way, check the list with `validate_deck` and its `format` until it passes.\n"
+}
+
+// readCardsHint tells the client to work from the text of the cards. Models recall many cards roughly right
+// and then suggest combos and plays that the exact wording or the rules do not allow.
+func readCardsHint() string {
+	return "Before you suggest a card, combo or play, read the current text of every card in it; do not trust " +
+		"your memory. One `search_cards` query with (!\"Card A\" or !\"Card B\") and limit 50 returns their " +
+		"texts. Check each step against the exact words: costs, targets, zones, timing, limits such as \"once " +
+		"each turn\", and whether a loop pays for itself. " + countManaHint() + " If in doubt, use `get_card_rulings` and `search_rules`. " +
+		"Drop what does not work, and say so if you could not verify it."
+}
+
+// countManaHint tells the client how to count mana. Models tend to take a card that turns one mana into another
+// color for a source of extra mana.
+func countManaHint() string {
+	return "Count mana net of what an ability costs: a filter that takes {1} for one mana of any color adds none, " +
+		"it only changes the color, and with {T} in its cost it works once per untap."
+}
+
+// readCardsNote reminds of readCardsHint in results that name cards without their text, as not every client
+// passes the instructions on.
+func readCardsNote() string {
+	return "\n*These are card names without their text. Before you suggest any of them, or how they work together, " +
+		"read the cards: one `search_cards` query with (!\"Card A\" or !\"Card B\") and limit 50 returns their texts. Check " +
+		"each interaction against the exact words, not from memory. " + countManaHint() + "*\n"
+}
+
+// comboStepsNote adds to readCardsNote where the steps of a listed combo are.
+func comboStepsNote() string {
+	return readCardsNote() + "\n*For the steps and prerequisites of a combo listed here, call `search_combos` with its " +
+		"cards; do not make them up. A combo that no tool lists is unverified: say so if you suggest one.*\n"
 }
 
 // showChoicesHint tells the client to show the cards before it asks which one is meant: the user may

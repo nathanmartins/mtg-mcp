@@ -12,12 +12,12 @@ import (
 // in backticks is a registered tool or prompt, or a parameter of show_cards or validate_deck.
 func TestInstructions(t *testing.T) {
 	t.Parallel()
-	const maxLength = 2048 // some clients cut instructions after 4096 characters; stay well below
+	const maxLength = 3072 // some clients cut instructions after 4096 characters; stay well below
 	text := Instructions()
 	if len(text) > maxLength {
 		t.Errorf("instructions have %d bytes, want at most %d", len(text), maxLength)
 	}
-	assertContainsAll(t, text,
+	assertContainsAll(t, text, "Reading cards: "+readCardsHint(), countManaHint(),
 		"Bracket 1 (Exhibition): theme before power;", "Bracket 2 (Battlecruiser): ", "Bracket 3 (Clash): ",
 		"Bracket 4 (High-Power): ", "Bracket 5 (Unlimited): the strongest deck you can build, cEDH included. ",
 		"unless they already named one", "Then call `analyze_deck`",
