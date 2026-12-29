@@ -17,8 +17,8 @@ func euroCard(name, price string) scryfall.Card {
 	}
 }
 
-// budgetAnalysis is a deck of €16.50: a commander at €8, cards at €5, €2 and €1, a card without a
-// price, and basic lands for €0.50.
+// budgetAnalysis is a deck of €16.00: a commander at €8, cards at €5, €2 and €1, a card without a
+// price, and basic lands, whose price does not count.
 func budgetAnalysis(budget prices.Money) *Analysis {
 	forest := euroCard("Forest", "0.05")
 	forest.TypeLine = "Basic Land — Forest"
@@ -43,16 +43,16 @@ func TestBudget(t *testing.T) {
 		stats  string
 		tip    string
 	}{
-		"within":  {2000, 350, "the deck costs €16.50 of €20.00, commanders included: €3.50 left;", ""},
-		"met":     {1650, 0, "€16.50 of €16.50, commanders included: €0.00 left;", ""},
-		"by cent": {1649, 499, "⚠️ over by €0.01", "Without the first one, €4.99 are left for all new cards together."},
+		"within":  {2000, 400, "the deck costs €16.00 of €20.00, commanders included: €4.00 left;", ""},
+		"met":     {1600, 0, "€16.00 of €16.00, commanders included: €0.00 left;", ""},
+		"by cent": {1599, 499, "⚠️ over by €0.01", "Without the first one, €4.99 are left for all new cards together."},
 		"by more": {
-			1000, 50, "⚠️ over by €6.50",
-			"**Over budget by €6.50.** Consider cheaper cards for the most expensive ones: Five €5.00, Two €2.00, " +
-				"One €1.00. Without the first 2, €0.50 are left for all new cards together.",
+			1000, 100, "⚠️ over by €6.00",
+			"**Over budget by €6.00.** Consider cheaper cards for the most expensive ones: Five €5.00, Two €2.00, " +
+				"One €1.00. Without the first 2, €1.00 are left for all new cards together.",
 		},
-		// The commander and the basic lands alone cost €8.50.
-		"out of reach": {800, 0, "⚠️ over by €8.50", "Even without all of these the deck is over budget"},
+		// The commander alone costs €8.00.
+		"out of reach": {700, 0, "⚠️ over by €9.00", "Even without all of these the deck is over budget"},
 	} {
 		analysis := budgetAnalysis(tt.budget)
 		if check := analysis.checkBudget(); check.left != tt.left {
@@ -91,7 +91,7 @@ func TestBudgetWithoutReplaceableCards(t *testing.T) {
 // money, that a card is paid once, and that a card without a price is not suggested.
 func TestSuggestionsShareTheBudget(t *testing.T) {
 	t.Parallel()
-	analysis := budgetAnalysis(2000) // €3.50 left
+	analysis := budgetAnalysis(1950) // €3.50 left
 	for _, card := range []scryfall.Card{
 		euroCard("No Price", ""), euroCard("Dear", "3.51"), euroCard("First", "2.00"), euroCard("Second", "1.60"),
 		euroCard("Third", "1.50"), euroCard("Fourth", "0.01"),

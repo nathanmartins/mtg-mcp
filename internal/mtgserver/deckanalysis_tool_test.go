@@ -96,7 +96,7 @@ func TestAnalyzeDeckPriceMarket(t *testing.T) {
 		want, notWant string
 	}{
 		"argument":              {"", "cardmarket", "**Price, Cardmarket:** €36.80", "$"},
-		"server setting":        {prices.TCGplayer, "", "**Price, TCGplayer:** $48.75", "€"},
+		"server setting":        {prices.TCGplayer, "", "**Price, TCGplayer:** $47.95", "€"},
 		"argument over setting": {prices.TCGplayer, "Cardmarket", "**Price, Cardmarket:** €36.80", "$"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -139,7 +139,7 @@ func TestHandleAnalyzeMainDeck(t *testing.T) {
 				"**By turn 4 on the play (10 cards seen):** 2.8 lands expected; mana screw (2 or fewer) 41%",
 				"Ramp 8 · Card draw 8 · Spot removal 4 · Board wipes 0 · Counterspells 4 · Tutors 0 · Protection 0",
 				"**Price of the main deck, Cardmarket:** €147.20; most expensive: 4 Rhystic Study €140.00",
-				"**Price of the main deck, TCGplayer:** $239.05; most expensive: 4 Rhystic Study $160.00",
+				"**Price of the main deck, TCGplayer:** $237.85; most expensive: 4 Rhystic Study $160.00",
 				"**Price of the sideboard, Cardmarket:** no prices for these cards",
 				"**Price of the sideboard, TCGplayer:** $12.00; most expensive: Mystic Remora $10.00, " +
 					"2 Lightning Bolt $2.00",
@@ -307,11 +307,11 @@ func TestHandleAnalyzeDeckBudget(t *testing.T) {
 		want    []string
 		notWant []string
 	}{
-		// $1.25 left: Pongify and Arcane Signet cost $0.50 each, Halimar Depths $0.30, Mystic Remora $10.
+		// $2.05 left: Pongify and Arcane Signet cost $0.50 each, Halimar Depths $0.30, Mystic Remora $10.
 		"money left": {
 			args: map[string]any{paramPriceMarket: string(prices.TCGplayer), paramBudget: 50.0},
 			want: []string{
-				"- **Budget, TCGplayer:** the deck costs $48.75 of $50.00, commanders included: $1.25 left; " +
+				"- **Budget, TCGplayer:** the deck costs $47.95 of $50.00, commanders included: $2.05 left; " +
 					"the price of 2 cards (Evolving Wilds, Notacard) is unknown and comes on top",
 				"All suggested cards together fit the money left",
 			},
@@ -321,16 +321,16 @@ func TestHandleAnalyzeDeckBudget(t *testing.T) {
 			setting: prices.TCGplayer,
 			args:    map[string]any{paramBudget: 20.0, paramBracket: 2.0},
 			want: []string{
-				"⚠️ over by $28.75",
-				"1. **Over budget by $28.75.** Consider cheaper cards for the most expensive ones: Rhystic Study $40.00, " +
+				"⚠️ over by $27.95",
+				"1. **Over budget by $27.95.** Consider cheaper cards for the most expensive ones: Rhystic Study $40.00, " +
 					"Ponder $3.00,",
-				"Without the first one, $11.25 are left for all new cards together.",
+				"Without the first one, $12.05 are left for all new cards together.",
 				"Mystic Remora (70%, $10.00)",
 			},
 		},
 		"euros": {
 			args: map[string]any{paramPriceMarket: "cardmarket", paramBudget: 40.0},
-			want: []string{"the deck costs €36.80 of €40.00, commanders included: €3.20 left; the price of 8 cards ("},
+			want: []string{"the deck costs €36.80 of €40.00, commanders included: €3.20 left; the price of 7 cards ("},
 			// None of the popular cards has a price in euros.
 			notWant: []string{anSignet, anPongify, "$"},
 		},
@@ -371,10 +371,10 @@ func TestHandleAnalyzeMainDeckBudget(t *testing.T) {
 		t.Fatalf("error result: %s", text)
 	}
 	assertContainsAll(t, text,
-		"the deck costs $280.55 of $100.00, sideboard included: ⚠️ over by $180.55\n",
+		"the deck costs $279.35 of $100.00, sideboard included: ⚠️ over by $179.35\n",
 		"## Tips on the budget and the mana base (most impact first)",
-		"1. **Over budget by $180.55.** Consider cheaper cards for the most expensive ones: 5 Rhystic Study $200.00,",
-		"Without the first one, $19.45 are left for all new cards together.",
+		"1. **Over budget by $179.35.** Consider cheaper cards for the most expensive ones: 5 Rhystic Study $200.00,",
+		"Without the first one, $20.65 are left for all new cards together.",
 	)
 }
 
@@ -428,8 +428,8 @@ func TestHandleAnalyzeDeck(t *testing.T) {
 				"{U} 10 / 4", // the basic land fetch counts for blue
 				"Ramp 1/10 ⚠️ · Card draw 1/10 ⚠️ · Spot removal 0/8 ⚠️ · Board wipes 0/3 ⚠️ · Counterspells 1/2 ⚠️",
 				"- **Price, Cardmarket:** €36.80; most expensive: Rhystic Study €35.00, Sol Ring €1.80; " +
-					"not counted, without a price: 7 cards (Island, Coral Atoll, Evolving Wilds, Counterspell, Ponder, …)",
-				"- **Price, TCGplayer:** $48.75; most expensive: Rhystic Study $40.00",
+					"not counted, without a price: 6 cards (Coral Atoll, Evolving Wilds, Counterspell, Ponder, Filler Golem, …)",
+				"- **Price, TCGplayer:** $47.95; most expensive: Rhystic Study $40.00",
 				"not counted, without a price: 1 card (Evolving Wilds)",
 				"Prices are Scryfall's estimates for one printing of each card, without shipping",
 				"**Combos:** 0 in the deck, 2 one card away",
