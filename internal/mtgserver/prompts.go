@@ -383,23 +383,32 @@ func bracketCheckStep(args deckPromptArgs) string {
 		"swap cards and go back to `validate_deck`."
 }
 
-// budgetCheckStep checks the price of the deck. It returns "" without a budget, and for one in reais,
-// which no marketplace here has prices in.
-func budgetCheckStep(args deckPromptArgs) string {
-	amount, currency, _ := strings.Cut(args.budget, " ")
+// budgetParams renders a budget from parseBudget as arguments of analyze_deck. It returns "" without a
+// budget, and for one in reais, which no marketplace here has prices in.
+func budgetParams(budget string) string {
+	amount, currency, _ := strings.Cut(budget, " ")
 	markets := map[string]prices.Market{defaultBudgetCurrency: prices.TCGplayer, "EUR": prices.Cardmarket}
 	market, priced := markets[currency]
 	if !priced {
+		return ""
+	}
+	return fmt.Sprintf("`budget` %s and `price_market` \"%s\"", amount, market)
+}
+
+// budgetCheckStep checks the price of the deck, if analyze_deck can compare it with the budget.
+func budgetCheckStep(args deckPromptArgs) string {
+	budget := budgetParams(args.budget)
+	if budget == "" {
 		return ""
 	}
 	bracket := ""
 	if args.bracket != 0 {
 		bracket = fmt.Sprintf(", `bracket` %d", args.bracket)
 	}
-	return fmt.Sprintf("Call `analyze_deck` with %s, the same `decklist`%s, `budget` %s and `price_market` \"%s\". "+
+	return fmt.Sprintf("Call `analyze_deck` with %s, the same `decklist`%s, %s. "+
 		"If the deck is over budget, swap the cards it names and go back to `validate_deck`. "+
 		"List cards the user wants to keep in `protected_cards`.",
-		commanderParams(args), bracket, amount, market)
+		commanderParams(args), bracket, budget)
 }
 
 // showDeckStep presents the finished deck. One card per line keeps the quantities of basic lands.
