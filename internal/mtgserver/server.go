@@ -56,14 +56,15 @@ type Server struct {
 	// fetchExchangeRate reaches the currency API. New wires the live implementation; tests
 	// substitute a stub.
 	fetchExchangeRate func(ctx context.Context) (float64, error)
-	// priceMarket is the marketplace the card view prefers, or empty to go by the region.
+	// priceMarket is the marketplace the card view and analyze_deck prefer. If it is empty, the view goes
+	// by the region and analyze_deck shows both.
 	priceMarket PriceMarket
 }
 
 // Option changes a setting of the server.
 type Option func(*Server)
 
-// WithPriceMarket sets the marketplace whose prices the card view shows by default.
+// WithPriceMarket sets the marketplace whose prices the card view and analyze_deck show by default.
 func WithPriceMarket(market PriceMarket) Option {
 	return func(s *Server) { s.priceMarket = market }
 }
