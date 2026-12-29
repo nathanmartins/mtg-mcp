@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/nathanmartins/mtg-mcp/internal/formats"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
 )
 
 // errInvalid prefixes every rejected tool argument ("invalid limit 0 (...)"), so the

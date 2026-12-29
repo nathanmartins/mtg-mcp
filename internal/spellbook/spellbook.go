@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/nathanmartins/mtg-mcp/internal/formats"
-	"github.com/nathanmartins/mtg-mcp/internal/httpx"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/httpx"
 )
 
 const (

@@ -11,9 +11,9 @@ import (
 	"testing"
 
 	"github.com/BlueMonday/go-scryfall"
-	"github.com/nathanmartins/mtg-mcp/internal/cardtags"
-	"github.com/nathanmartins/mtg-mcp/internal/edhrec"
-	"github.com/nathanmartins/mtg-mcp/internal/spellbook"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardtags"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/edhrec"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/spellbook"
 )
 
 // Cards of the analyze_deck fixture: a mono-blue deck and the cards EDHREC suggests for it.

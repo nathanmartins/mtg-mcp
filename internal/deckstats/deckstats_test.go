@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/nathanmartins/mtg-mcp/internal/deckstats"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/deckstats"
 )
 
 // tolerance allows for the rounding of logarithms; the expected values come from exact binomial

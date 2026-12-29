@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nathanmartins/mtg-mcp/internal/archidekt"
-	"github.com/nathanmartins/mtg-mcp/internal/edhrec"
-	"github.com/nathanmartins/mtg-mcp/internal/httpx"
-	"github.com/nathanmartins/mtg-mcp/internal/moxfield"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/archidekt"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/edhrec"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/httpx"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/moxfield"
 )
 
 // TestJSONv2DecodesLikeV1E2E decodes real responses from every deck-site API with both

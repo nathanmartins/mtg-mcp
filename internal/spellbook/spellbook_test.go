@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nathanmartins/mtg-mcp/internal/formats"
-	"github.com/nathanmartins/mtg-mcp/internal/httpx"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/httpx"
 )
 
 // oracleCombo is a fully populated combo in the API's shape.

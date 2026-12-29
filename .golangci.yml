@@ -432,7 +432,7 @@ linters:
       # The module's own packages already return caller-facing, contextual errors (for
       # example "unsupported sort ..."); wrapping them again only repeats the context.
       ignore-package-globs:
-        - github.com/nathanmartins/mtg-mcp/*
+        - github.com/nathanmartins/mtg-mcp/v4/*
 
     usetesting:
       # Enable/disable `os.TempDir()` detections.

@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/BlueMonday/go-scryfall"
-	"github.com/nathanmartins/mtg-mcp/internal/formats"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
 )
 
 // pauperCommanderRequirement words pauperCommanderEligible for validate_deck's error messages.

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/nathanmartins/mtg-mcp/internal/rules"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/rules"
 )
 
 // sampleRulesTxt is a minimal Comprehensive Rules document for exercising the rules handlers.

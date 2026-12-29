@@ -1,8 +1,8 @@
 package archidekt
 
 import (
-	"github.com/nathanmartins/mtg-mcp/internal/decklist"
-	"github.com/nathanmartins/mtg-mcp/internal/formats"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/decklist"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
 )
 
 // Decklist returns the cards that make up the deck. A card can have several categories, and only

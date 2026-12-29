@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nathanmartins/mtg-mcp/internal/deckfmt"
-	"github.com/nathanmartins/mtg-mcp/internal/httpx"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/deckfmt"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/httpx"
 )
 
 // errUnsupportedSort reports a sort key the Moxfield API would reject.

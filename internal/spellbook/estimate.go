@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/nathanmartins/mtg-mcp/internal/httpx"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/httpx"
 )
 
 // Estimate is the API's classification of a deck. Cards lists every card of the deck the API

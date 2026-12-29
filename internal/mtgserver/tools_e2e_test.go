@@ -14,7 +14,7 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 
-	"github.com/nathanmartins/mtg-mcp/internal/moxfield"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/moxfield"
 )
 
 // toolE2ECase calls one MCP tool against the live APIs and lists text its output must contain.

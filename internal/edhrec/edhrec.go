@@ -10,7 +10,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/nathanmartins/mtg-mcp/internal/httpx"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/httpx"
 )
 
 // errInvalidColors reports a combo color string that is neither WUBRG letters nor a page name.

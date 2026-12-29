@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nathanmartins/mtg-mcp/internal/httpx"
-	"github.com/nathanmartins/mtg-mcp/internal/logging"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/httpx"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/logging"
 )
 
 var (

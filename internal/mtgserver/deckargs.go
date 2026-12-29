@@ -13,11 +13,11 @@ import (
 
 	"github.com/BlueMonday/go-scryfall"
 	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/nathanmartins/mtg-mcp/internal/archidekt"
-	"github.com/nathanmartins/mtg-mcp/internal/decklist"
-	"github.com/nathanmartins/mtg-mcp/internal/formats"
-	"github.com/nathanmartins/mtg-mcp/internal/httpx"
-	"github.com/nathanmartins/mtg-mcp/internal/moxfield"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/archidekt"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/decklist"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/httpx"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/moxfield"
 )
 
 // Argument names of the tools that take a whole deck, besides commander and partner. Only

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nathanmartins/mtg-mcp/internal/moxfield"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/moxfield"
 )
 
 const (

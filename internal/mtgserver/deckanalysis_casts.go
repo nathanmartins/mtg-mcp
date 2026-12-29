@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/BlueMonday/go-scryfall"
-	"github.com/nathanmartins/mtg-mcp/internal/deckstats"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/deckstats"
 )
 
 // The odds of casting the cards of a deck on curve, with all the colors of their costs at once.

@@ -9,9 +9,9 @@ import (
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/nathanmartins/mtg-mcp/internal/edhrec"
-	"github.com/nathanmartins/mtg-mcp/internal/httpx"
-	"github.com/nathanmartins/mtg-mcp/internal/logging"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/edhrec"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/httpx"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/logging"
 )
 
 // optionalStringArg returns the trimmed value of an optional string argument. A missing argument

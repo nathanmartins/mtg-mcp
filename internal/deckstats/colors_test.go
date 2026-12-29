@@ -5,7 +5,7 @@ import (
 	"math/bits"
 	"testing"
 
-	"github.com/nathanmartins/mtg-mcp/internal/deckstats"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/deckstats"
 )
 
 // The colors of the tests, one bit each.

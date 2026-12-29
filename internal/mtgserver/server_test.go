@@ -6,10 +6,10 @@ import (
 	"testing"
 
 	"github.com/mark3labs/mcp-go/server"
-	"github.com/nathanmartins/mtg-mcp/internal/archidekt"
-	"github.com/nathanmartins/mtg-mcp/internal/edhrec"
-	"github.com/nathanmartins/mtg-mcp/internal/moxfield"
-	"github.com/nathanmartins/mtg-mcp/internal/spellbook"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/archidekt"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/edhrec"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/moxfield"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/spellbook"
 )
 
 func TestNew(t *testing.T) {

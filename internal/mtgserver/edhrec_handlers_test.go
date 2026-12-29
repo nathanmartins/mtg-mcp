@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nathanmartins/mtg-mcp/internal/edhrec"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/edhrec"
 )
 
 func TestRecFilterFromArgs(t *testing.T) {

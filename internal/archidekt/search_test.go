@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/nathanmartins/mtg-mcp/internal/formats"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
 )
 
 // syntheticArchidektPage builds a full 60-deck upstream page whose deck names

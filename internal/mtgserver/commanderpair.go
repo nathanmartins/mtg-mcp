@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/BlueMonday/go-scryfall"
-	"github.com/nathanmartins/mtg-mcp/internal/formats"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
 )
 
 // commanderPairSize is the number of commanders in a deck that uses a partner ability.

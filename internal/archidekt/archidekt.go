@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/nathanmartins/mtg-mcp/internal/deckfmt"
-	"github.com/nathanmartins/mtg-mcp/internal/httpx"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/deckfmt"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/httpx"
 )
 
 var (

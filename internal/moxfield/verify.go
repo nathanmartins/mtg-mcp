@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nathanmartins/mtg-mcp/internal/logging"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/logging"
 )
 
 const (

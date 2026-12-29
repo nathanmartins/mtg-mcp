@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nathanmartins/mtg-mcp/internal/httpx"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/httpx"
 )
 
 var errNetworkDown = errors.New("network down")

@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/BlueMonday/go-scryfall"
-	"github.com/nathanmartins/mtg-mcp/internal/deckstats"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/deckstats"
 )
 
 // deckRole is a job cards do in a Commander deck, found by a Scryfall community tag.

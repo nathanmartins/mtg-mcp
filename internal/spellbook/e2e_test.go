@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nathanmartins/mtg-mcp/internal/formats"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
 )
 
 // TestSpellbookSearchCombosE2E checks the search query syntax against the real API: exact

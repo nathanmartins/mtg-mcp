@@ -9,9 +9,9 @@ import (
 	"strings"
 
 	"github.com/BlueMonday/go-scryfall"
-	"github.com/nathanmartins/mtg-mcp/internal/decklist"
-	"github.com/nathanmartins/mtg-mcp/internal/deckstats"
-	"github.com/nathanmartins/mtg-mcp/internal/formats"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/decklist"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/deckstats"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
 )
 
 // analyze_deck for formats without a commander, such as Pauper or Modern. It reports the mana base, the

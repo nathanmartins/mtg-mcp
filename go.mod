@@ -1,4 +1,4 @@
-module github.com/nathanmartins/mtg-mcp
+module github.com/nathanmartins/mtg-mcp/v4
 
 go 1.27.5
 

@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/nathanmartins/mtg-mcp/internal/decklist"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/decklist"
 )
 
 // TestDecklist reads a deck in the API's shape with every board filled.

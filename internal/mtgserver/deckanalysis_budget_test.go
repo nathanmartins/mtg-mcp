@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/BlueMonday/go-scryfall"
-	"github.com/nathanmartins/mtg-mcp/internal/spellbook"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/spellbook"
 )
 
 // euroCard is a card that is legal in Commander, with its price on Cardmarket.

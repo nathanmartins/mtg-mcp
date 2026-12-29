@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/BlueMonday/go-scryfall"
-	"github.com/nathanmartins/mtg-mcp/internal/spellbook"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/spellbook"
 )
 
 func TestExcessAction(t *testing.T) {

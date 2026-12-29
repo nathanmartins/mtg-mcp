@@ -6,9 +6,9 @@ import (
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/nathanmartins/mtg-mcp/internal/formats"
-	"github.com/nathanmartins/mtg-mcp/internal/logging"
-	"github.com/nathanmartins/mtg-mcp/internal/moxfield"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/formats"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/logging"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/moxfield"
 )
 
 func (s *Server) handleGetMoxfieldDeck(

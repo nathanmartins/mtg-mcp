@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nathanmartins/mtg-mcp/internal/decklist"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/decklist"
 )
 
 // Each case puts one card into a deck whose categories are flagged the way live decks have them.

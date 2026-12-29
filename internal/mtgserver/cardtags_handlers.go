@@ -12,9 +12,9 @@ import (
 	"github.com/BlueMonday/go-scryfall"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
-	"github.com/nathanmartins/mtg-mcp/internal/cardtags"
-	"github.com/nathanmartins/mtg-mcp/internal/decklist"
-	"github.com/nathanmartins/mtg-mcp/internal/logging"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/cardtags"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/decklist"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/logging"
 )
 
 const (

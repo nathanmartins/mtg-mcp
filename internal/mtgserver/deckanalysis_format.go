@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/BlueMonday/go-scryfall"
-	"github.com/nathanmartins/mtg-mcp/internal/deckstats"
-	"github.com/nathanmartins/mtg-mcp/internal/spellbook"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/deckstats"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/spellbook"
 )
 
 const (

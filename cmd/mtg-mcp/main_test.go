@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nathanmartins/mtg-mcp/internal/logging"
-	"github.com/nathanmartins/mtg-mcp/internal/mtgserver"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/logging"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/mtgserver"
 )
 
 func noEnv(string) string { return "" }

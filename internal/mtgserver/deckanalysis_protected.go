@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/nathanmartins/mtg-mcp/internal/spellbook"
+	"github.com/nathanmartins/mtg-mcp/v4/internal/spellbook"
 )
 
 const paramProtectedCards = "protected_cards"
