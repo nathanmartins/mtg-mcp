@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/mark3labs/mcp-go/mcp"
-
 	"github.com/nathanmartins/mtg-mcp/v4/internal/rules"
 )
 

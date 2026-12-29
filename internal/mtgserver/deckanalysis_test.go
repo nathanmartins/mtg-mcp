@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/BlueMonday/go-scryfall"
-
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardlookup"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/cardtags"
 	"github.com/nathanmartins/mtg-mcp/v4/internal/edhrec"
