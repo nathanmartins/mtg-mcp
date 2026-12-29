@@ -3,6 +3,7 @@ package mtgserver
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -498,4 +499,53 @@ func (d *deckArgs) describe(output string) string {
 
 	title, rest, _ := strings.Cut(output, "\n\n")
 	return title + "\n\n" + about.String() + "\n" + rest
+}
+
+// parseDecklistString converts a decklist from JSON or text format to card names.
+func parseDecklistString(decklistStr string) ([]string, error) {
+	var cardNames []string
+
+	if unmarshalErr := json.Unmarshal([]byte(decklistStr), &cardNames); unmarshalErr != nil {
+		return parseTextDecklist(decklistStr)
+	}
+
+	return cardNames, nil
+}
+
+// parseTextDecklist parses a text-format decklist into card names.
+// Supports grouped quantities (e.g., "9 Plains" produces 9 entries), up to maxDecklistCards in total.
+func parseTextDecklist(decklistStr string) ([]string, error) {
+	var cardNames []string
+	lines := strings.SplitSeq(decklistStr, "\n")
+
+	for line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		name, qty := parseCardLine(line)
+		if qty > maxDecklistCards-len(cardNames) {
+			return nil, errDecklistTooLong
+		}
+		for range qty {
+			cardNames = append(cardNames, name)
+		}
+	}
+
+	return cardNames, nil
+}
+
+// parseCardLine extracts card name and quantity from a line (e.g., "4 Lightning Bolt" -> ("Lightning Bolt", 4)).
+func parseCardLine(line string) (string, int) {
+	parts := strings.SplitN(line, " ", defaultSplitLimit)
+	if len(parts) != defaultSplitLimit {
+		return line, 1
+	}
+
+	var qty int
+	if _, scanErr := fmt.Sscanf(parts[0], "%d", &qty); scanErr == nil && qty > 0 {
+		return strings.TrimSpace(parts[1]), qty
+	}
+
+	return line, 1
 }
