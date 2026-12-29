@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/BlueMonday/go-scryfall"
+	"github.com/nathanmartins/mtg-mcp/v4/cardrules"
 	"github.com/nathanmartins/mtg-mcp/v4/prices"
 )
 
@@ -36,10 +37,20 @@ type cardsPrice struct {
 	unpriced []string
 }
 
-// priceCards adds up the prices of all copies of the cards on a marketplace.
+// isFreeLand reports whether a card is one of the five standard basic lands, which players commonly give
+// away. Snow-covered basics and Wastes have other type lines and keep their price.
+func isFreeLand(card scryfall.Card) bool {
+	return strings.HasPrefix(cardrules.FrontFace(card).TypeLine, "Basic Land — ")
+}
+
+// priceCards adds up the prices of all copies of the cards on a marketplace. Standard basic lands count
+// as free, whether they have a price or not.
 func priceCards(market prices.Market, cards []deckCard) cardsPrice {
 	result := cardsPrice{market: market}
 	for _, card := range cards {
+		if isFreeLand(card.card) {
+			continue
+		}
 		price, finish, ok := market.Price(card.card)
 		if !ok {
 			result.unpriced = append(result.unpriced, card.card.Name)
@@ -115,7 +126,7 @@ func countedNames(names []string) string {
 // priceNote says what the prices are worth.
 func (a *Analysis) priceNote() string {
 	note := " Prices are Scryfall's estimates for one printing of each card, without shipping; a foil or etched " +
-		"price is used only for a printing without a nonfoil one."
+		"price is used only for a printing without a nonfoil one. Standard basic lands count as free."
 	if a.market == "" {
 		note += " Set `price_market` to see one marketplace only."
 	}

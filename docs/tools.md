@@ -301,6 +301,7 @@ Volunteers maintain the tags, so they may be incomplete; the output says so.
           because the server does not know the user's region
         - Prices are never converted, and those of the two marketplaces are never added up
         - The output counts and names cards without a price in the currency; they are not part of the total
+        - The five standard basic lands count as free. Snow-covered basics and Wastes keep their price
         - A foil or etched price is used only for a printing without a nonfoil one, and is marked as such
         - Prices are Scryfall's estimates for one printing of each card, without shipping
     - Optional `budget` for the whole deck, with the commanders or the sideboard, in the currency of the marketplace:
