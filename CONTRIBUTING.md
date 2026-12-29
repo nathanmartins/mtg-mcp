@@ -159,7 +159,7 @@ golangci-lint run --fix
    Unit tests point a `&Client{BaseURL: server.URL}` at an `httptest` server, so they never call the real API.
 2. Define the tool with `mcp.NewTool()` in `internal/mtgserver/server.go`.
    Use `registerTools()` or the matching per-source `register*Tools()` helper.
-3. Create a handler in the matching `internal/mtgserver/*_handlers.go` file, reading arguments with the helpers in `toolargs.go`:
+3. Create a handler in the matching file of `internal/mtgserver`, reading arguments with the helpers in `toolargs.go`:
 
    ```go
    func (s *Server) handleToolName(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error)
