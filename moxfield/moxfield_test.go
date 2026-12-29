@@ -221,6 +221,9 @@ func TestGetUserDecks(t *testing.T) {
 				if got := r.URL.Query().Get("pageSize"); got != strconv.Itoa(tt.pageSize) {
 					t.Errorf("pageSize = %q, want %d", got, tt.pageSize)
 				}
+				if got := r.URL.Query().Get("pageNumber"); got != "1" {
+					t.Errorf("pageNumber = %q, want the first page", got)
+				}
 				w.WriteHeader(tt.mockStatus)
 				if tt.mockStatus == http.StatusOK {
 					encodeJSON(t, w, tt.mockResponse)
