@@ -13,7 +13,7 @@
 # (or just `make docker-build` / `docker compose up`.)
 
 # ---- Builder ----------------------------------------------------------------
-# Pinned to satisfy the `go 1.27.3` directive in go.mod. GOTOOLCHAIN=local turns
+# Pinned to satisfy the `go` directive in go.mod. GOTOOLCHAIN=local turns
 # an unexpected toolchain bump into a hard build failure instead of a silent
 # download. --platform=$BUILDPLATFORM runs the compiler natively (fast) and
 # cross-compiles to TARGETOS/TARGETARCH below, so arm64 hosts get a native image.
@@ -48,7 +48,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 FROM node:22-alpine AS proxy
 # ca-certificates for the Go binary's outbound HTTPS calls; pin mcp-proxy.
 RUN apk add --no-cache ca-certificates \
- && npm install -g mcp-proxy@latest \
+ && npm install -g mcp-proxy@6.11.9 \
  && mkdir -p /data && chown node:node /data
 COPY --from=builder /out/mtg-mcp /usr/local/bin/mtg-mcp
 USER node
