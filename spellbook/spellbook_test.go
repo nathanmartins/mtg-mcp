@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -340,6 +341,39 @@ func TestFactsLeaveOutAnUnknownBracket(t *testing.T) {
 		if got := combo.facts(); got != "Color identity: U" {
 			t.Errorf("facts() with bracket %d = %q", bracket, got)
 		}
+	}
+}
+
+func TestCombosByIDSplitsLongLists(t *testing.T) {
+	t.Parallel()
+	for count, wantQueries := range map[int]int{0: 0, 1: 1, 10: 1, 11: 2, 50: 5} {
+		queries := 0
+		client := searchServer(t, func(query string) variantPage {
+			queries++
+			var page variantPage
+			for term := range strings.SplitSeq(query, " or ") {
+				id, ok := strings.CutPrefix(term, "sid:")
+				if !ok {
+					t.Errorf("term %q does not search by ID", term)
+				}
+				page.Results = append(page.Results, Variant{ID: id})
+			}
+			return page
+		})
+		ids := make([]string, count)
+		for i := range ids {
+			ids[i] = "1-" + strconv.Itoa(i)
+		}
+		combos, err := client.CombosByID(t.Context(), ids)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if queries != wantQueries || len(combos) != count {
+			t.Errorf("%d IDs: %d queries and %d combos, want %d queries", count, queries, len(combos), wantQueries)
+		}
+	}
+	if _, err := (&Client{BaseURL: "http://127.0.0.1:1"}).CombosByID(t.Context(), []string{"1-2"}); err == nil {
+		t.Error("CombosByID() should fail when the API is unreachable")
 	}
 }
 func TestBracketTagLabel(t *testing.T) {
