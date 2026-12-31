@@ -561,7 +561,7 @@ func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
 			"Find combos in Commander Spellbook by any mix of cards, result, color identity and format, for example all infinite "+
 				"combos legal in Pauper (format 'pauper', result 'infinite'). The named cards of every combo found are "+
 				"legal in the format, so do not check them again. Shows result, prerequisites, mana, steps, popularity in "+
-				"Commander decks, Spellbook's own power tag (not an official bracket) and a link to the combo's page: keep "+
+				"Commander decks, the lowest official Commander bracket and a link to the combo's page: keep "+
 				"that link on the name of each combo you show the user. For a compact ranking of the most popular Commander combos of a color combination, use "+
 				"get_edhrec_combos.",
 		),

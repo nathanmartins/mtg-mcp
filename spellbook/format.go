@@ -64,9 +64,14 @@ func FormatSearchResult(result *SearchResult, params SearchParams) string {
 	if last < result.Total {
 		_, _ = fmt.Fprintf(&out, "\n%d more combos match: repeat the search with offset %d.\n", result.Total-last, last)
 	}
-	out.WriteString("\n*Source: Commander Spellbook. Spellbook tags are its own power scale, " +
-		"not official Commander brackets.*\n")
+	out.WriteString("\n*Source: Commander Spellbook. " + lowestBracketNote() + "*\n")
 	return out.String()
+}
+
+// lowestBracketNote explains the bracket that facts shows.
+func lowestBracketNote() string {
+	return "The lowest bracket of a combo can depend on a judgement call: the combo's page and " +
+		"`estimate_bracket` tell."
 }
 
 // writeFormatNotes says what the legality of the combos covers and where their popularity comes from.
@@ -151,7 +156,9 @@ func (v *Variant) facts() string {
 	if v.Popularity > 0 {
 		facts = append(facts, fmt.Sprintf("In %d EDHREC decks", v.Popularity))
 	}
-	facts = append(facts, "Spellbook tag: "+v.BracketTag.Label())
+	if v.Bracket >= bracketExhibition && v.Bracket <= bracketUnlimited {
+		facts = append(facts, "Lowest bracket: "+officialBracketName(v.Bracket))
+	}
 	return strings.Join(facts, " · ")
 }
 

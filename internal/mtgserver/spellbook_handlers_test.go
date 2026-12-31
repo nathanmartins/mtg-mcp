@@ -19,9 +19,9 @@ const testOracle = "Thassa's Oracle"
 func TestHandleSearchCombos(t *testing.T) {
 	t.Parallel()
 	page := map[string]any{"count": 7, "results": []spellbook.Variant{{
-		ID:         "742-1295",
-		Uses:       []spellbook.CardUse{{Card: spellbook.NamedRef{Name: testOracle}, Quantity: 1}},
-		BracketTag: spellbook.TagRuthless,
+		ID:      "742-1295",
+		Uses:    []spellbook.CardUse{{Card: spellbook.NamedRef{Name: testOracle}, Quantity: 1}},
+		Bracket: 4,
 	}}}
 	s := &Server{spellbook: &spellbook.Client{BaseURL: jsonServer(t, http.StatusOK, page)}}
 
@@ -32,7 +32,9 @@ func TestHandleSearchCombos(t *testing.T) {
 		t.Fatalf("unexpected failure: %v %s", err, resultText(t, res))
 	}
 	text := resultText(t, res)
-	for _, want := range []string{"# Combos with Thassa's Oracle\n", "Showing 1 of 7", "identity:** BU"} {
+	for _, want := range []string{
+		"# Combos with Thassa's Oracle\n", "Showing 1 of 7", "identity:** BU", "Lowest bracket: 4 (High-Power)",
+	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("output missing %q:\n%s", want, text)
 		}
@@ -181,7 +183,7 @@ func spellbookServer(t *testing.T, recognized ...string) *spellbook.Client {
 			encodeJSON(t, w, map[string]any{"count": 1, "results": map[string]any{
 				"identity": "WUBG",
 				"included": []spellbook.Variant{{
-					ID: "1-2", Identity: "U", BracketTag: spellbook.TagPowerful,
+					ID: "1-2", Identity: "U",
 					Uses: []spellbook.CardUse{{Card: spellbook.NamedRef{Name: testOracle}, Quantity: 1}},
 				}},
 			}})

@@ -26,7 +26,7 @@ func oracleCombo() Variant {
 		NotablePrerequisites: "It is your turn.\n",
 		Description:          "Cast Demonic Consultation.\n\nCast Thassa's Oracle.",
 		Popularity:           155393,
-		BracketTag:           TagRuthless,
+		Bracket:              4,
 	}
 }
 
@@ -230,7 +230,7 @@ func TestDecodeVariant(t *testing.T) {
 			"zoneLocations":["B"],"mustBeCommander":false,"battlefieldCardState":"untapped"}],
 			"requires":[{"template":{"id":3,"name":"Mana sink"},"quantity":2}],
 			"produces":[{"feature":{"id":2,"name":"Infinite mana"},"quantity":1}],
-			"popularity":null,"bracketTag":"O","prices":{"tcgplayer":"1.00"}}]}`)
+			"popularity":null,"bracket":1,"prices":{"tcgplayer":"1.00"}}]}`)
 	}))
 	t.Cleanup(server.Close)
 	params := SearchParams{Cards: []string{"Basalt Monolith"}, Colors: "C", Limit: 5}
@@ -241,7 +241,8 @@ func TestDecodeVariant(t *testing.T) {
 	text := FormatSearchResult(result, params)
 	for _, want := range []string{
 		"Basalt Monolith + [2x Mana sink]", "Basalt Monolith (battlefield, untapped)",
-		"2x Mana sink (any card of this kind)", "Infinite mana", "Spellbook tag: Oddball",
+		"2x Mana sink (any card of this kind)", "Infinite mana", "Lowest bracket: 1 (Exhibition)",
+		"can depend on a judgement call",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("output missing %q:\n%s", want, text)
@@ -264,7 +265,7 @@ func TestFormatSearchResult(t *testing.T) {
 			"**Result:** Win the game",
 		"Demonic Consultation (hand)", "Thassa's Oracle (hand or command zone)", "Mana: {U}{U}{B}",
 		"- It is your turn.", "1. Cast Demonic Consultation.\n2. Cast Thassa's Oracle.",
-		"Color identity: UB", "In 155393 EDHREC decks", "Spellbook tag: Ruthless",
+		"Color identity: UB", "In 155393 EDHREC decks", "Lowest bracket: 4 (High-Power)",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("output missing %q:\n%s", want, text)
@@ -332,6 +333,15 @@ func TestDescribeCardUse(t *testing.T) {
 	}
 }
 
+func TestFactsLeaveOutAnUnknownBracket(t *testing.T) {
+	t.Parallel()
+	for _, bracket := range []int{0, 6} { // null, and a bracket that does not exist today
+		combo := Variant{Identity: "U", Bracket: bracket}
+		if got := combo.facts(); got != "Color identity: U" {
+			t.Errorf("facts() with bracket %d = %q", bracket, got)
+		}
+	}
+}
 func TestBracketTagLabel(t *testing.T) {
 	t.Parallel()
 	for tag, want := range map[BracketTag]string{

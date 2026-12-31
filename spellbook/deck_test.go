@@ -70,7 +70,7 @@ func TestUnrecognizedIgnoresCaseAndAccents(t *testing.T) {
 // deckCombo builds a Commander-legal combo of the given cards.
 func deckCombo(id, identity string, popularity int, cards ...string) Variant {
 	combo := Variant{
-		ID: id, Identity: identity, Popularity: popularity, BracketTag: TagRuthless,
+		ID: id, Identity: identity, Popularity: popularity, Bracket: 4,
 		Legalities: Legalities{Commander: true},
 		Produces:   []FeatureCount{{Feature: NamedRef{Name: testWin}}},
 	}

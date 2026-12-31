@@ -92,7 +92,7 @@ func toolE2ECases() map[string]toolE2ECase {
 		"get_edhrec_combos": {map[string]any{argColors: "uw", argLimit: 3.0}, []string{"Popular Combos"}},
 		"search_combos": {
 			map[string]any{spellbookCardsArg: "Thassa's Oracle\nDemonic Consultation", spellbookColorsArg: "UB"},
-			[]string{"Win the game", "Spellbook tag: Ruthless", "commanderspellbook.com/combo/"},
+			[]string{"Win the game", "Lowest bracket: ", "commanderspellbook.com/combo/"},
 		},
 		// Birgi is double-faced and named by the front face, which only resolves through Scryfall;
 		// with off-color Birgi in the list, the API alone would count red as playable.

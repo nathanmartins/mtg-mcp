@@ -64,15 +64,15 @@ func TestSpellbookBrowseCombosE2E(t *testing.T) {
 	}
 }
 
-// TestSpellbookBracketLabelsE2E fails when the API starts using a tag Label does not know.
-func TestSpellbookBracketLabelsE2E(t *testing.T) {
+// TestSpellbookBracketsE2E fails when the API stops sending the brackets of combos.
+func TestSpellbookBracketsE2E(t *testing.T) {
 	result, err := NewClient().SearchCombos(t.Context(), SearchParams{Cards: []string{testSolRing}, Limit: 20})
 	if err != nil {
 		t.Fatalf("SearchCombos() failed: %v", err)
 	}
-	for _, combo := range result.Combos {
-		if strings.Contains(combo.BracketTag.Label(), "unknown") {
-			t.Errorf("combo %s has unknown bracket tag %q", combo.ID, combo.BracketTag)
+	for _, combo := range result.Combos { // the search returns only Commander-legal combos
+		if combo.Bracket < bracketExhibition || combo.Bracket > bracketUnlimited {
+			t.Errorf("combo %s has bracket %d, want 1 to 5", combo.ID, combo.Bracket)
 		}
 	}
 }

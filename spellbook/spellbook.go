@@ -42,8 +42,10 @@ type Variant struct {
 	NotablePrerequisites string         `json:"notablePrerequisites"`
 	Description          string         `json:"description"`
 	// Popularity is the number of EDHREC decks running the combo, 0 when unknown.
-	Popularity int        `json:"popularity"`
-	BracketTag BracketTag `json:"bracketTag"`
+	Popularity int `json:"popularity"`
+	// Bracket is the lowest official bracket that allows the combo or leaves it to a judgement call. The
+	// API does not say here which of the two. It is 0 if no bracket allows the combo.
+	Bracket    int        `json:"bracket"`
 	Legalities Legalities `json:"legalities"`
 }
 
