@@ -561,6 +561,59 @@ func TestHandleAnalyzeDeckArguments(t *testing.T) {
 	}
 }
 
+func TestHandleAnalyzeDeckJudgementCalls(t *testing.T) {
+	t.Parallel()
+	const call = "lock: [combo 7-8](https://commanderspellbook.com/combo/7-8/)"
+	lock := func(notAllowed, judgementCall []int, ids ...string) spellbook.Estimate {
+		return estimateJSON(spellbook.BracketReason{
+			Rule: "lock", NotAllowed: notAllowed, JudgementCall: judgementCall, Variants: ids,
+		})
+	}
+	for name, tt := range map[string]struct {
+		estimate spellbook.Estimate
+		bracket  float64
+		want     []string
+		notWant  []string
+	}{
+		"lowest bracket": {
+			estimate: lock([]int{1, 2}, []int{3}, "7-8"),
+			want:     []string{"fits Bracket 3 (Clash) at the lowest, if the table agrees on: " + call + " (see"},
+			notWant:  []string{"**Bracket 3:**", "**Judgement calls in"},
+		},
+		"target without any": {
+			estimate: lock([]int{1, 2}, []int{3}, "7-8"), bracket: 4,
+			want:    []string{"if the table agrees on: " + call},
+			notWant: []string{"**Judgement calls in"},
+		},
+		"target above the lowest": {
+			estimate: lock(nil, []int{1, 2}, "7-8"), bracket: 2,
+			want: []string{"fits Bracket 1 (Exhibition) at the lowest, if", "**Judgement calls in bracket 2:** " + call + "\n"},
+		},
+		"many": {
+			estimate: lock(nil, []int{1}, "7-8", "1-1", "2-2", "3-3", "4-4"),
+			want:     []string{call + "; ", "/2-2/); and 2 more (see"}, notWant: []string{"/3-3/"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			args := map[string]any{paramCommander: anTalrand, argDecklist: analysisDecklist()}
+			if tt.bracket > 0 {
+				args[paramBracket] = tt.bracket
+			}
+			text, failed := analyzeText(t, (&analysisFixture{estimate: tt.estimate}).server(t), args)
+			if failed {
+				t.Fatalf("error result: %s", text)
+			}
+			assertContainsAll(t, text, tt.want...)
+			for _, unwanted := range tt.notWant {
+				if strings.Contains(text, unwanted) {
+					t.Errorf("output contains %q:\n%s", unwanted, text)
+				}
+			}
+		})
+	}
+}
+
 // TestHandleAnalyzeDeckUnexpectedEstimate guards against the API change that made every deck a bracket 1
 // deck: an estimate in another format is reported, and the combos are still there.
 func TestHandleAnalyzeDeckUnexpectedEstimate(t *testing.T) {

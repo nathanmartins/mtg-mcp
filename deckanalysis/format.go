@@ -500,12 +500,32 @@ func (a *Analysis) writeRoles(out *strings.Builder) {
 	_, _ = fmt.Fprintf(out, "- **Roles (have/target):** %s\n", strings.Join(parts, " · "))
 }
 
+// maxJudgementCalls is how many judgement calls the stats name; estimate_bracket lists more.
+const maxJudgementCalls = 3
+
+// judgementCalls joins what the official rules leave to the players in a bracket.
+func (a *Analysis) judgementCalls(bracket int) string {
+	calls := a.estimate.JudgementCalls(bracket, a.bracketDetails)
+	text := strings.Join(calls[:min(maxJudgementCalls, len(calls))], "; ")
+	if rest := len(calls) - maxJudgementCalls; rest > 0 {
+		text += fmt.Sprintf("; and %d more", rest)
+	}
+	return text
+}
+
 func (a *Analysis) writeOtherStats(out *strings.Builder) {
 	a.writePrices(out, "Price", a.withCommanders())
 	a.writeBudget(out)
 	if a.estimate != nil && !a.inPauperCommander() {
-		_, _ = fmt.Fprintf(out, "- **Bracket now:** fits %s at the lowest, by Game Changers, permanent fast "+
-			"mana, extra turns, mass land denial and two-card combos (see `estimate_bracket`)\n", bracketName(a.estimate.LowestBracket()))
+		lowest, condition := a.estimate.LowestBracket(), ""
+		if calls := a.judgementCalls(lowest); calls != "" {
+			condition = ", if the table agrees on: " + calls
+		}
+		_, _ = fmt.Fprintf(out, "- **Bracket now:** fits %s at the lowest%s (see `estimate_bracket`)\n",
+			bracketName(lowest), condition)
+		if calls := a.judgementCalls(a.target); calls != "" && a.target != lowest {
+			_, _ = fmt.Fprintf(out, "- **Judgement calls in bracket %d:** %s\n", a.target, calls)
+		}
 	}
 	if a.combos != nil {
 		which := "(see `find_deck_combos`)"
