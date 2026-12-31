@@ -50,9 +50,9 @@
     - Cached data (may not be real-time)
 
 7. **Commander Spellbook:** Public API (<https://backend.commanderspellbook.com>)
-    - Combo database with steps, prerequisites and power tags
+    - Combo database with steps, prerequisites and brackets
     - No API key required
-    - Its tags predate the official brackets of December 14, 2026, so they are shown without bracket numbers
+    - Since version 8 (December 30, 2026) it rates a deck in each bracket: allowed, a judgement call or not allowed
     - Official limits:
       <https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026>
 
