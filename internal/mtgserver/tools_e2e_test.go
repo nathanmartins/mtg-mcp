@@ -103,7 +103,7 @@ func toolE2ECases() map[string]toolE2ECase {
 			},
 			[]string{
 				"identity:** GWUB", "Complete in this deck (1)", "Win the game", "Missing: **Tainted Pact**",
-				"recognize these names:**\n- Notacard Foo\n\n",
+				"does not know these names:**\n- Notacard Foo\n\n",
 			},
 		},
 		"estimate_bracket": {
@@ -113,8 +113,8 @@ func toolE2ECases() map[string]toolE2ECase {
 				argDecklist:    "1 Thassa's Oracle\n1 Demonic Consultation\n1 Armageddon\n1 Time Warp\n5 Island\n1 Notacard Foo",
 			},
 			[]string{
-				"checked here:** 5 (Unlimited)", "**Cards rated:** 11", "Armageddon", "Time Warp",
-				"lowest bracket 4, two-card combo", "- Notacard Foo\n",
+				"official bracket:** 5 (Unlimited)", "**Cards rated:** 11", "**mass land denial (1):** Armageddon",
+				"two-card combo: not in brackets 1, 2, 3", "- Notacard Foo\n",
 			},
 		},
 		// Loads the tag file, Atraxa's EDHREC page and Commander Spellbook's estimate and combos.

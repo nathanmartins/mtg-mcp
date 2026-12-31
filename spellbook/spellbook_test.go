@@ -372,18 +372,7 @@ func TestCombosByIDSplitsLongLists(t *testing.T) {
 			t.Errorf("%d IDs: %d queries and %d combos, want %d queries", count, queries, len(combos), wantQueries)
 		}
 	}
-	if _, err := (&Client{BaseURL: "http://127.0.0.1:1"}).CombosByID(t.Context(), []string{"1-2"}); err == nil {
+	if _, err := (&Client{BaseURL: "http://127.0.0.1:1"}).CombosByID(t.Context(), []string{testComboID}); err == nil {
 		t.Error("CombosByID() should fail when the API is unreachable")
-	}
-}
-func TestBracketTagLabel(t *testing.T) {
-	t.Parallel()
-	for tag, want := range map[BracketTag]string{
-		TagRuthless: "Ruthless", TagSpicy: "Spicy", TagPowerful: "Powerful", TagOddball: "Oddball",
-		TagCore: "Core", TagExhibition: "Exhibition", TagBanned: "Banned", "Z": "unknown tag Z",
-	} {
-		if got := tag.Label(); got != want {
-			t.Errorf("%q.Label() = %q, want %q", tag, got, want)
-		}
 	}
 }

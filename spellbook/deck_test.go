@@ -48,25 +48,6 @@ func TestNewDeckRejectsTooManyCards(t *testing.T) {
 	}
 }
 
-func TestUnrecognizedIgnoresCaseAndAccents(t *testing.T) {
-	t.Parallel()
-	estimate := Estimate{Cards: []ClassifiedCard{
-		{
-			Card: NamedRef{Name: "Lim-Dûl's Vault"},
-		},
-		{Card: NamedRef{Name: "Seasoned Pyromancér"}},
-		{Card: NamedRef{Name: testCommander}},
-	}}
-	deck := mustDeck(
-		t,
-		[]string{"THRASIOS, Triton Hero"},
-		[]string{"Lim-Dul’s Vault", "Seasoned Pyromancer", testUnknown},
-	)
-	if got := estimate.Unrecognized(deck); !slices.Equal(got, []string{testUnknown}) {
-		t.Errorf("Unrecognized() = %q, want only Notacard", got)
-	}
-}
-
 // deckCombo builds a Commander-legal combo of the given cards.
 func deckCombo(id, identity string, popularity int, cards ...string) Variant {
 	combo := Variant{

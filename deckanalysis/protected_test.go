@@ -30,6 +30,10 @@ func TestExcessAction(t *testing.T) {
 			t.Errorf("%s: %s\nwant %s", name, got, tt.want)
 		}
 	}
+	unnamed := spellbook.Excess{Reason: "two-card combo: [combo 1-2](…)", Remove: 1}
+	if got := (&Analysis{}).excessAction(unnamed); got != "Cut one of its cards" {
+		t.Errorf("combo without known cards: %s", got)
+	}
 }
 
 // TestProtectedDoubleFacedCard checks that either form of a double-faced card's name protects it from

@@ -204,7 +204,7 @@ func (a *Analysis) bracketTips() []tip {
 		return nil
 	}
 	var tips []tip
-	for _, excess := range a.estimate.Excess(a.target) {
+	for _, excess := range a.estimate.Excess(a.target, a.bracketDetails) {
 		tips = append(tips, tip{impactBracket, fmt.Sprintf("**Bracket %d:** %s. %s.", a.target, excess.Reason,
 			a.excessAction(excess))})
 	}
@@ -326,9 +326,9 @@ func (a *Analysis) cutCandidates() []string {
 		inclusion[cardlookup.Key(cardlookup.FrontName(card.name))] = card.inclusion
 	}
 	inCombo := map[string]bool{}
-	if a.estimate != nil {
-		for i := range a.estimate.Combos {
-			for _, use := range a.estimate.Combos[i].Combo.Uses {
+	if a.combos != nil {
+		for i := range a.combos.Included {
+			for _, use := range a.combos.Included[i].Uses {
 				inCombo[cardlookup.Key(use.Card.Name)] = true
 			}
 		}

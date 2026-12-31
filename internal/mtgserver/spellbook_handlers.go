@@ -8,8 +8,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BlueMonday/go-scryfall"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/nathanmartins/mtg-mcp/v4/cardlookup"
+	"github.com/nathanmartins/mtg-mcp/v4/cardrules"
 	"github.com/nathanmartins/mtg-mcp/v4/decklist"
 	"github.com/nathanmartins/mtg-mcp/v4/formats"
 	"github.com/nathanmartins/mtg-mcp/v4/logging"
@@ -28,7 +30,7 @@ var (
 	errNoComboCriterion = errors.New("nothing to search for: give at least one of cards, result, color_identity " +
 		"or format (for example format 'commander' to browse all Commander combos)")
 	errEmptyDecklist    = errors.New("the decklist contains no card names")
-	errUnknownCommander = errors.New("commander not recognized by Commander Spellbook (check the spelling)")
+	errUnknownCommander = errors.New("commander not found on Scryfall (check the spelling)")
 	errNotCommanderDeck = errors.New("not a Commander deck")
 )
 
@@ -126,19 +128,19 @@ func (s *Server) handleSearchCombos(
 	return mcp.NewToolResultText(spellbook.FormatSearchResult(result, params)), nil
 }
 
-// spellbookDeck is a decklist whose names were checked against Commander Spellbook.
+// spellbookDeck is a decklist under Scryfall's full card names.
 type spellbookDeck struct {
-	args     *deckArgs
-	deck     spellbook.Deck
-	estimate *spellbook.Estimate
-	// unknown lists the names Commander Spellbook does not know and therefore ignores.
+	args *deckArgs
+	deck spellbook.Deck
+	// gameChangers lists the Game Changers among the cards, sorted.
+	gameChangers []string
+	// unknown lists the names Scryfall does not know. They are left out of deck.
 	unknown []string
 }
 
-// resolveSpellbookDeck reads the deck arguments and checks every name. Commander Spellbook silently
-// drops names it does not know, and knows double-faced cards only by their full "Front // Back"
-// name, while decklists usually give the front face. Dropped names are therefore looked up on
-// Scryfall and sent again in full. purpose says why the tool takes Commander decks only.
+// resolveSpellbookDeck reads the deck arguments and looks every name up on Scryfall. Commander Spellbook
+// silently drops names it does not know, and knows double-faced cards only as "Front // Back", while
+// decklists usually give the front face. purpose says why the tool takes Commander decks only.
 func (s *Server) resolveSpellbookDeck(
 	ctx context.Context,
 	request mcp.CallToolRequest,
@@ -149,25 +151,49 @@ func (s *Server) resolveSpellbookDeck(
 		return nil, err
 	}
 
-	resolved, err := s.checkSpellbookDeck(ctx, args.commanders, args.main)
+	deck, err := spellbook.NewDeck(args.commanders, args.main)
 	if err != nil {
 		return nil, err
 	}
-	if fullNames := s.doubleFacedNames(ctx, resolved.unknown); len(fullNames) > 0 {
-		resolved, err = s.checkSpellbookDeck(
-			ctx, renameCards(args.commanders, fullNames), renameCards(args.main, fullNames))
-		if err != nil {
-			return nil, err
-		}
+	if len(deck.Commanders) == 0 {
+		return nil, fmt.Errorf("%w %s: expected a card name", errInvalid, paramCommander)
+	}
+	if len(deck.Main) == 0 {
+		return nil, errEmptyDecklist
 	}
 
-	for _, card := range resolved.deck.Commanders {
-		if slices.Contains(resolved.unknown, card.Card) {
-			return nil, fmt.Errorf("%w: %s", errUnknownCommander, card.Card)
+	cards, unknown, err := s.scryfallClient.Lookup(ctx, slices.Concat(args.commanders, args.main))
+	if err != nil {
+		return nil, fmt.Errorf("check the card names: %w", err)
+	}
+	for _, commander := range deck.Commanders {
+		if slices.Contains(unknown, commander.Card) {
+			return nil, fmt.Errorf("%w: %s", errUnknownCommander, commander.Card)
 		}
 	}
-	resolved.args = args
+	deck, err = spellbook.NewDeck(fullNames(args.commanders, cards), fullNames(args.main, cards))
+	if err != nil {
+		return nil, err
+	}
+	resolved := &spellbookDeck{args: args, deck: deck, unknown: unknown}
+	for _, card := range slices.Concat(deck.Commanders, deck.Main) {
+		if cardrules.IsGameChanger(cards[cardlookup.Key(card.Card)]) {
+			resolved.gameChangers = append(resolved.gameChangers, card.Card)
+		}
+	}
+	slices.Sort(resolved.gameChangers)
 	return resolved, nil
+}
+
+// fullNames replaces names by the ones on the cards and leaves out those without a card.
+func fullNames(names []string, cards map[string]scryfall.Card) []string {
+	full := make([]string, 0, len(names))
+	for _, name := range names {
+		if card, ok := cards[cardlookup.Key(name)]; ok {
+			full = append(full, card.Name)
+		}
+	}
+	return full
 }
 
 // commanderDeckOnly checks decks by the Commander rules, as before there was a format parameter. It
@@ -191,55 +217,6 @@ func commanderDeckOnly(purpose string) deckFormatChooser {
 		}
 		return formats.Commander(), nil
 	}
-}
-
-func (s *Server) checkSpellbookDeck(ctx context.Context, commanders, main []string) (*spellbookDeck, error) {
-	deck, err := spellbook.NewDeck(commanders, main)
-	if err != nil {
-		return nil, err
-	}
-	if len(deck.Commanders) == 0 {
-		return nil, fmt.Errorf("%w %s: expected a card name", errInvalid, paramCommander)
-	}
-	if len(deck.Main) == 0 {
-		return nil, errEmptyDecklist
-	}
-	estimate, err := s.spellbook.EstimateBracket(ctx, deck)
-	if err != nil {
-		return nil, fmt.Errorf("check the decklist: %w", err)
-	}
-	return &spellbookDeck{deck: deck, estimate: estimate, unknown: estimate.Unrecognized(deck)}, nil
-}
-
-// doubleFacedNames maps the names that are one face of a card, keyed by cardlookup.Key, to the card's
-// full name. A failed lookup only means those names stay unrecognized, which the output reports.
-func (s *Server) doubleFacedNames(ctx context.Context, names []string) map[string]string {
-	if len(names) == 0 {
-		return nil
-	}
-	cards, _, err := s.scryfallClient.Lookup(ctx, names)
-	if err != nil {
-		logging.Get().Warn().Err(err).Msg("Looking up double-faced card names failed")
-		return nil
-	}
-	fullNames := make(map[string]string)
-	for _, name := range names {
-		if card, ok := cards[cardlookup.Key(name)]; ok && cardlookup.Key(card.Name) != cardlookup.Key(name) {
-			fullNames[cardlookup.Key(name)] = card.Name
-		}
-	}
-	return fullNames
-}
-
-func renameCards(names []string, fullNames map[string]string) []string {
-	renamed := make([]string, len(names))
-	for i, name := range names {
-		renamed[i] = name
-		if fullName, ok := fullNames[cardlookup.Key(name)]; ok {
-			renamed[i] = fullName
-		}
-	}
-	return renamed
 }
 
 func (s *Server) handleFindDeckCombos(
@@ -281,7 +258,18 @@ func (s *Server) handleEstimateBracket(
 		logging.Get().Error().Err(err).Str("tool", "estimate_bracket").Msg("Estimating the bracket failed")
 		return mcp.NewToolResultError(err.Error()), nil
 	}
+
+	estimate, err := s.spellbook.EstimateBracket(ctx, resolved.deck)
+	if err != nil {
+		logging.Get().Error().Err(err).Str("tool", "estimate_bracket").Msg("Estimating the bracket failed")
+		return mcp.NewToolResultError(fmt.Sprintf("Failed to estimate the bracket: %v", err)), nil
+	}
+	details := spellbook.DeckDetails{GameChangers: resolved.gameChangers}
+	if details.Combos, err = s.spellbook.CombosByID(ctx, estimate.ComboIDs(limit)); err != nil {
+		// The estimate stands without the names: the output links the combos by their IDs.
+		logging.Get().Warn().Err(err).Str("tool", "estimate_bracket").Msg("Looking up combo names failed")
+	}
 	return mcp.NewToolResultText(resolved.args.describe(
-		spellbook.FormatEstimate(resolved.estimate, resolved.deck, resolved.unknown, limit),
+		spellbook.FormatEstimate(estimate, resolved.deck, details, resolved.unknown, limit),
 	)), nil
 }

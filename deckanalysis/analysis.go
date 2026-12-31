@@ -131,12 +131,14 @@ type Analysis struct {
 	// protected holds the names of the cards the caller wants to keep.
 	protected []string
 	// The sources below may be missing; notes says why.
-	tags      *cardtags.Tags
-	estimate  *spellbook.Estimate
-	combos    *spellbook.DeckCombos
-	popular   []popularCard
-	edhrecSet bool
-	notes     []string
+	tags     *cardtags.Tags
+	estimate *spellbook.Estimate
+	combos   *spellbook.DeckCombos
+	// bracketDetails holds what the reasons of the estimate leave out.
+	bracketDetails spellbook.DeckDetails
+	popular        []popularCard
+	edhrecSet      bool
+	notes          []string
 }
 
 // bracketClash is the default target when the deck's bracket cannot be estimated.
@@ -284,8 +286,8 @@ func groupCards(names []string, found map[string]scryfall.Card) []deckCard {
 	return cards
 }
 
-// loadCombos asks Commander Spellbook for the bracket estimate and the combos one card away. It
-// sends Scryfall's full names, which Spellbook knows double-faced cards by.
+// loadCombos asks Commander Spellbook for the bracket estimate, unless the format has no brackets, and
+// for the combos. It sends Scryfall's full names, which Spellbook knows double-faced cards by.
 func (az *Analyzer) loadCombos(ctx context.Context, a *Analysis) {
 	commanders := make([]string, len(a.commanders))
 	for i, card := range a.commanders {
@@ -298,30 +300,43 @@ func (az *Analyzer) loadCombos(ctx context.Context, a *Analysis) {
 		}
 	}
 	deck, err := spellbook.NewDeck(commanders, main)
-	if err == nil {
-		a.estimate, err = az.Spellbook.EstimateBracket(ctx, deck)
-	}
 	if err != nil {
-		missing := "bracket estimate or combos"
-		if a.inPauperCommander() {
-			missing = "combos"
-		}
-		a.notef("No %s: Commander Spellbook did not answer (%v).", missing, err)
+		a.notef("No bracket estimate or combos: %v.", err)
 		return
+	}
+	if !a.inPauperCommander() {
+		if a.estimate, err = az.Spellbook.EstimateBracket(ctx, deck); err != nil {
+			a.notef("No bracket estimate: Commander Spellbook gave no usable answer (%v).", err)
+		}
+		a.bracketDetails.GameChangers = a.gameChangers()
 	}
 	identity := "C"
 	if len(a.identity) > 0 {
 		identity = formatColorLetters(a.identity)
 	}
 	if a.combos, err = az.Spellbook.FindDeckCombosWithin(ctx, deck, identity); err != nil {
-		a.notef("No combos one card away: Commander Spellbook did not answer (%v).", err)
+		a.notef("No combos: Commander Spellbook did not answer (%v).", err)
 		return
+	}
+	for i := range a.combos.Included {
+		a.bracketDetails.Combos = append(a.bracketDetails.Combos, a.combos.Included[i].Variant)
 	}
 	if a.inPauperCommander() {
 		a.combos.MissingOne = slices.DeleteFunc(a.combos.MissingOne, func(combo spellbook.DeckCombo) bool {
 			return !a.legalInPauperCommander(&combo)
 		})
 	}
+}
+
+// gameChangers lists the Game Changers of the deck, commanders included.
+func (a *Analysis) gameChangers() []string {
+	var names []string
+	for _, card := range a.withCommanders() {
+		if cardrules.IsGameChanger(card.card) {
+			names = append(names, card.card.Name)
+		}
+	}
+	return names
 }
 
 // formatColorLetters renders an identity as "WUB".

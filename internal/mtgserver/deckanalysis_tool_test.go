@@ -561,6 +561,24 @@ func TestHandleAnalyzeDeckArguments(t *testing.T) {
 	}
 }
 
+// TestHandleAnalyzeDeckUnexpectedEstimate guards against the API change that made every deck a bracket 1
+// deck: an estimate in another format is reported, and the combos are still there.
+func TestHandleAnalyzeDeckUnexpectedEstimate(t *testing.T) {
+	t.Parallel()
+	fixture := &analysisFixture{estimate: map[string]any{"bracketTag": "P", "cards": []any{}, "combos": []any{}}}
+	text, failed := analyzeText(t, fixture.server(t), map[string]any{
+		paramCommander: anTalrand, argDecklist: analysisDecklist(),
+	})
+	if failed {
+		t.Fatalf("error result: %s", text)
+	}
+	assertContainsAll(t, text, "(default, the deck could not be estimated)", "unexpected response format",
+		"**Combos:** 0 in the deck, 2 one card away")
+	if strings.Contains(text, "Bracket 1") || strings.Contains(text, "Bracket now") {
+		t.Errorf("output names a bracket the API did not give:\n%s", text)
+	}
+}
+
 // TestHandleAnalyzeDeckWithoutOptionalSources checks that the analysis goes on when EDHREC and
 // Commander Spellbook fail, and says what is missing.
 func TestHandleAnalyzeDeckWithoutOptionalSources(t *testing.T) {
@@ -576,7 +594,7 @@ func TestHandleAnalyzeDeckWithoutOptionalSources(t *testing.T) {
 	}
 	text := resultText(t, res)
 	for _, want := range []string{
-		"(default, the deck could not be estimated)", "No EDHREC data", "No bracket estimate or combos",
+		"(default, the deck could not be estimated)", "No EDHREC data", "No bracket estimate", "No combos",
 		"**Card draw: 1 of 10** for bracket 3. More:",
 	} {
 		if !strings.Contains(text, want) {

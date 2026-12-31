@@ -26,6 +26,7 @@ type scryfallCardJSON struct {
 	ColorIdentity []string           `json:"color_identity"`
 	Legalities    map[string]string  `json:"legalities"`
 	CardFaces     []scryfallFaceJSON `json:"card_faces,omitempty"`
+	GameChanger   bool               `json:"game_changer"`
 }
 
 type scryfallFaceJSON struct {

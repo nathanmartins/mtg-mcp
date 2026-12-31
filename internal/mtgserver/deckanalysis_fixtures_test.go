@@ -172,6 +172,8 @@ func analysisTagData() string {
 // requests to each.
 type analysisFixture struct {
 	named, collection, edhrec, spellbook atomic.Int32
+	// estimate replaces the bracket estimate of the deck, if set.
+	estimate any
 }
 
 func (f *analysisFixture) server(t *testing.T) *Server {
@@ -257,14 +259,17 @@ func (f *analysisFixture) spellbookServer(t *testing.T) *spellbook.Client {
 		}
 		switch r.URL.Path {
 		case "/estimate-bracket":
-			cards := []spellbook.ClassifiedCard{}
-			for _, card := range slices.Concat(deck.Commanders, deck.Main) {
-				cards = append(cards, spellbook.ClassifiedCard{
-					Card: spellbook.NamedRef{Name: card.Card}, Quantity: card.Quantity,
-					GameChanger: card.Card == anRhystic,
+			if f.estimate != nil {
+				encodeJSON(t, w, f.estimate)
+				return
+			}
+			var reasons []spellbook.BracketReason
+			if slices.ContainsFunc(deck.Main, func(card spellbook.DeckCard) bool { return card.Card == anRhystic }) {
+				reasons = append(reasons, spellbook.BracketReason{
+					Rule: "game_changers", NotAllowed: []int{1, 2}, Cards: []string{anRhystic},
 				})
 			}
-			encodeJSON(t, w, spellbook.Estimate{BracketTag: spellbook.TagPowerful, Cards: cards})
+			encodeJSON(t, w, estimateJSON(reasons...))
 		case "/find-my-combos":
 			encodeJSON(t, w, map[string]any{countField: 2, resultsField: map[string]any{
 				"identity": "U",
