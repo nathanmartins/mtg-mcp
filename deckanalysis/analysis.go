@@ -141,7 +141,7 @@ type Analysis struct {
 	notes          []string
 }
 
-// bracketClash is the default target when the deck's bracket cannot be estimated.
+// bracketClash is the default target when the deck's bracket cannot be estimated or no bracket allows it.
 const bracketClash = 3
 
 // Analyze collects the cards of deck and what the analysis needs to know about them. A source other
@@ -179,7 +179,7 @@ func (az *Analyzer) Analyze(ctx context.Context, deck Deck, options Options) (*A
 	if !a.targetGiven && !a.inPauperCommander() {
 		a.target = bracketClash
 		if a.estimate != nil {
-			a.target = a.estimate.LowestBracket()
+			a.target = cmp.Or(a.estimate.LowestBracket(), bracketClash)
 		}
 	}
 	a.countRoles()

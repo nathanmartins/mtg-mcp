@@ -91,7 +91,7 @@ func (v *Variant) Pieces() int {
 }
 
 // Excess is one thing that keeps a deck out of a bracket: Remove of Cards would have to go. Cards is
-// empty for a combo whose cards are not known.
+// empty for a combo whose cards are not known, and Remove is 0 if the API does not say what to remove.
 type Excess struct {
 	Reason string
 	Cards  []string
@@ -103,7 +103,7 @@ type Excess struct {
 func (e *Estimate) Excess(target int, details DeckDetails) []Excess {
 	var excess []Excess
 	for i := range e.Reasons {
-		if reason := &e.Reasons[i]; reason.rulesOut(target) && len(reason.Cards) > 0 {
+		if reason := &e.Reasons[i]; reason.rulesOut(target) && !reason.onlyCombos() {
 			if cards := e.cardExcess(reason, target, details); cards != nil {
 				excess = append(excess, *cards)
 			}
@@ -137,8 +137,11 @@ func (e *Estimate) cardExcess(reason *BracketReason, target int, details DeckDet
 			return nil
 		}
 		label = labelGameChangers
-		if len(details.GameChangers) > 0 {
-			cards = details.GameChangers
+		cards = slices.Clone(cards)
+		for _, name := range details.GameChangers {
+			if !slices.Contains(cards, name) {
+				cards = append(cards, name)
+			}
 		}
 	case ruleExtraTurnCards:
 		allowed = maxExtraTurnCards

@@ -125,6 +125,9 @@ func TestSpellbookEstimateE2E(t *testing.T) {
 			if got := estimate.LowestBracket(); got != tt.want {
 				t.Errorf("LowestBracket() = %d, want %d; reasons: %+v", got, tt.want, estimate.Reasons)
 			}
+			if estimate.Bracket != tt.want {
+				t.Errorf("the API's own bracket is %d, want %d", estimate.Bracket, tt.want)
+			}
 		})
 	}
 }

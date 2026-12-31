@@ -408,8 +408,11 @@ func (a *Analysis) writeTarget(out *strings.Builder) {
 	source := "given"
 	if !a.targetGiven {
 		source = "the lowest the deck fits now; pass bracket to aim elsewhere"
-		if a.estimate == nil {
+		switch {
+		case a.estimate == nil:
 			source = "default, the deck could not be estimated"
+		case a.estimate.LowestBracket() == 0:
+			source = "default, no bracket allows the deck"
 		}
 	}
 	_, _ = fmt.Fprintf(out, "**Target bracket:** %s (%s)\n", bracketName(a.target), source)
@@ -517,12 +520,14 @@ func (a *Analysis) writeOtherStats(out *strings.Builder) {
 	a.writePrices(out, "Price", a.withCommanders())
 	a.writeBudget(out)
 	if a.estimate != nil && !a.inPauperCommander() {
-		lowest, condition := a.estimate.LowestBracket(), ""
-		if calls := a.judgementCalls(lowest); calls != "" {
-			condition = ", if the table agrees on: " + calls
+		lowest, fits := a.estimate.LowestBracket(), "no bracket allows the deck"
+		if lowest > 0 {
+			fits = "fits " + bracketName(lowest) + " at the lowest"
 		}
-		_, _ = fmt.Fprintf(out, "- **Bracket now:** fits %s at the lowest%s (see `estimate_bracket`)\n",
-			bracketName(lowest), condition)
+		if calls := a.judgementCalls(lowest); calls != "" {
+			fits += ", if the table agrees on: " + calls
+		}
+		_, _ = fmt.Fprintf(out, "- **Bracket now:** %s (see `estimate_bracket`)\n", fits)
 		if calls := a.judgementCalls(a.target); calls != "" && a.target != lowest {
 			_, _ = fmt.Fprintf(out, "- **Judgement calls in bracket %d:** %s\n", a.target, calls)
 		}

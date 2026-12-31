@@ -40,6 +40,8 @@ const (
 
 // Estimate is the API's verdict on a deck in each bracket, with the reasons.
 type Estimate struct {
+	// Bracket is the lowest bracket that is allowed or a judgement call, banned cards included, or 0.
+	Bracket  int              `json:"bracket"`
 	Verdicts []BracketVerdict `json:"verdicts"`
 	Reasons  []BracketReason  `json:"reasons"`
 }
@@ -51,7 +53,7 @@ type BracketVerdict struct {
 }
 
 // BracketReason is a rule that a deck triggers, with the brackets it rules out and those it leaves to a
-// judgement call. It names either cards or, by their IDs, combos.
+// judgement call. It names cards, combos by their IDs, or both; a rule might be about neither.
 type BracketReason struct {
 	Rule          string   `json:"rule"`
 	NotAllowed    []int    `json:"notAllowed"`
@@ -131,18 +133,24 @@ func (e *Estimate) lowest(accepted ...Verdict) int {
 }
 
 // LowestBracket returns the lowest official bracket that allows the deck or leaves it to a judgement call
-// (see JudgementCalls). Banned cards are left out; see Excess.
+// (see JudgementCalls), or 0 if every bracket rules the deck out. Banned cards are left out; see Excess.
 func (e *Estimate) LowestBracket() int {
-	return cmp.Or(e.lowest(VerdictAllowed, VerdictJudgementCall), bracketUnlimited)
+	return e.lowest(VerdictAllowed, VerdictJudgementCall)
 }
 
 // JudgementCalls describes what the official rules leave to the players in a bracket.
 func (e *Estimate) JudgementCalls(bracket int, details DeckDetails) []string {
 	var calls []string
 	for i := range e.Reasons {
-		if reason := &e.Reasons[i]; reason.judges(bracket) && len(reason.Cards) > 0 {
-			calls = append(calls, ruleLabel(reason.Rule)+": "+strings.Join(reason.Cards, ", "))
+		reason := &e.Reasons[i]
+		if !reason.judges(bracket) || reason.onlyCombos() {
+			continue
 		}
+		call := ruleLabel(reason.Rule)
+		if len(reason.Cards) > 0 {
+			call += ": " + strings.Join(reason.Cards, ", ")
+		}
+		calls = append(calls, call)
 	}
 	for _, finding := range e.judgedCombos(bracket) {
 		calls = append(calls, finding.labels()+": "+details.link(finding.id))
@@ -153,6 +161,9 @@ func (e *Estimate) JudgementCalls(bracket int, details DeckDetails) []string {
 func (r *BracketReason) judges(bracket int) bool { return slices.Contains(r.JudgementCall, bracket) }
 
 func (r *BracketReason) rulesOut(bracket int) bool { return slices.Contains(r.NotAllowed, bracket) }
+
+// onlyCombos reports whether listing the combos of the reason says it all.
+func (r *BracketReason) onlyCombos() bool { return len(r.Cards) == 0 && len(r.Variants) > 0 }
 
 // ruleLabel names a rule in words. A rule that is new in the API shows under its own name.
 func ruleLabel(rule string) string {

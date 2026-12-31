@@ -39,15 +39,15 @@ func FormatEstimate(estimate *Estimate, deck Deck, details DeckDetails, unknown 
 // writeBracket writes the lowest bracket and, if it depends on judgement calls, the lowest without any.
 func (e *Estimate) writeBracket(out *strings.Builder, calls int) {
 	out.WriteString("**Lowest official bracket:** ")
-	switch {
-	case e.lowest(VerdictAllowed, VerdictJudgementCall) == 0:
+	lowest := e.LowestBracket()
+	if lowest == 0 {
 		out.WriteString("none, every bracket rules the deck out\n")
 		return
-	case e.verdict(bracketUnlimited, everyReason) == VerdictNotAllowed:
-		out.WriteString("none, the deck has cards that are not legal in Commander\n")
-		return
 	}
-	out.WriteString(officialBracketName(e.LowestBracket()))
+	if e.verdict(bracketUnlimited, everyReason) == VerdictNotAllowed {
+		out.WriteString("none, the deck has cards that are not legal in Commander\n**Without these cards:** ")
+	}
+	out.WriteString(officialBracketName(lowest))
 	if calls == 0 {
 		out.WriteString("\n")
 		return
@@ -62,16 +62,21 @@ func (e *Estimate) writeBracket(out *strings.Builder, calls int) {
 	}
 }
 
-// writeCards lists the cards behind the estimate, and all Game Changers even if no reason does.
+// writeCards lists the cards behind the estimate, and all Game Changers even if no reason does. A reason
+// that names neither cards nor combos is listed here too.
 func (e *Estimate) writeCards(out *strings.Builder, details DeckDetails) {
 	_, _ = fmt.Fprintf(out, "\n## Cards measured against the official limits of %s\n\n", officialRulesDate)
 	none := true
 	write := func(label string, cards []string, effect string) {
 		none = false
+		if len(cards) == 0 {
+			_, _ = fmt.Fprintf(out, "- **%s**\n  - %s\n", label, effect)
+			return
+		}
 		_, _ = fmt.Fprintf(out, "- **%s (%d):** %s\n  - %s\n", label, len(cards), strings.Join(cards, "; "), effect)
 	}
 	for i := range e.Reasons {
-		if reason := &e.Reasons[i]; len(reason.Cards) > 0 {
+		if reason := &e.Reasons[i]; !reason.onlyCombos() {
 			write(ruleLabel(reason.Rule), reason.Cards, reason.effect())
 		}
 	}

@@ -34,6 +34,9 @@ func TestExcessAction(t *testing.T) {
 	if got := (&Analysis{}).excessAction(unnamed); got != "Cut one of its cards" {
 		t.Errorf("combo without known cards: %s", got)
 	}
+	if got := (&Analysis{}).excessAction(spellbook.Excess{Reason: "new rule"}); !strings.Contains(got, "does not say") {
+		t.Errorf("rule without cards: %s", got)
+	}
 }
 
 // TestProtectedDoubleFacedCard checks that either form of a double-faced card's name protects it from

@@ -561,8 +561,48 @@ func TestHandleAnalyzeDeckArguments(t *testing.T) {
 	}
 }
 
+// TestHandleAnalyzeDeckBracketEdges covers estimates that do not say all there is to say about a bracket.
+func TestHandleAnalyzeDeckBracketEdges(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		reason spellbook.BracketReason
+		args   map[string]any
+		want   []string
+	}{
+		// The API names only the fast mana, but bracket 2 does not allow Rhystic Study either.
+		"Game Changers the API does not name": {
+			reason: spellbook.BracketReason{
+				Rule: "fast_mana_game_changers", NotAllowed: []int{1, 2, 3}, Cards: []string{testSolRing},
+			},
+			args: map[string]any{paramBracket: 2.0},
+			want: []string{"2 Game Changers, bracket 2 allows 0. Cut: Sol Ring, Rhystic Study."},
+		},
+		"no bracket": {
+			reason: spellbook.BracketReason{
+				Rule: "brand_new_rule", NotAllowed: []int{1, 2, 3, 4, 5}, Cards: []string{testSolRing},
+			},
+			want: []string{
+				"**Target bracket:** Bracket 3 (Clash) (default, no bracket allows the deck)",
+				"**Bracket now:** no bracket allows the deck (see", "**Bracket 3:** brand new rule. Cut: Sol Ring.",
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			args := map[string]any{paramCommander: anTalrand, argDecklist: analysisDecklist()}
+			maps.Copy(args, tt.args)
+			text, failed := analyzeText(t, (&analysisFixture{estimate: estimateJSON(tt.reason)}).server(t), args)
+			if failed {
+				t.Fatalf("error result: %s", text)
+			}
+			assertContainsAll(t, text, tt.want...)
+		})
+	}
+}
+
 func TestHandleAnalyzeDeckJudgementCalls(t *testing.T) {
 	t.Parallel()
+	// The links carry the ID: the fixture has no complete combos.
 	const call = "lock: [combo 7-8](https://commanderspellbook.com/combo/7-8/)"
 	lock := func(notAllowed, judgementCall []int, ids ...string) spellbook.Estimate {
 		return estimateJSON(spellbook.BracketReason{

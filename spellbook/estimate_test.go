@@ -95,6 +95,7 @@ func TestLowestBracket(t *testing.T) {
 		"land denial":       {reasoned(cardReason("mass_land_denial", upTo(4), "Armageddon")), 5},
 		"banned is ignored": {reasoned(cardReason(ruleBannedCards, upTo(5), testCrypt), lock), 3},
 		"unknown rule":      {reasoned(cardReason(testNewRule, upTo(1), testOracle)), 2},
+		"no bracket":        {reasoned(cardReason(testNewRule, upTo(5), testOracle)), 0},
 	} {
 		if got := tt.estimate.LowestBracket(); got != tt.want {
 			t.Errorf("%s: LowestBracket() = %d, want %d", name, got, tt.want)
@@ -184,6 +185,18 @@ func TestExcess(t *testing.T) {
 			want: []string{"two-card combo: [combo 1-2](https://commanderspellbook.com/combo/1-2/): 1 of "},
 		},
 		"a judgement call is no excess": {estimate: reasoned(judged(pairID)), target: 1},
+		"a card and a combo under one rule": {
+			estimate: reasoned(BracketReason{
+				Rule: "mass_land_denial", NotAllowed: upTo(4), Cards: []string{"A"}, Variants: []string{pairID},
+			}), target: 4,
+			want: []string{
+				"mass land denial: 1 of A",
+				"mass land denial: [combo 1-2](https://commanderspellbook.com/combo/1-2/): 1 of ",
+			},
+		},
+		"a rule without cards or combos": {
+			estimate: reasoned(cardReason(testNewRule, upTo(2))), target: 2, want: []string{"brand new rule: 0 of "},
+		},
 	} {
 		var got []string
 		for _, excess := range tt.estimate.Excess(tt.target, tt.details) {
@@ -232,9 +245,24 @@ func TestFormatEstimate(t *testing.T) {
 			"1 more not shown",
 		}, notWant: []string{"Without judgement calls", "## Judgement calls"}},
 		"banned": {estimate: reasoned(cardReason(ruleBannedCards, upTo(5), testCrypt)), limit: 5, want: []string{
-			official + "none, the deck has cards that are not legal in Commander\n",
+			official + "none, the deck has cards that are not legal in Commander\n**Without these cards:** 1 (Exhibition)\n",
 			"**not legal in Commander (1):** Mana Crypt",
 		}},
+		"card and combo under one rule": {
+			estimate: reasoned(BracketReason{
+				Rule: testNewRule, JudgementCall: upTo(2), Cards: []string{testCrypt}, Variants: []string{pairID},
+			}), limit: 5, want: []string{
+				"agrees on 2 judgement calls\n", "- brand new rule: Mana Crypt\n- brand new rule: [Exquisite Blood",
+				"**brand new rule (1):** Mana Crypt", "1. **[Exquisite Blood",
+			},
+		},
+		"rule without cards or combos": {
+			estimate: reasoned(BracketReason{Rule: testNewRule, JudgementCall: upTo(2)}), limit: 5, want: []string{
+				official + "1 (Exhibition), if your table agrees on 1 judgement call\n",
+				"**Without judgement calls:** 3 (Clash)\n", "## Judgement calls in bracket 1\n\n- brand new rule\n",
+				"- **brand new rule**\n  - judgement call in brackets 1, 2\n",
+			},
+		},
 		"no bracket": {estimate: reasoned(cardReason(testNewRule, upTo(5), testOracle)), limit: 5, want: []string{
 			official + "none, every bracket rules the deck out\n",
 		}},
