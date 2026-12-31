@@ -132,7 +132,7 @@ func FrontName(name string) string {
 }
 
 // SameName reports whether two names mean the same card, when either may be shortened to the front
-// face of a double-faced card.
+// face of a double-faced card or typed without accents.
 func SameName(a, b string) bool {
-	return Key(FrontName(a)) == Key(FrontName(b))
+	return Fold(FrontName(a)) == Fold(FrontName(b))
 }

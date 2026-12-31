@@ -39,6 +39,24 @@ func TestExcessAction(t *testing.T) {
 	}
 }
 
+// TestNamesTypedWithoutAccents checks that a card counts as protected, and as part of the deck, under the
+// name it was typed with.
+func TestNamesTypedWithoutAccents(t *testing.T) {
+	t.Parallel()
+	const typed, printed = "Anduril, Flame of the West", "Andúril, Flame of the West"
+	analysis := &Analysis{protected: []string{typed}, deck: Deck{Main: []string{typed}}}
+	if !analysis.isProtected(printed) {
+		t.Errorf("%q does not protect %q", typed, printed)
+	}
+	if !analysis.has(printed) {
+		t.Errorf("a deck with %q lacks %q", typed, printed)
+	}
+	excess := spellbook.Excess{Cards: []string{printed, "Sol Ring"}, Remove: 1}
+	if got := analysis.excessAction(excess); got != "Cut: Sol Ring" {
+		t.Errorf("excessAction() = %q, want only the unprotected card", got)
+	}
+}
+
 // TestProtectedDoubleFacedCard checks that either form of a double-faced card's name protects it from
 // the budget tip and the cut candidates.
 func TestProtectedDoubleFacedCard(t *testing.T) {
