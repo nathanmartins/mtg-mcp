@@ -3,6 +3,8 @@ package spellbook
 import (
 	"fmt"
 	"slices"
+
+	"github.com/nathanmartins/mtg-mcp/v4/cardlookup"
 )
 
 // BracketTag is Commander Spellbook's own one-letter power classification of a combo or deck.
@@ -80,8 +82,8 @@ func PermanentFastMana() []string {
 // IsPermanentFastMana reports whether a card is in the announcement's "Permanent Fast Mana"
 // category of Game Changers. Case and accents are ignored.
 func IsPermanentFastMana(name string) bool {
-	folded := foldName(name)
-	return slices.ContainsFunc(PermanentFastMana(), func(card string) bool { return foldName(card) == folded })
+	folded := cardlookup.Fold(name)
+	return slices.ContainsFunc(PermanentFastMana(), func(card string) bool { return cardlookup.Fold(card) == folded })
 }
 
 // MaxPermanentFastMana returns how many permanent fast mana Game Changers an official bracket

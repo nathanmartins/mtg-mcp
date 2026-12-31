@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/nathanmartins/mtg-mcp/v4/cardlookup"
 	"github.com/nathanmartins/mtg-mcp/v4/httpx"
 )
 
@@ -49,13 +50,13 @@ func NewDeck(commanders, main []string) (Deck, error) {
 	deck := Deck{Commanders: []DeckCard{}, Main: []DeckCard{}}
 	seen := make(map[string]int)
 	for _, name := range commanders {
-		if key := foldName(name); key != "" && seen[key] == 0 {
+		if key := cardlookup.Fold(name); key != "" && seen[key] == 0 {
 			seen[key] = -1
 			deck.Commanders = append(deck.Commanders, DeckCard{Card: strings.TrimSpace(name), Quantity: 1})
 		}
 	}
 	for _, name := range main {
-		key := foldName(name)
+		key := cardlookup.Fold(name)
 		switch position := seen[key]; {
 		case key == "" || position < 0:
 		case position > 0:
@@ -70,17 +71,6 @@ func NewDeck(commanders, main []string) (Deck, error) {
 			ErrDeckTooLarge, len(deck.Main), maxDeckCards)
 	}
 	return deck, nil
-}
-
-// foldName normalizes a card name the way the API matches it: ignoring case and accents, with
-// ligatures spelled out.
-func foldName(name string) string {
-	return strings.NewReplacer(
-		"à", "a", "á", "a", "â", "a", "ã", "a", "ä", "a", "å", "a", "æ", "ae",
-		"ç", "c", "è", "e", "é", "e", "ê", "e", "ë", "e", "ì", "i", "í", "i", "î", "i", "ï", "i",
-		"ñ", "n", "ò", "o", "ó", "o", "ô", "o", "õ", "o", "ö", "o", "ø", "o", "œ", "oe",
-		"ù", "u", "ú", "u", "û", "u", "ü", "u", "ý", "y", "ÿ", "y", "’", "'",
-	).Replace(strings.ToLower(strings.TrimSpace(name)))
 }
 
 // DeckCombo is a combo and, unless the deck contains it fully, what the deck lacks for it.

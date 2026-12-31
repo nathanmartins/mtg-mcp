@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/nathanmartins/mtg-mcp/v4/cardlookup"
 	"github.com/nathanmartins/mtg-mcp/v4/httpx"
 )
 
@@ -117,11 +118,11 @@ func (c *Client) EstimateBracket(ctx context.Context, deck Deck) (*Estimate, err
 func (e *Estimate) Unrecognized(deck Deck) []string {
 	known := make(map[string]bool, len(e.Cards))
 	for _, card := range e.Cards {
-		known[foldName(card.Card.Name)] = true
+		known[cardlookup.Fold(card.Card.Name)] = true
 	}
 	var unknown []string
 	for _, card := range slices.Concat(deck.Commanders, deck.Main) {
-		if !known[foldName(card.Card)] {
+		if !known[cardlookup.Fold(card.Card)] {
 			unknown = append(unknown, card.Card)
 		}
 	}
