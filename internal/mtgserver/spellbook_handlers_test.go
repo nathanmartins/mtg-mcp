@@ -15,7 +15,13 @@ import (
 	"github.com/nathanmartins/mtg-mcp/v4/spellbook"
 )
 
-const testOracle = "Thassa's Oracle"
+// Card, paths and response field of the Commander Spellbook fixtures.
+const (
+	testOracle       = "Thassa's Oracle"
+	pathFindMyCombos = "/find-my-combos"
+	pathVariants     = "/variants/"
+	identityField    = "identity"
+)
 
 func TestHandleSearchCombos(t *testing.T) {
 	t.Parallel()
@@ -209,12 +215,12 @@ func spellbookServer(t *testing.T, known []string, reasons ...spellbook.BracketR
 		switch r.URL.Path {
 		case "/estimate-bracket":
 			encodeJSON(t, w, estimateJSON(reasons...))
-		case "/variants/":
+		case pathVariants:
 			encodeJSON(t, w, map[string]any{countField: 1, resultsField: []spellbook.Variant{combo}})
-		case "/find-my-combos":
+		case pathFindMyCombos:
 			encodeJSON(t, w, map[string]any{countField: 1, resultsField: map[string]any{
-				"identity": "WUBG",
-				"included": []spellbook.Variant{combo},
+				identityField: "WUBG",
+				"included":    []spellbook.Variant{combo},
 			}})
 		default:
 			t.Errorf("unexpected request %s", r.URL.Path)
@@ -282,6 +288,28 @@ func TestHandleFindDeckCombosWithoutScryfall(t *testing.T) {
 	}
 }
 
+// TestHandleFindDeckCombosRequests checks that finding combos does not depend on the bracket estimate.
+func TestHandleFindDeckCombosRequests(t *testing.T) {
+	t.Parallel()
+	var paths []string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		encodeJSON(t, w, map[string]any{countField: 0, resultsField: map[string]any{identityField: "WUBG"}})
+	}))
+	t.Cleanup(ts.Close)
+	s := spellbookFixture().server(t)
+	s.spellbook = &spellbook.Client{BaseURL: ts.URL}
+	res, err := s.handleFindDeckCombos(t.Context(), toolRequest(map[string]any{
+		paramCommander: testAtraxa, argDecklist: testDecklistSolRing,
+	}))
+	if err != nil || res.IsError {
+		t.Fatalf("unexpected failure: %v %s", err, resultText(t, res))
+	}
+	if want := []string{pathFindMyCombos, pathFindMyCombos}; !slices.Equal(paths, want) {
+		t.Errorf("requests = %q, want %q", paths, want)
+	}
+}
+
 func TestHandleFindDeckCombosRejectsBadArguments(t *testing.T) {
 	t.Parallel()
 	deck := func(extra map[string]any) map[string]any {
@@ -329,7 +357,7 @@ func TestHandleEstimateBracket(t *testing.T) {
 	}
 	assertContainsAll(t, resultText(t, res),
 		"bracket:** 1 (Exhibition), if your table agrees on 1 judgement call\n",
-		"**Without judgement calls:** 4 (High-Power)", "**Cards rated:** 3", "- "+testUnknownCard,
+		"**Without judgement calls:** 4 (High-Power)", "**Cards sent:** 3", "- "+testUnknownCard,
 		"- contextual two-card combo: [Thassa's Oracle](", "**Game Changers (1):** Thassa's Oracle")
 
 	for name, args := range map[string]map[string]any{
@@ -342,12 +370,43 @@ func TestHandleEstimateBracket(t *testing.T) {
 	}
 }
 
+// TestHandleEstimateBracketNamesShownCombos checks that the names of exactly the combos within limit are
+// looked up, by their IDs.
+func TestHandleEstimateBracketNamesShownCombos(t *testing.T) {
+	t.Parallel()
+	for limit, want := range map[float64]string{1: "sid:1-1", 2: "sid:1-1 or sid:2-2"} {
+		var queries []string
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == pathVariants {
+				queries = append(queries, r.URL.Query().Get("q"))
+				encodeJSON(t, w, map[string]any{countField: 0, resultsField: []spellbook.Variant{}})
+				return
+			}
+			encodeJSON(t, w, estimateJSON(spellbook.BracketReason{
+				Rule: "two_card_combo", NotAllowed: []int{1, 2, 3}, Variants: []string{"1-1", "2-2", "3-3"},
+			}))
+		}))
+		t.Cleanup(ts.Close)
+		s := spellbookFixture().server(t)
+		s.spellbook = &spellbook.Client{BaseURL: ts.URL}
+		res, err := s.handleEstimateBracket(t.Context(), toolRequest(map[string]any{
+			paramCommander: testAtraxa, argDecklist: testDecklistSolRing, argLimit: limit,
+		}))
+		if err != nil || res.IsError {
+			t.Fatalf("unexpected failure: %v %s", err, resultText(t, res))
+		}
+		if !slices.Equal(queries, []string{want}) {
+			t.Errorf("limit %v: queries = %q, want only %q", limit, queries, want)
+		}
+	}
+}
+
 // TestHandleEstimateBracketWithoutComboNames checks that the estimate survives a failed lookup of the
 // combos, which are then linked by their IDs.
 func TestHandleEstimateBracketWithoutComboNames(t *testing.T) {
 	t.Parallel()
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/variants/" {
+		if r.URL.Path == pathVariants {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}

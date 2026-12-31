@@ -319,7 +319,7 @@ func deckTools(s *Server) map[string]struct {
 	}{
 		testToolValidateDeck:    {s.handleValidateDeck, "98 cards ✅"},
 		testToolFindDeckCombos:  {s.handleFindDeckCombos, "Complete in this deck (1)"},
-		testToolEstimateBracket: {s.handleEstimateBracket, "**Cards rated:** 100,"},
+		testToolEstimateBracket: {s.handleEstimateBracket, "**Cards sent:** 100,"},
 		testToolAnalyzeDeck:     {s.handleAnalyzeDeck, "**Main deck:** 98 cards, 97 lands"},
 	}
 }

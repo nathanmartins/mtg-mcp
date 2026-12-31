@@ -174,6 +174,8 @@ type analysisFixture struct {
 	named, collection, edhrec, spellbook atomic.Int32
 	// estimate replaces the bracket estimate of the deck, if set.
 	estimate any
+	// included holds the combos the deck contains.
+	included []spellbook.Variant
 }
 
 func (f *analysisFixture) server(t *testing.T) *Server {
@@ -270,9 +272,10 @@ func (f *analysisFixture) spellbookServer(t *testing.T) *spellbook.Client {
 				})
 			}
 			encodeJSON(t, w, estimateJSON(reasons...))
-		case "/find-my-combos":
+		case pathFindMyCombos:
 			encodeJSON(t, w, map[string]any{countField: 2, resultsField: map[string]any{
-				"identity": "U",
+				identityField: "U",
+				"included":    f.included,
 				"almostIncluded": []spellbook.Variant{
 					combo("two", anCounterspell, anReversal), combo("three", anPonder, anFiller, anPiece),
 				},

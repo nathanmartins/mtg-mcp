@@ -257,7 +257,8 @@ The name of each combo links to its Commander Spellbook page.
     - Lists what the official rules leave to a judgement call, and the lowest bracket without any
     - Permanent fast mana among the Game Changers, by the cards the announcement lists:
       none in brackets 1-3, at most three in bracket 4
-    - Optional `limit` for the combos shown (default 10, max 50); the rest is counted
+    - Optional `limit` for the combos and for the judgement calls shown (default 10, max 50); the rest is counted
+    - A card so new that Commander Spellbook lacks it is not rated
     - An automatic estimate from cards and combos, not an official rating
 
 ### Card tags (2 tools)

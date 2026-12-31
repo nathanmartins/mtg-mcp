@@ -82,6 +82,38 @@ func TestEstimateBracketRejectsOtherFormats(t *testing.T) {
 	}
 }
 
+// TestEstimateBracketDecodesALiveResponse decodes a response recorded on December 31, 2026, so that the
+// field names are checked against the API and not only against our own encoding.
+func TestEstimateBracketDecodesALiveResponse(t *testing.T) {
+	t.Parallel()
+	estimate, err := estimateFrom(t, `{"bracket":5,"verdicts":[{"bracket":1,"verdict":"not_allowed"},
+		{"bracket":2,"verdict":"not_allowed"},{"bracket":3,"verdict":"not_allowed"},
+		{"bracket":4,"verdict":"not_allowed"},{"bracket":5,"verdict":"allowed"}],"reasons":[
+		{"rule":"contextual_two_card_combo","notAllowed":[],"judgementCall":[1,2,3],"cards":[],
+			"variants":["4821-5261","690-3966"]},
+		{"rule":"game_changers","notAllowed":[1,2],"judgementCall":[],
+			"cards":["Thassa's Oracle","Demonic Consultation"],"variants":[]},
+		{"rule":"mass_land_denial","notAllowed":[1,2,3,4],"judgementCall":[],"cards":["Armageddon"],"variants":[]},
+		{"rule":"two_card_combo","notAllowed":[1,2,3],"judgementCall":[],"cards":[],"variants":["742-1295"]},
+		{"rule":"win_from_hand","notAllowed":[1,2,3],"judgementCall":[],"cards":[],"variants":["742-1295"]}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if estimate.Bracket != 5 || estimate.LowestBracket() != 5 {
+		t.Errorf("Bracket = %d, LowestBracket() = %d, want 5", estimate.Bracket, estimate.LowestBracket())
+	}
+	if got := len(estimate.JudgementCalls(3, DeckDetails{})); got != 2 {
+		t.Errorf("%d judgement calls in bracket 3, want 2", got)
+	}
+	if got, want := estimate.ComboIDs(1), []string{testComboID}; !slices.Equal(got, want) {
+		t.Errorf("ComboIDs(1) = %q, want %q", got, want)
+	}
+	excess := estimate.Excess(4, DeckDetails{})
+	if len(excess) != 1 || !slices.Equal(excess[0].Cards, []string{"Armageddon"}) {
+		t.Errorf("Excess(4) = %+v, want only Armageddon", excess)
+	}
+}
+
 func TestLowestBracket(t *testing.T) {
 	t.Parallel()
 	lock := BracketReason{Rule: "lock", NotAllowed: upTo(2), JudgementCall: []int{3}, Variants: []string{winID}}
@@ -141,6 +173,28 @@ func TestExcess(t *testing.T) {
 		},
 		"four Game Changers at 4": {
 			estimate: reasoned(cardReason(ruleManyGameChangers, upTo(3), four...)), target: 4,
+		},
+		"three Game Changers at 3": {
+			estimate: reasoned(cardReason(ruleGameChangers, upTo(2), four[:3]...)), target: 3,
+		},
+		"three Game Changers at 2": {
+			estimate: reasoned(cardReason(ruleGameChangers, upTo(2), four[:3]...)), target: 2,
+			want: []string{"3 Game Changers, bracket 2 allows 0: 3 of A, B, C"},
+		},
+		"six Game Changers at 4": {
+			estimate: reasoned(cardReason(ruleManyGameChangers, upTo(3), seven[:6]...)), target: 4,
+		},
+		"six Game Changers at 3": {
+			estimate: reasoned(cardReason(ruleManyGameChangers, upTo(3), seven[:6]...)), target: 3,
+			want: []string{"6 Game Changers, bracket 3 allows 3: 3 of A, B, C, D, E, F"},
+		},
+		"three fast mana at 4": {
+			estimate: reasoned(cardReason(ruleFastMana, upTo(3), four[:3]...)), target: 4,
+		},
+		// The API counts copies but names a card once, so at least one must go.
+		"two copies of an extra-turn card": {
+			estimate: reasoned(cardReason(ruleExtraTurnCards, upTo(3), "A")), target: 3,
+			want: []string{"1 extra-turn cards, bracket 3 allows 1: 1 of A"},
 		},
 		"seven Game Changers at 4": {
 			estimate: reasoned(cardReason(ruleTooManyGameChangers, upTo(4), seven...)), target: 4,
@@ -231,7 +285,7 @@ func TestFormatEstimate(t *testing.T) {
 		"judgement call": {estimate: reasoned(judged(pairID)), limit: 5, want: []string{
 			"# Bracket estimate for the Thrasios, Triton Hero + Tymna the Weaver deck",
 			official + "1 (Exhibition), if your table agrees on 1 judgement call\n",
-			"**Without judgement calls:** 4 (High-Power)\n", "**Cards rated:** 3", "- " + testUnknown,
+			"**Without judgement calls:** 4 (High-Power)\n", "**Cards sent:** 3", "- " + testUnknown,
 			"## Judgement calls in bracket 1\n\n- contextual two-card combo: [Exquisite Blood + Sanguine Bond](",
 			"**Game Changers (1):** " + testOracle, "judgement call in brackets 1, 2, 3", "not an official rating",
 		}},
@@ -262,6 +316,11 @@ func TestFormatEstimate(t *testing.T) {
 				"**Without judgement calls:** 3 (Clash)\n", "## Judgement calls in bracket 1\n\n- brand new rule\n",
 				"- **brand new rule**\n  - judgement call in brackets 1, 2\n",
 			},
+		},
+		"Game Changers listed once": {
+			estimate: reasoned(cardReason(ruleGameChangers, upTo(2), testOracle)), limit: 5,
+			want:    []string{"**Game Changers (1):** " + testOracle + "\n  - not in brackets 1, 2\n"},
+			notWant: []string{"none in brackets 1-2"},
 		},
 		"no bracket": {estimate: reasoned(cardReason(testNewRule, upTo(5), testOracle)), limit: 5, want: []string{
 			official + "none, every bracket rules the deck out\n",

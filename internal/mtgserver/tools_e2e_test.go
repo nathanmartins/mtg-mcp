@@ -113,7 +113,7 @@ func toolE2ECases() map[string]toolE2ECase {
 				argDecklist:    "1 Thassa's Oracle\n1 Demonic Consultation\n1 Armageddon\n1 Time Warp\n5 Island\n1 Notacard Foo",
 			},
 			[]string{
-				"official bracket:** 5 (Unlimited)", "**Cards rated:** 11", "**mass land denial (1):** Armageddon",
+				"official bracket:** 5 (Unlimited)", "**Cards sent:** 11", "**mass land denial (1):** Armageddon",
 				"two-card combo: not in brackets 1, 2, 3", "- Notacard Foo\n",
 			},
 		},

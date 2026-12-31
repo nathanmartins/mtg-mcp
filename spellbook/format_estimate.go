@@ -8,7 +8,8 @@ import (
 )
 
 // FormatEstimate renders a deck's bracket estimate as Markdown: the lowest official bracket, what it leaves
-// to a judgement call, and the cards and up to limit combos behind it. unknown lists the ignored names.
+// to a judgement call, and the cards and combos behind it. It shows up to limit combos and up to limit
+// judgement calls. unknown lists the ignored names.
 func FormatEstimate(estimate *Estimate, deck Deck, details DeckDetails, unknown []string, limit int) string {
 	lowest := estimate.LowestBracket()
 	calls := estimate.JudgementCalls(lowest, details)
@@ -16,7 +17,8 @@ func FormatEstimate(estimate *Estimate, deck Deck, details DeckDetails, unknown 
 	var out strings.Builder
 	_, _ = fmt.Fprintf(&out, "# Bracket estimate for the %s deck\n\n", deck.commanderNames())
 	estimate.writeBracket(&out, len(calls))
-	_, _ = fmt.Fprintf(&out, "**Cards rated:** %d, commanders included\n", deck.size())
+	_, _ = fmt.Fprintf(&out, "**Cards sent:** %d, commanders included; Commander Spellbook skips cards it does "+
+		"not know yet, such as brand-new ones\n", deck.size())
 	writeUnrecognized(&out, unknown)
 
 	if len(calls) > 0 {

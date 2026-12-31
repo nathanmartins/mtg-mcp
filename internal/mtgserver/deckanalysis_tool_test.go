@@ -654,6 +654,41 @@ func TestHandleAnalyzeDeckJudgementCalls(t *testing.T) {
 	}
 }
 
+// TestHandleAnalyzeDeckIncludedCombo checks the uses of a combo the deck contains: it gives the judgement
+// calls and the bracket tips a name, and its pieces are no cut candidates.
+func TestHandleAnalyzeDeckIncludedCombo(t *testing.T) {
+	t.Parallel()
+	combo := spellbook.Variant{ID: "7-8", Identity: "U", Uses: []spellbook.CardUse{
+		{
+			Card:     spellbook.NamedRef{Name: anPonder},
+			Quantity: 1,
+		},
+		{Card: spellbook.NamedRef{Name: anFiller}, Quantity: 1},
+	}}
+	fixture := &analysisFixture{
+		included: []spellbook.Variant{combo},
+		estimate: estimateJSON(spellbook.BracketReason{
+			Rule: "lock", NotAllowed: []int{1, 2}, JudgementCall: []int{3}, Variants: []string{combo.ID},
+		}),
+	}
+	const link = "[Ponder + Filler Golem](https://commanderspellbook.com/combo/7-8/)"
+	for bracket, want := range map[float64]string{
+		3: "if the table agrees on: lock: " + link,
+		2: "**Bracket 2:** lock: " + link + ". Cut 1 of: Ponder, Filler Golem.",
+	} {
+		text, failed := analyzeText(t, fixture.server(t), map[string]any{
+			paramCommander: anTalrand, argDecklist: analysisDecklist(), paramBracket: bracket,
+		})
+		if failed {
+			t.Fatalf("error result: %s", text)
+		}
+		assertContainsAll(t, text, want, "**Combos:** 1 in the deck")
+		if strings.Contains(text, "Filler Golem (not on its EDHREC page)") {
+			t.Errorf("a combo piece is a cut candidate:\n%s", text)
+		}
+	}
+}
+
 // TestHandleAnalyzeDeckUnexpectedEstimate guards against the API change that made every deck a bracket 1
 // deck: an estimate in another format is reported, and the combos are still there.
 func TestHandleAnalyzeDeckUnexpectedEstimate(t *testing.T) {

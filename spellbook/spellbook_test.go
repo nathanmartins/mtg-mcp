@@ -348,18 +348,23 @@ func TestCombosByIDSplitsLongLists(t *testing.T) {
 	t.Parallel()
 	for count, wantQueries := range map[int]int{0: 0, 1: 1, 10: 1, 11: 2, 50: 5} {
 		queries := 0
-		client := searchServer(t, func(query string) variantPage {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			queries++
 			var page variantPage
-			for term := range strings.SplitSeq(query, " or ") {
+			for term := range strings.SplitSeq(r.URL.Query().Get("q"), " or ") {
 				id, ok := strings.CutPrefix(term, "sid:")
 				if !ok {
 					t.Errorf("term %q does not search by ID", term)
 				}
 				page.Results = append(page.Results, Variant{ID: id})
 			}
-			return page
-		})
+			if limit := r.URL.Query().Get("limit"); limit != strconv.Itoa(len(page.Results)) {
+				t.Errorf("limit = %s for %d IDs", limit, len(page.Results))
+			}
+			encodeJSON(t, w, page)
+		}))
+		t.Cleanup(server.Close)
+		client := &Client{BaseURL: server.URL}
 		ids := make([]string, count)
 		for i := range ids {
 			ids[i] = "1-" + strconv.Itoa(i)
@@ -371,6 +376,10 @@ func TestCombosByIDSplitsLongLists(t *testing.T) {
 		if queries != wantQueries || len(combos) != count {
 			t.Errorf("%d IDs: %d queries and %d combos, want %d queries", count, queries, len(combos), wantQueries)
 		}
+	}
+	unaware := searchServer(t, func(string) variantPage { return variantPage{Results: []Variant{oracleCombo()}} })
+	if combos, err := unaware.CombosByID(t.Context(), []string{testComboID, "0-0"}); err != nil || len(combos) != 1 {
+		t.Errorf("an ID the API does not know: %d combos, error %v; want the other combo", len(combos), err)
 	}
 	if _, err := (&Client{BaseURL: "http://127.0.0.1:1"}).CombosByID(t.Context(), []string{testComboID}); err == nil {
 		t.Error("CombosByID() should fail when the API is unreachable")

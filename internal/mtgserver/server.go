@@ -624,9 +624,12 @@ func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
 					"Always tell the user about the judgement calls it lists. "+
 					"Keep the link on the name of each combo you show the user.",
 			),
-			mcp.WithNumber("limit",
-				mcp.Description(fmt.Sprintf("Maximum combos to show (default: %d, max: %d)",
-					spellbook.DefaultDeckLimit, spellbook.MaxDeckLimit)),
+			mcp.WithNumber(
+				"limit",
+				mcp.Description(
+					fmt.Sprintf("Maximum combos, and maximum judgement calls, to show (default: %d, max: %d)",
+						spellbook.DefaultDeckLimit, spellbook.MaxDeckLimit),
+				),
 			),
 		)...,
 	)
