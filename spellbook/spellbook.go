@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -27,6 +28,10 @@ const (
 	MaxSearchLimit = 20
 	// MaxSearchCards bounds the card names one search combines.
 	MaxSearchCards = 10
+
+	// maxQueryIDs is how many IDs one search takes: 10 work, with 15 the API answers "Too many search
+	// parameters".
+	maxQueryIDs = 10
 )
 
 // Variant is one combo: a concrete set of cards and the result they produce. Only the fields
@@ -42,8 +47,10 @@ type Variant struct {
 	NotablePrerequisites string         `json:"notablePrerequisites"`
 	Description          string         `json:"description"`
 	// Popularity is the number of EDHREC decks running the combo, 0 when unknown.
-	Popularity int        `json:"popularity"`
-	BracketTag BracketTag `json:"bracketTag"`
+	Popularity int `json:"popularity"`
+	// Bracket is the lowest official bracket that allows the combo or leaves it to a judgement call. The
+	// API does not say here which of the two. It is 0 if no bracket allows the combo.
+	Bracket    int        `json:"bracket"`
 	Legalities Legalities `json:"legalities"`
 }
 
@@ -160,6 +167,20 @@ func (c *Client) SearchCombos(ctx context.Context, params SearchParams) (*Search
 		}
 	}
 	return result, nil
+}
+
+// CombosByID fetches combos by their IDs, in no particular order. IDs the API does not know are missing
+// from the result.
+func (c *Client) CombosByID(ctx context.Context, ids []string) ([]Variant, error) {
+	combos := make([]Variant, 0, len(ids))
+	for batch := range slices.Chunk(ids, maxQueryIDs) {
+		page, err := c.variants(ctx, "sid:"+strings.Join(batch, " or sid:"), len(batch), 0)
+		if err != nil {
+			return nil, err
+		}
+		combos = append(combos, page.Results...)
+	}
+	return combos, nil
 }
 
 // variants fetches up to limit combos matching a Commander Spellbook search query, after skipping

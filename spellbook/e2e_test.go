@@ -64,39 +64,31 @@ func TestSpellbookBrowseCombosE2E(t *testing.T) {
 	}
 }
 
-// TestSpellbookBracketLabelsE2E fails when the API starts using a tag Label does not know.
-func TestSpellbookBracketLabelsE2E(t *testing.T) {
+// TestSpellbookBracketsE2E fails when the API stops sending the brackets of combos.
+func TestSpellbookBracketsE2E(t *testing.T) {
 	result, err := NewClient().SearchCombos(t.Context(), SearchParams{Cards: []string{testSolRing}, Limit: 20})
 	if err != nil {
 		t.Fatalf("SearchCombos() failed: %v", err)
 	}
-	for _, combo := range result.Combos {
-		if strings.Contains(combo.BracketTag.Label(), "unknown") {
-			t.Errorf("combo %s has unknown bracket tag %q", combo.ID, combo.BracketTag)
+	for _, combo := range result.Combos { // the search returns only Commander-legal combos
+		if combo.Bracket < bracketExhibition || combo.Bracket > bracketUnlimited {
+			t.Errorf("combo %s has bracket %d, want 1 to 5", combo.ID, combo.Bracket)
 		}
 	}
 }
 
-// TestSpellbookDeckCombosE2E runs a deck through the live API: name recognition, the
-// commanders' combined identity, and a fully included combo.
+// TestSpellbookDeckCombosE2E runs a deck through the live API: the commanders' combined identity, and a
+// fully included combo.
 func TestSpellbookDeckCombosE2E(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 	client := NewClient()
 	deck := mustDeck(t,
 		[]string{testCommander, testPartner},
-		[]string{testOracle, testConsultation, "Lim-Dul's Vault", "Notacard Foo"},
+		[]string{testOracle, testConsultation, "Lim-Dûl's Vault", "Notacard Foo"},
 	)
 
-	estimate, err := client.EstimateBracket(ctx, deck)
-	if err != nil {
-		t.Fatalf("EstimateBracket() failed: %v", err)
-	}
-	if unknown := estimate.Unrecognized(deck); len(unknown) != 1 || unknown[0] != "Notacard Foo" {
-		t.Errorf("Unrecognized() = %q, want only the invented card", unknown)
-	}
-
-	combos, err := client.FindDeckCombos(ctx, deck, estimate.Cards)
+	combos, err := client.FindDeckCombos(ctx, deck)
 	if err != nil {
 		t.Fatalf("FindDeckCombos() failed: %v", err)
 	}
@@ -114,35 +106,45 @@ func TestSpellbookDeckCombosE2E(t *testing.T) {
 	}
 }
 
-// TestSpellbookEstimateE2E checks that pushesTo, which repeats the backend's combo rules, still
-// agrees with the live estimate: with no card that raises the bracket, the strongest combo
-// alone must decide the tag.
+// TestSpellbookEstimateE2E checks the response format of the live API. EstimateBracket itself compares the
+// verdicts with the reasons, so a few decks whose bracket rests on official limits are enough.
 func TestSpellbookEstimateE2E(t *testing.T) {
-	for name, main := range map[string][]string{
-		"fast combo": {"Exquisite Blood", "Sanguine Bond", "Dramatic Reversal", "Isochron Scepter"},
-		"no combo":   {"Grizzly Bears", testIsland},
+	for name, tt := range map[string]struct {
+		main []string
+		want int
+	}{
+		"nothing against it": {[]string{"Grizzly Bears", testIsland}, bracketExhibition},
+		"fast mana":          {[]string{"Mana Vault"}, bracketHighPower},
+		"land denial":        {[]string{"Armageddon"}, bracketUnlimited},
 	} {
 		t.Run(name, func(t *testing.T) {
-			estimate, err := NewClient().EstimateBracket(t.Context(), mustDeck(t, []string{testCommander}, main))
+			estimate, err := NewClient().EstimateBracket(t.Context(), mustDeck(t, []string{testCommander}, tt.main))
 			if err != nil {
 				t.Fatalf("EstimateBracket() failed: %v", err)
 			}
-			for _, card := range estimate.Cards {
-				if card.Banned || card.GameChanger || card.MassLandDenial || card.ExtraTurn {
-					t.Skipf("%s now raises the bracket by itself", card.Card.Name)
-				}
+			if got := estimate.LowestBracket(); got != tt.want {
+				t.Errorf("LowestBracket() = %d, want %d; reasons: %+v", got, tt.want, estimate.Reasons)
 			}
-			strongest := TagExhibition
-			for _, tag := range []BracketTag{TagCore, TagOddball, TagPowerful, TagSpicy, TagRuthless} {
-				for i := range estimate.Combos {
-					if estimate.Combos[i].pushesTo() == tag {
-						strongest = tag
-					}
-				}
-			}
-			if strongest != estimate.BracketTag {
-				t.Errorf("combos explain tag %s, the API says %s", strongest, estimate.BracketTag)
+			if estimate.Bracket != tt.want {
+				t.Errorf("the API's own bracket is %d, want %d", estimate.Bracket, tt.want)
 			}
 		})
+	}
+}
+
+// TestSpellbookCombosByIDE2E checks the ID search with the most IDs one request may hold.
+func TestSpellbookCombosByIDE2E(t *testing.T) {
+	client := NewClient()
+	result, err := client.SearchCombos(t.Context(), SearchParams{Cards: []string{testSolRing}, Limit: maxQueryIDs})
+	if err != nil {
+		t.Fatalf("SearchCombos() failed: %v", err)
+	}
+	ids := make([]string, len(result.Combos))
+	for i := range result.Combos {
+		ids[i] = result.Combos[i].ID
+	}
+	combos, err := client.CombosByID(t.Context(), ids)
+	if err != nil || len(combos) != maxQueryIDs {
+		t.Errorf("CombosByID() found %d of %d combos, error %v", len(combos), maxQueryIDs, err)
 	}
 }

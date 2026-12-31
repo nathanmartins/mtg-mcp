@@ -66,6 +66,20 @@ func (c *Client) Lookup(ctx context.Context, names []string) (map[string]scryfal
 		}
 	}
 
+	// Scryfall also answers to names without accents, but found is keyed by the names on the cards.
+	folded := make(map[string]scryfall.Card, len(found))
+	for key, card := range found {
+		folded[Fold(key)] = card
+	}
+	for _, name := range unique {
+		if _, ok := found[Key(name)]; ok {
+			continue
+		}
+		if card, ok := folded[Fold(name)]; ok {
+			found[Key(name)] = card
+		}
+	}
+
 	var notFound []string
 	for _, name := range unique {
 		if _, ok := found[Key(name)]; !ok {
@@ -100,6 +114,17 @@ func Key(name string) string {
 	return strings.ToLower(strings.TrimSpace(name))
 }
 
+// Fold normalizes a card name more loosely than Key: it also drops accents, spells out ligatures and
+// straightens apostrophes, because decklists are often typed that way.
+func Fold(name string) string {
+	return strings.NewReplacer(
+		"à", "a", "á", "a", "â", "a", "ã", "a", "ä", "a", "å", "a", "æ", "ae",
+		"ç", "c", "è", "e", "é", "e", "ê", "e", "ë", "e", "ì", "i", "í", "i", "î", "i", "ï", "i",
+		"ñ", "n", "ò", "o", "ó", "o", "ô", "o", "õ", "o", "ö", "o", "ø", "o", "œ", "oe",
+		"ù", "u", "ú", "u", "û", "u", "ü", "u", "ý", "y", "ÿ", "y", "’", "'",
+	).Replace(Key(name))
+}
+
 // FrontName returns the front face's name of a card named "Front // Back", or else the name itself.
 func FrontName(name string) string {
 	front, _, _ := strings.Cut(name, "//")
@@ -107,7 +132,7 @@ func FrontName(name string) string {
 }
 
 // SameName reports whether two names mean the same card, when either may be shortened to the front
-// face of a double-faced card.
+// face of a double-faced card or typed without accents.
 func SameName(a, b string) bool {
-	return Key(FrontName(a)) == Key(FrontName(b))
+	return Fold(FrontName(a)) == Fold(FrontName(b))
 }

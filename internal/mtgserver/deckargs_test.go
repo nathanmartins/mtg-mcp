@@ -294,8 +294,10 @@ func pairServer(t *testing.T, sites *deckSites) *Server {
 			strings.ToLower(testOracle): fixtureCard(testOracle, "Creature — Merfolk", "", []string{"U"}, testLegal),
 		},
 	}
+	fixture.cards[strings.ToLower(testTymna)] = fixture.commander
+	fixture.cards[strings.ToLower(testKraum)] = fixture.partner
 	s := fixture.server(t)
-	s.spellbook = spellbookServer(t, testTymna, testKraum, testIsland, testOracle)
+	s.spellbook = spellbookServer(t, []string{testTymna, testKraum, testIsland, testOracle})
 	s.edhrec = &edhrec.Client{BaseURL: jsonServer(t, http.StatusInternalServerError, nil)}
 	tags, err := cardtags.Parse(strings.NewReader(analysisTagData()))
 	if err != nil {
@@ -317,7 +319,7 @@ func deckTools(s *Server) map[string]struct {
 	}{
 		testToolValidateDeck:    {s.handleValidateDeck, "98 cards ✅"},
 		testToolFindDeckCombos:  {s.handleFindDeckCombos, "Complete in this deck (1)"},
-		testToolEstimateBracket: {s.handleEstimateBracket, "**Cards rated:** 100,"},
+		testToolEstimateBracket: {s.handleEstimateBracket, "**Cards sent:** 100,"},
 		testToolAnalyzeDeck:     {s.handleAnalyzeDeck, "**Main deck:** 98 cards, 97 lands"},
 	}
 }

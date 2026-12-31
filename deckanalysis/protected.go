@@ -69,6 +69,12 @@ func (a *Analysis) writeProtected(out *strings.Builder) {
 // excessAction says which cards to cut for the target bracket. It names protected cards only if the
 // others are too few, and marks them.
 func (a *Analysis) excessAction(excess spellbook.Excess) string {
+	if excess.Remove == 0 {
+		return "Commander Spellbook does not say which cards cause it"
+	}
+	if len(excess.Cards) == 0 {
+		return "Cut one of its cards"
+	}
 	open, kept := a.split(excess.Cards)
 	cards, note := open, ""
 	if len(kept) > 0 && excess.Remove > len(open) {

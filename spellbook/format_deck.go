@@ -6,7 +6,7 @@ import (
 )
 
 // FormatDeckCombos renders a deck's combos as Markdown, showing up to limit per group. unknown
-// lists the decklist names the API did not recognize.
+// lists the names of the decklist that were ignored.
 func FormatDeckCombos(combos *DeckCombos, deck Deck, unknown []string, limit int) string {
 	var out strings.Builder
 	_, _ = fmt.Fprintf(&out, "# Combos in the %s deck\n\n", deck.commanderNames())
@@ -29,8 +29,7 @@ func FormatDeckCombos(combos *DeckCombos, deck Deck, unknown []string, limit int
 	if combos.OtherCommander > 0 {
 		_, _ = fmt.Fprintf(&out, "\nLeft out: %d combos that need a different commander.\n", combos.OtherCommander)
 	}
-	out.WriteString("\n*Source: Commander Spellbook, most popular first. Spellbook tags are its own power scale, " +
-		"not official Commander brackets.*\n")
+	out.WriteString("\n*Source: Commander Spellbook, most popular first. " + lowestBracketNote() + "*\n")
 	return out.String()
 }
 
@@ -66,7 +65,7 @@ func writeUnrecognized(out *strings.Builder, unknown []string) {
 	if len(unknown) == 0 {
 		return
 	}
-	out.WriteString("\n⚠️ **Ignored, because Commander Spellbook does not recognize these names:**\n")
+	out.WriteString("\n⚠️ **Ignored, because Scryfall does not know these names:**\n")
 	for _, name := range unknown {
 		_, _ = fmt.Fprintf(out, "- %s\n", name)
 	}

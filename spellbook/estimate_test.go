@@ -1,209 +1,137 @@
 package spellbook
 
 import (
+	"errors"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 )
 
-func TestPushesTo(t *testing.T) {
-	t.Parallel()
-	two := ClassifiedCombo{Relevant: true, BorderlineRelevant: true, ArguablyTwoCard: true, DefinitelyTwoCard: true}
-	atSpeed := func(combo ClassifiedCombo, speed int) ClassifiedCombo {
-		combo.Speed = speed
-		return combo
+const (
+	ruleContextual = "contextual_two_card_combo"
+	ruleTwoCards   = "two_card_combo"
+	testNewRule    = "brand_new_rule"
+	testCrypt      = "Mana Crypt"
+	pairID         = "1-2"
+	winID          = "3-4"
+)
+
+// reasoned builds an estimate with the verdicts that follow from its reasons, as the API sends them.
+func reasoned(reasons ...BracketReason) *Estimate {
+	estimate := &Estimate{Reasons: reasons}
+	for bracket := bracketExhibition; bracket <= bracketUnlimited; bracket++ {
+		estimate.Verdicts = append(estimate.Verdicts, BracketVerdict{bracket, estimate.verdict(bracket, everyReason)})
 	}
+	return estimate
+}
+
+// upTo lists the brackets from 1 to bracket.
+func upTo(bracket int) []int { return []int{1, 2, 3, 4, 5}[:bracket] }
+
+func cardReason(rule string, notAllowed []int, cards ...string) BracketReason {
+	return BracketReason{Rule: rule, NotAllowed: notAllowed, Cards: cards}
+}
+
+func comboReason(rule string, notAllowed []int, ids ...string) BracketReason {
+	return BracketReason{Rule: rule, NotAllowed: notAllowed, Variants: ids}
+}
+
+// judged is a reason that leaves brackets 1 to 3 to a judgement call.
+func judged(ids ...string) BracketReason {
+	return BracketReason{Rule: ruleContextual, JudgementCall: upTo(3), Variants: ids}
+}
+
+func estimateFrom(t *testing.T, body string) (*Estimate, error) {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, body)
+	}))
+	t.Cleanup(server.Close)
+	return (&Client{BaseURL: server.URL}).EstimateBracket(t.Context(), Deck{})
+}
+
+// TestEstimateBracketRejectsOtherFormats guards against the change of December 30, 2026: the new
+// response decoded without an error and made every deck a bracket 1 deck.
+func TestEstimateBracketRejectsOtherFormats(t *testing.T) {
+	t.Parallel()
+	const allowed = `{"bracket":2,"verdict":"allowed"},{"bracket":3,"verdict":"allowed"},` +
+		`{"bracket":4,"verdict":"allowed"},{"bracket":5,"verdict":"allowed"}`
+	for name, body := range map[string]string{
+		"old response":    `{"bracketTag":"R","cards":[],"combos":[]}`,
+		"missing bracket": `{"bracket":2,"verdicts":[` + allowed + `],"reasons":[]}`,
+		"bracket twice":   `{"bracket":1,"verdicts":[{"bracket":2,"verdict":"allowed"},` + allowed + `],"reasons":[]}`,
+		"unknown verdict": `{"bracket":1,"verdicts":[{"bracket":1,"verdict":"maybe"},` + allowed + `],"reasons":[]}`,
+		"renamed reasons": `{"bracket":2,"verdicts":[{"bracket":1,"verdict":"not_allowed"},` + allowed +
+			`],"causes":[{"rule":"x","notAllowed":[1]}]}`,
+	} {
+		if _, err := estimateFrom(t, body); !errors.Is(err, ErrUnexpectedFormat) {
+			t.Errorf("%s: error = %v, want ErrUnexpectedFormat", name, err)
+		}
+	}
+	estimate, err := estimateFrom(t,
+		`{"bracket":1,"verdicts":[{"bracket":1,"verdict":"allowed"},`+allowed+`],"reasons":[]}`)
+	if err != nil {
+		t.Fatalf("a deck without reasons: error = %v", err)
+	}
+	if got := estimate.LowestBracket(); got != 1 {
+		t.Errorf("a deck without reasons: LowestBracket() = %d, want 1", got)
+	}
+}
+
+// TestEstimateBracketDecodesALiveResponse decodes a response recorded on December 31, 2026, so that the
+// field names are checked against the API and not only against our own encoding.
+func TestEstimateBracketDecodesALiveResponse(t *testing.T) {
+	t.Parallel()
+	estimate, err := estimateFrom(t, `{"bracket":5,"verdicts":[{"bracket":1,"verdict":"not_allowed"},
+		{"bracket":2,"verdict":"not_allowed"},{"bracket":3,"verdict":"not_allowed"},
+		{"bracket":4,"verdict":"not_allowed"},{"bracket":5,"verdict":"allowed"}],"reasons":[
+		{"rule":"contextual_two_card_combo","notAllowed":[],"judgementCall":[1,2,3],"cards":[],
+			"variants":["4821-5261","690-3966"]},
+		{"rule":"game_changers","notAllowed":[1,2],"judgementCall":[],
+			"cards":["Thassa's Oracle","Demonic Consultation"],"variants":[]},
+		{"rule":"mass_land_denial","notAllowed":[1,2,3,4],"judgementCall":[],"cards":["Armageddon"],"variants":[]},
+		{"rule":"two_card_combo","notAllowed":[1,2,3],"judgementCall":[],"cards":[],"variants":["742-1295"]},
+		{"rule":"win_from_hand","notAllowed":[1,2,3],"judgementCall":[],"cards":[],"variants":["742-1295"]}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if estimate.Bracket != 5 || estimate.LowestBracket() != 5 {
+		t.Errorf("Bracket = %d, LowestBracket() = %d, want 5", estimate.Bracket, estimate.LowestBracket())
+	}
+	if got := len(estimate.JudgementCalls(3, DeckDetails{})); got != 2 {
+		t.Errorf("%d judgement calls in bracket 3, want 2", got)
+	}
+	if got, want := estimate.ComboIDs(1), []string{testComboID}; !slices.Equal(got, want) {
+		t.Errorf("ComboIDs(1) = %q, want %q", got, want)
+	}
+	excess := estimate.Excess(4, DeckDetails{})
+	if len(excess) != 1 || !slices.Equal(excess[0].Cards, []string{"Armageddon"}) {
+		t.Errorf("Excess(4) = %+v, want only Armageddon", excess)
+	}
+}
+
+func TestLowestBracket(t *testing.T) {
+	t.Parallel()
+	lock := BracketReason{Rule: "lock", NotAllowed: upTo(2), JudgementCall: []int{3}, Variants: []string{winID}}
 	for name, tt := range map[string]struct {
-		combo ClassifiedCombo
-		want  BracketTag
+		estimate *Estimate
+		want     int
 	}{
-		"fast two-card win":       {atSpeed(two, 5), TagRuthless},
-		"extra turns":             {ClassifiedCombo{ExtraTurn: true}, TagRuthless},
-		"mass land denial":        {ClassifiedCombo{MassLandDenial: true}, TagRuthless},
-		"controls everyone":       {ClassifiedCombo{ControlAllOpponents: true}, TagRuthless},
-		"lock":                    {ClassifiedCombo{Lock: true}, TagSpicy},
-		"fast, arguably two-card": {ClassifiedCombo{Speed: 4, Relevant: true, ArguablyTwoCard: true}, TagSpicy},
-		"fast strong two-card": {
-			ClassifiedCombo{Speed: 4, BorderlineRelevant: true, DefinitelyTwoCard: true}, TagSpicy,
-		},
-		"medium two-card win": {atSpeed(two, 3), TagPowerful},
-		"medium, arguable": {
-			ClassifiedCombo{Speed: 3, BorderlineRelevant: true, ArguablyTwoCard: true}, TagOddball,
-		},
-		"slow two-card win":   {atSpeed(two, 2), TagCore},
-		"too slow":            {atSpeed(two, 1), TagExhibition},
-		"many cards, no flag": {ClassifiedCombo{Speed: 5, Relevant: true}, TagExhibition},
+		"nothing":           {reasoned(), 1},
+		"judgement call":    {reasoned(judged(pairID)), 1},
+		"lock":              {reasoned(judged(pairID), lock), 3},
+		"land denial":       {reasoned(cardReason("mass_land_denial", upTo(4), "Armageddon")), 5},
+		"banned is ignored": {reasoned(cardReason(ruleBannedCards, upTo(5), testCrypt), lock), 3},
+		"unknown rule":      {reasoned(cardReason(testNewRule, upTo(1), testOracle)), 2},
+		"no bracket":        {reasoned(cardReason(testNewRule, upTo(5), testOracle)), 0},
 	} {
-		if got := tt.combo.pushesTo(); got != tt.want {
-			t.Errorf("%s: pushesTo() = %s, want %s", name, got, tt.want)
+		if got := tt.estimate.LowestBracket(); got != tt.want {
+			t.Errorf("%s: LowestBracket() = %d, want %d", name, got, tt.want)
 		}
-	}
-}
-
-func TestFormatEstimate(t *testing.T) {
-	t.Parallel()
-	win := deckCombo("win", "UB", 5, testConsultation, testOracle)
-	estimate := &Estimate{
-		BracketTag: TagBanned,
-		Cards: []ClassifiedCard{
-			{Card: NamedRef{Name: testOracle}, Quantity: 1, GameChanger: true},
-			{Card: NamedRef{Name: testConsultation}, Quantity: 1, GameChanger: true},
-			{Card: NamedRef{Name: "Mana Crypt"}, Quantity: 1, Banned: true},
-			{Card: NamedRef{Name: "Armageddon"}, Quantity: 1, MassLandDenial: true},
-			{Card: NamedRef{Name: "Time Warp"}, Quantity: 1, ExtraTurn: true},
-			{Card: NamedRef{Name: testIsland}, Quantity: 5},
-		},
-		Combos: []ClassifiedCombo{
-			{Combo: deckCombo("harmless", "U", 99, testIsland), Speed: 1},
-			{Combo: deckCombo("lock", "U", 50, "Winter Orb"), Speed: 3, Lock: true, SkipTurns: true},
-			{
-				Combo:              win,
-				Speed:              4,
-				Relevant:           true,
-				BorderlineRelevant: true,
-				ArguablyTwoCard:    true,
-				DefinitelyTwoCard:  true,
-			},
-		},
-	}
-	deck := mustDeck(t, []string{testCommander, testPartner}, []string{testOracle})
-
-	text := FormatEstimate(estimate, deck, []string{testUnknown}, 1)
-	for _, want := range []string{
-		"# Bracket estimate for the Thrasios, Triton Hero + Tymna the Weaver deck",
-		"**Official brackets:** none", "own tag:** Banned", "**Cards rated:** 10", "- " + testUnknown,
-		"Banned or not legal in Commander (1):** Mana Crypt",
-		"Game Changers (2):** Demonic Consultation; Thassa's Oracle\n  - lowest bracket 3;",
-		"Mass land denial (1):** Armageddon\n  - only bracket 5",
-		"Extra turns (1):** Time Warp\n  - lowest bracket 1;",
-		"matter (2 of 3 in the deck)", "1. **[Demonic Consultation + Thassa's Oracle](https://commanderspellbook.com/combo/",
-		"Official: lowest bracket 4, two-card combo",
-		"Spellbook: Ruthless (fast, two cards besides any commander, ends the game)",
-		"combo/win/", "1 more not shown", "not an official rating",
-	} {
-		if !strings.Contains(text, want) {
-			t.Errorf("output missing %q:\n%s", want, text)
-		}
-	}
-	if text = FormatEstimate(
-		estimate,
-		deck,
-		nil,
-		5,
-	); !strings.Contains(
-		text,
-		"medium speed, locks opponents out, skips turns",
-	) {
-		t.Errorf("output does not explain the lock:\n%s", text)
-	}
-}
-
-func TestFormatEstimateWithoutReasons(t *testing.T) {
-	t.Parallel()
-	deck := mustDeck(t, []string{testCommander}, []string{testIsland})
-	text := FormatEstimate(&Estimate{BracketTag: TagExhibition}, deck, nil, 5)
-	if !strings.Contains(text, "1 (Exhibition)") || !strings.Contains(text, "None of the cards") ||
-		!strings.Contains(text, "None.\n") || strings.Contains(text, "Ignored") {
-		t.Errorf("want no cards, no combos and no warning:\n%s", text)
-	}
-}
-
-func TestOfficialLimits(t *testing.T) {
-	t.Parallel()
-	for count, want := range map[int]int{0: 1, 1: 3, 3: 3, 4: 4, 6: 4, 7: 5} {
-		if got := gameChangerBracket(count); got != want {
-			t.Errorf("gameChangerBracket(%d) = %d, want %d", count, got, want)
-		}
-	}
-	for count, want := range map[int]int{0: 1, 1: 4, 3: 4, 4: 5} {
-		if got := fastManaBracket(count); got != want {
-			t.Errorf("fastManaBracket(%d) = %d, want %d", count, got, want)
-		}
-	}
-	for count, want := range map[int]int{0: 1, 1: 1, 2: 4} {
-		if got := extraTurnBracket(count); got != want {
-			t.Errorf("extraTurnBracket(%d) = %d, want %d", count, got, want)
-		}
-	}
-	for count, want := range map[int]int{0: 1, 1: 5} {
-		if got := massLandDenialBracket(count); got != want {
-			t.Errorf("massLandDenialBracket(%d) = %d, want %d", count, got, want)
-		}
-	}
-}
-
-func TestOfficialComboBracket(t *testing.T) {
-	t.Parallel()
-	pair := deckCombo("pair", "U", 1, testOracle, testConsultation)
-	withSlot := deckCombo("slot", "U", 1, testOracle, testConsultation)
-	withSlot.Requires = []TemplateUse{{Template: NamedRef{Name: "Mana sink"}, Quantity: 1}}
-	for name, tt := range map[string]struct {
-		combo ClassifiedCombo
-		want  int
-	}{
-		"two cards":             {ClassifiedCombo{Combo: pair, BorderlineRelevant: true}, 4},
-		"two cards, no payoff":  {ClassifiedCombo{Combo: pair}, 1},
-		"commander plus two":    {ClassifiedCombo{Combo: withSlot, BorderlineRelevant: true, DefinitelyTwoCard: true}, 1},
-		"several extra turns":   {ClassifiedCombo{Combo: withSlot, ExtraTurn: true}, 4},
-		"land denial outweighs": {ClassifiedCombo{Combo: pair, BorderlineRelevant: true, MassLandDenial: true}, 5},
-	} {
-		if got, _ := tt.combo.officialBracket(); got != tt.want {
-			t.Errorf("%s: officialBracket() = %d, want %d", name, got, tt.want)
-		}
-	}
-}
-
-func TestFormatEstimateOfficialBracket(t *testing.T) {
-	t.Parallel()
-	const (
-		highPower = "checked here:** 4 (High-Power)"
-		unlimited = "checked here:** 5 (Unlimited)"
-	)
-	deck := mustDeck(t, []string{testCommander}, []string{testIsland})
-	gameChangers := func(count int, names ...string) []ClassifiedCard {
-		cards := []ClassifiedCard{{Card: NamedRef{Name: testRhystic}, Quantity: count - len(names), GameChanger: true}}
-		for _, name := range names {
-			cards = append(cards, ClassifiedCard{Card: NamedRef{Name: name}, Quantity: 1, GameChanger: true})
-		}
-		return cards
-	}
-	for name, tt := range map[string]struct {
-		cards []ClassifiedCard
-		want  string
-	}{
-		"mass land denial alone": {
-			[]ClassifiedCard{{Quantity: 1, MassLandDenial: true}}, unlimited,
-		},
-		"three Game Changers": {gameChangers(3), "checked here:** 3 (Clash)"},
-		"extra turns already demand 4": {
-			[]ClassifiedCard{{Quantity: 1, GameChanger: true}, {Quantity: 2, ExtraTurn: true}},
-			highPower,
-		},
-		"four Game Changers":  {gameChangers(4), highPower},
-		"seven Game Changers": {gameChangers(7), unlimited},
-		"one fast mana": {
-			gameChangers(2, "Mana Vault"),
-			highPower,
-		},
-		"three fast mana": {
-			gameChangers(3, "Mana Vault", "Ancient Tomb", "Mox Diamond"),
-			highPower,
-		},
-		"four fast mana": {
-			gameChangers(4, "Mana Vault", "Ancient Tomb", "Mox Diamond", "Chrome Mox"),
-			unlimited,
-		},
-	} {
-		text := FormatEstimate(&Estimate{BracketTag: TagRuthless, Cards: tt.cards}, deck, nil, 5)
-		if !strings.Contains(text, tt.want) || strings.Contains(text, "Not checked") {
-			t.Errorf("%s: want %q and no warning:\n%s", name, tt.want, text)
-		}
-	}
-	text := FormatEstimate(&Estimate{Cards: gameChangers(4, "Mox Opal", "Mana Vault")}, deck, nil, 5)
-	if want := "- **Permanent fast mana among the Game Changers (2):** Mana Vault; Mox Opal\n" +
-		"  - lowest bracket 4; none in 1-3, up to 3 in bracket 4\n"; !strings.Contains(text, want) {
-		t.Errorf("output does not list the fast mana, want %q:\n%s", want, text)
 	}
 }
 
@@ -211,7 +139,7 @@ func TestIsPermanentFastMana(t *testing.T) {
 	t.Parallel()
 	for name, want := range map[string]bool{
 		"Mana Vault": true, "  gaea’s cradle ": true, "LION'S EYE DIAMOND": true, "Serra's Sanctum": true,
-		testSolRing: false, "Mana Crypt": false, "Mox": false,
+		testSolRing: false, testCrypt: false, "Mox": false,
 	} {
 		if got := IsPermanentFastMana(name); got != want {
 			t.Errorf("IsPermanentFastMana(%q) = %v, want %v", name, got, want)
@@ -229,96 +157,224 @@ func TestIsPermanentFastMana(t *testing.T) {
 
 func TestExcess(t *testing.T) {
 	t.Parallel()
-	card := func(name string, set func(*ClassifiedCard)) ClassifiedCard {
-		classified := ClassifiedCard{Card: NamedRef{Name: name}, Quantity: 1}
-		set(&classified)
-		return classified
-	}
-	gameChanger := func(c *ClassifiedCard) { c.GameChanger = true }
-	pair := ClassifiedCombo{Combo: deckCombo("pair", "U", 1, testOracle, testConsultation), BorderlineRelevant: true}
-	estimate := &Estimate{
-		Cards: []ClassifiedCard{
-			card("Mana Crypt", func(c *ClassifiedCard) { c.Banned = true }),
-			card(testRhystic, gameChanger), card("Cyclonic Rift", gameChanger),
-			card("Smothering Tithe", gameChanger), card("Demonic Tutor", gameChanger),
-			card("Armageddon", func(c *ClassifiedCard) { c.MassLandDenial = true }),
-			card("Time Warp", func(c *ClassifiedCard) { c.ExtraTurn = true }),
-			card("Temporal Manipulation", func(c *ClassifiedCard) { c.ExtraTurn = true }),
+	four := []string{"A", "B", "C", "D"}
+	seven := []string{"A", "B", "C", "D", "E", "F", "G"}
+	combo := deckCombo(pairID, "U", 1, testOracle, testConsultation)
+	for name, tt := range map[string]struct {
+		estimate *Estimate
+		details  DeckDetails
+		target   int
+		want     []string
+	}{
+		"nothing": {estimate: reasoned(), target: 1},
+		"four Game Changers at 3": {
+			estimate: reasoned(cardReason(ruleManyGameChangers, upTo(3), four...)), target: 3,
+			want: []string{"4 Game Changers, bracket 3 allows 3: 1 of A, B, C, D"},
 		},
-		Combos: []ClassifiedCombo{pair},
-	}
-	const banned, landDenial = "1 of 1: Mana Crypt", "1 of 1: Armageddon"
-	describe := func(excess []Excess) []string {
-		var parts []string
-		for _, e := range excess {
-			parts = append(parts, fmt.Sprintf("%d of %d: %s", e.Remove, len(e.Cards), strings.Join(e.Cards, ", ")))
+		"four Game Changers at 4": {
+			estimate: reasoned(cardReason(ruleManyGameChangers, upTo(3), four...)), target: 4,
+		},
+		"three Game Changers at 3": {
+			estimate: reasoned(cardReason(ruleGameChangers, upTo(2), four[:3]...)), target: 3,
+		},
+		"three Game Changers at 2": {
+			estimate: reasoned(cardReason(ruleGameChangers, upTo(2), four[:3]...)), target: 2,
+			want: []string{"3 Game Changers, bracket 2 allows 0: 3 of A, B, C"},
+		},
+		"six Game Changers at 4": {
+			estimate: reasoned(cardReason(ruleManyGameChangers, upTo(3), seven[:6]...)), target: 4,
+		},
+		"six Game Changers at 3": {
+			estimate: reasoned(cardReason(ruleManyGameChangers, upTo(3), seven[:6]...)), target: 3,
+			want: []string{"6 Game Changers, bracket 3 allows 3: 3 of A, B, C, D, E, F"},
+		},
+		"three fast mana at 4": {
+			estimate: reasoned(cardReason(ruleFastMana, upTo(3), four[:3]...)), target: 4,
+		},
+		// The API counts copies but names a card once, so at least one must go.
+		"two copies of an extra-turn card": {
+			estimate: reasoned(cardReason(ruleExtraTurnCards, upTo(3), "A")), target: 3,
+			want: []string{"1 extra-turn cards, bracket 3 allows 1: 1 of A"},
+		},
+		"seven Game Changers at 4": {
+			estimate: reasoned(cardReason(ruleTooManyGameChangers, upTo(4), seven...)), target: 4,
+			want: []string{"7 Game Changers, bracket 4 allows 6: 1 of A, B, C, D, E, F, G"},
+		},
+		"fast mana at 3": {
+			estimate: reasoned(cardReason(ruleFastMana, upTo(3), "A")), target: 3,
+			want: []string{"1 permanent fast mana Game Changers, bracket 3 allows 0: 1 of A"},
+		},
+		"four fast mana at 4": {
+			estimate: reasoned(cardReason(ruleTooMuchFastMana, upTo(4), four...)), target: 4,
+			want: []string{"4 permanent fast mana Game Changers, bracket 4 allows 3: 1 of A, B, C, D"},
+		},
+		// The API names only the fast mana here, but bracket 2 does not allow Rhystic Study either.
+		"another Game Changer at 2": {
+			estimate: reasoned(cardReason(ruleFastMana, upTo(3), "A")), target: 2,
+			details: DeckDetails{GameChangers: []string{"A", testRhystic}},
+			want:    []string{"2 Game Changers, bracket 2 allows 0: 2 of A, Rhystic Study"},
+		},
+		"fast mana counted once at 2": {
+			estimate: reasoned(cardReason(ruleFastMana, upTo(3), "A"), cardReason(ruleManyGameChangers, upTo(3), four...)),
+			details:  DeckDetails{GameChangers: four}, target: 2,
+			want: []string{"4 Game Changers, bracket 2 allows 0: 4 of A, B, C, D"},
+		},
+		"extra turns": {
+			estimate: reasoned(cardReason(ruleExtraTurnCards, upTo(3), "A", "B")), target: 3,
+			want: []string{"2 extra-turn cards, bracket 3 allows 1: 1 of A, B"},
+		},
+		"banned at 5": {
+			estimate: reasoned(cardReason(ruleBannedCards, upTo(5), "A")), target: 5,
+			want: []string{"not legal in Commander: 1 of A"},
+		},
+		"one combo, two rules": {
+			estimate: reasoned(comboReason(ruleTwoCards, upTo(3), pairID), comboReason("win_from_hand", upTo(3), pairID)),
+			details:  DeckDetails{Combos: []Variant{combo}}, target: 3,
+			want: []string{
+				"two-card combo, win from hand: " + combo.LinkedName() + ": 1 of " + testOracle + ", " + testConsultation,
+			},
+		},
+		"combo without its name": {
+			estimate: reasoned(comboReason(ruleTwoCards, upTo(3), pairID)), target: 3,
+			want: []string{"two-card combo: [combo 1-2](https://commanderspellbook.com/combo/1-2/): 1 of "},
+		},
+		"a judgement call is no excess": {estimate: reasoned(judged(pairID)), target: 1},
+		"a card and a combo under one rule": {
+			estimate: reasoned(BracketReason{
+				Rule: "mass_land_denial", NotAllowed: upTo(4), Cards: []string{"A"}, Variants: []string{pairID},
+			}), target: 4,
+			want: []string{
+				"mass land denial: 1 of A",
+				"mass land denial: [combo 1-2](https://commanderspellbook.com/combo/1-2/): 1 of ",
+			},
+		},
+		"a rule without cards or combos": {
+			estimate: reasoned(cardReason(testNewRule, upTo(2))), target: 2, want: []string{"brand new rule: 0 of "},
+		},
+	} {
+		var got []string
+		for _, excess := range tt.estimate.Excess(tt.target, tt.details) {
+			got = append(
+				got,
+				fmt.Sprintf("%s: %d of %s", excess.Reason, excess.Remove, strings.Join(excess.Cards, ", ")),
+			)
 		}
-		return parts
-	}
-	tests := map[int][]string{
-		2: {
-			banned, "4 of 4: Cyclonic Rift, Demonic Tutor, Rhystic Study, Smothering Tithe",
-			landDenial, "1 of 2: Temporal Manipulation, Time Warp",
-			"1 of 2: " + testOracle + ", " + testConsultation,
-		},
-		3: {
-			banned, "1 of 4: Cyclonic Rift, Demonic Tutor, Rhystic Study, Smothering Tithe",
-			landDenial, "1 of 2: Temporal Manipulation, Time Warp",
-			"1 of 2: " + testOracle + ", " + testConsultation,
-		},
-		4: {banned, landDenial},
-		5: {banned},
-	}
-	for target, want := range tests {
-		if got := describe(estimate.Excess(target)); !slices.Equal(got, want) {
-			t.Errorf("Excess(%d) = %q\nwant %q", target, got, want)
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%s: Excess(%d) = %q\nwant %q", name, tt.target, got, tt.want)
 		}
-	}
-	if got := estimate.LowestBracket(); got != 5 {
-		t.Errorf("LowestBracket() = %d, want 5", got)
-	}
-	if got := (&Estimate{}).Excess(1); len(got) != 0 {
-		t.Errorf("an empty deck exceeds nothing, got %v", got)
 	}
 }
 
-func TestExcessFastMana(t *testing.T) {
+func TestFormatEstimate(t *testing.T) {
 	t.Parallel()
-	var estimate Estimate
-	for _, name := range []string{testRhystic, "Mana Vault", "Ancient Tomb", "Mox Diamond", "Chrome Mox"} {
-		estimate.Cards = append(
-			estimate.Cards,
-			ClassifiedCard{Card: NamedRef{Name: name}, Quantity: 1, GameChanger: true},
-		)
-	}
-	// Not a Game Changer, so no limit applies.
-	estimate.Cards = append(estimate.Cards, ClassifiedCard{Card: NamedRef{Name: testSolRing}, Quantity: 1})
-	const (
-		fastMana     = "Ancient Tomb, Chrome Mox, Mana Vault, Mox Diamond"
-		gameChangers = fastMana + ", Rhystic Study"
-	)
-	describe := func(excess []Excess) []string {
-		var parts []string
-		for _, e := range excess {
-			parts = append(parts, fmt.Sprintf("%s: cut %d of %s", e.Reason, e.Remove, strings.Join(e.Cards, ", ")))
-		}
-		return parts
-	}
-	for target, want := range map[int][]string{
-		2: {"5 Game Changers, bracket 2 allows 0: cut 5 of " + gameChangers},
-		3: {
-			"5 Game Changers, bracket 3 allows 3: cut 2 of " + gameChangers,
-			"permanent fast mana, bracket 3 allows none of these Game Changers: cut 4 of " + fastMana,
+	const official = "**Lowest official bracket:** "
+	deck := mustDeck(t, []string{testCommander, testPartner}, []string{testOracle})
+	win := comboReason(ruleTwoCards, upTo(3), winID, "5-6")
+	details := DeckDetails{
+		Combos: []Variant{
+			deckCombo(pairID, "B", 9, "Exquisite Blood", "Sanguine Bond"), deckCombo(winID, "UB", 5, testOracle),
 		},
-		4: {"4 permanent fast mana Game Changers, bracket 4 allows 3: cut 1 of " + fastMana},
-		5: nil,
+		GameChangers: []string{testOracle},
+	}
+	for name, tt := range map[string]struct {
+		estimate *Estimate
+		limit    int
+		want     []string
+		notWant  []string
+	}{
+		"judgement call": {estimate: reasoned(judged(pairID)), limit: 5, want: []string{
+			"# Bracket estimate for the Thrasios, Triton Hero + Tymna the Weaver deck",
+			official + "1 (Exhibition), if your table agrees on 1 judgement call\n",
+			"**Without judgement calls:** 4 (High-Power)\n", "**Cards sent:** 3", "- " + testUnknown,
+			"## Judgement calls in bracket 1\n\n- contextual two-card combo: [Exquisite Blood + Sanguine Bond](",
+			"**Game Changers (1):** " + testOracle, "judgement call in brackets 1, 2, 3", "not an official rating",
+		}},
+		"judgement calls beyond the limit": {estimate: reasoned(judged(pairID, winID, "5-6")), limit: 1, want: []string{
+			"agrees on 3 judgement calls\n", "2 more not shown",
+		}},
+		"ruled out": {estimate: reasoned(judged(pairID), win), limit: 2, want: []string{
+			official + "4 (High-Power)\n", "## Combos behind the estimate (3)",
+			"1. **[" + testOracle + "](https://commanderspellbook.com/combo/3-4/)**\n" +
+				"   - two-card combo: not in brackets 1, 2, 3\n   - Result: Win the game\n2. **[combo 5-6](",
+			"1 more not shown",
+		}, notWant: []string{"Without judgement calls", "## Judgement calls"}},
+		"banned": {estimate: reasoned(cardReason(ruleBannedCards, upTo(5), testCrypt)), limit: 5, want: []string{
+			official + "none, the deck has cards that are not legal in Commander\n**Without these cards:** 1 (Exhibition)\n",
+			"**not legal in Commander (1):** Mana Crypt",
+		}},
+		"card and combo under one rule": {
+			estimate: reasoned(BracketReason{
+				Rule: testNewRule, JudgementCall: upTo(2), Cards: []string{testCrypt}, Variants: []string{pairID},
+			}), limit: 5, want: []string{
+				"agrees on 2 judgement calls\n", "- brand new rule: Mana Crypt\n- brand new rule: [Exquisite Blood",
+				"**brand new rule (1):** Mana Crypt", "1. **[Exquisite Blood",
+			},
+		},
+		"rule without cards or combos": {
+			estimate: reasoned(BracketReason{Rule: testNewRule, JudgementCall: upTo(2)}), limit: 5, want: []string{
+				official + "1 (Exhibition), if your table agrees on 1 judgement call\n",
+				"**Without judgement calls:** 3 (Clash)\n", "## Judgement calls in bracket 1\n\n- brand new rule\n",
+				"- **brand new rule**\n  - judgement call in brackets 1, 2\n",
+			},
+		},
+		"Game Changers listed once": {
+			estimate: reasoned(cardReason(ruleGameChangers, upTo(2), testOracle)), limit: 5,
+			want:    []string{"**Game Changers (1):** " + testOracle + "\n  - not in brackets 1, 2\n"},
+			notWant: []string{"none in brackets 1-2"},
+		},
+		"no bracket": {estimate: reasoned(cardReason(testNewRule, upTo(5), testOracle)), limit: 5, want: []string{
+			official + "none, every bracket rules the deck out\n",
+		}},
+		"unknown rule": {estimate: reasoned(cardReason(testNewRule, upTo(1), testOracle)), limit: 5, want: []string{
+			official + "2 (Battlecruiser)", "**brand new rule (1):** " + testOracle,
+		}},
+		"no reasons": {
+			estimate: reasoned(), limit: 5, want: []string{official + "1 (Exhibition)\n", "None.\n"},
+			notWant: []string{"Without judgement"},
+		},
 	} {
-		if got := describe(estimate.Excess(target)); !slices.Equal(got, want) {
-			t.Errorf("Excess(%d) = %q\nwant %q", target, got, want)
+		text := FormatEstimate(tt.estimate, deck, details, []string{testUnknown}, tt.limit)
+		for _, want := range tt.want {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s: output lacks %q:\n%s", name, want, text)
+			}
+		}
+		for _, unwanted := range tt.notWant {
+			if strings.Contains(text, unwanted) {
+				t.Errorf("%s: output contains %q:\n%s", name, unwanted, text)
+			}
 		}
 	}
-	if got := estimate.LowestBracket(); got != 5 {
-		t.Errorf("LowestBracket() = %d, want 5", got)
+	text := FormatEstimate(
+		reasoned(),
+		mustDeck(t, []string{testCommander}, []string{testIsland}),
+		DeckDetails{},
+		nil,
+		5,
+	)
+	if !strings.Contains(text, "None of the cards") || strings.Contains(text, "Ignored") {
+		t.Errorf("want no cards and no warning:\n%s", text)
+	}
+}
+
+// TestComboIDs checks that every combo the output shows is among the IDs, also a judgement call that
+// comes late in the list of combos.
+func TestComboIDs(t *testing.T) {
+	t.Parallel()
+	lock := func(ids ...string) BracketReason { return comboReason("lock", upTo(2), ids...) }
+	late := BracketReason{Rule: ruleContextual, JudgementCall: upTo(3), Variants: []string{"9-9"}}
+	for name, tt := range map[string]struct {
+		estimate *Estimate
+		want     []string
+	}{
+		"none":               {reasoned(), nil},
+		"strongest first":    {reasoned(judged(pairID), comboReason(ruleTwoCards, upTo(3), winID, "5-6")), []string{winID, "5-6"}},
+		"judgement call too": {reasoned(late, lock(pairID, winID, "5-6")), []string{pairID, winID, "9-9"}},
+		"no combo twice":     {reasoned(judged(pairID)), []string{pairID}},
+	} {
+		if got := tt.estimate.ComboIDs(2); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: ComboIDs(2) = %q, want %q", name, got, tt.want)
+		}
 	}
 }
 

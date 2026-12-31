@@ -26,6 +26,7 @@ type scryfallCardJSON struct {
 	ColorIdentity []string           `json:"color_identity"`
 	Legalities    map[string]string  `json:"legalities"`
 	CardFaces     []scryfallFaceJSON `json:"card_faces,omitempty"`
+	GameChanger   bool               `json:"game_changer"`
 }
 
 type scryfallFaceJSON struct {
@@ -380,6 +381,28 @@ func TestLookupCardsFindsShadowedSplitCards(t *testing.T) {
 				t.Errorf("made %d collection requests, want %d", got, tt.wantRequest)
 			}
 		})
+	}
+}
+
+// TestLookupFindsNamesTypedWithoutAccents checks names that Scryfall resolves to an accented card.
+func TestLookupFindsNamesTypedWithoutAccents(t *testing.T) {
+	t.Parallel()
+	vault := fixtureCard("Lim-Dûl's Vault", "Instant", "", []string{"U", "B"}, testLegal)
+	s := (&deckCheckFixture{cards: map[string]*scryfallCardJSON{
+		"lim-dul's vault": vault, "lim-dul’s vault": vault,
+	}}).server(t)
+	names := []string{"Lim-Dul's Vault", "Lim-Dul’s Vault", testUnknownCard}
+	found, unknown, err := s.scryfallClient.Lookup(t.Context(), names)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(unknown, []string{testUnknownCard}) {
+		t.Errorf("unknown = %q, want only %q", unknown, testUnknownCard)
+	}
+	for _, name := range names[:2] {
+		if got := found[cardlookup.Key(name)].Name; got != vault.Name {
+			t.Errorf("found[%q] = %q, want %q", name, got, vault.Name)
+		}
 	}
 }
 

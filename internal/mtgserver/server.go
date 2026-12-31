@@ -561,7 +561,7 @@ func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
 			"Find combos in Commander Spellbook by any mix of cards, result, color identity and format, for example all infinite "+
 				"combos legal in Pauper (format 'pauper', result 'infinite'). The named cards of every combo found are "+
 				"legal in the format, so do not check them again. Shows result, prerequisites, mana, steps, popularity in "+
-				"Commander decks, Spellbook's own power tag (not an official bracket) and a link to the combo's page: keep "+
+				"Commander decks, the lowest official Commander bracket and a link to the combo's page: keep "+
 				"that link on the name of each combo you show the user. For a compact ranking of the most popular Commander combos of a color combination, use "+
 				"get_edhrec_combos.",
 		),
@@ -620,12 +620,16 @@ func (s *Server) registerSpellbookTools(mcpServer *server.MCPServer) {
 			mcp.WithDescription(
 				"Estimate the lowest official Commander bracket (limits of December 14, 2026) a deck (a decklist, or a "+
 					"Moxfield or Archidekt link) fits, from Commander Spellbook data, and explain it: Game Changers, permanent fast mana "+
-					"among them, mass land denial, extra turns, banned cards and two-card combos. This is an estimate, not a ruling. "+
+					"among them, mass land denial, extra turns, banned cards and combos. This is an estimate, not a ruling. "+
+					"Always tell the user about the judgement calls it lists. "+
 					"Keep the link on the name of each combo you show the user.",
 			),
-			mcp.WithNumber("limit",
-				mcp.Description(fmt.Sprintf("Maximum combos to show (default: %d, max: %d)",
-					spellbook.DefaultDeckLimit, spellbook.MaxDeckLimit)),
+			mcp.WithNumber(
+				"limit",
+				mcp.Description(
+					fmt.Sprintf("Maximum combos, and maximum judgement calls, to show (default: %d, max: %d)",
+						spellbook.DefaultDeckLimit, spellbook.MaxDeckLimit),
+				),
 			),
 		)...,
 	)

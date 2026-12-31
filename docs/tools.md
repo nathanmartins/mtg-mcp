@@ -230,7 +230,7 @@ The name of each combo links to its Commander Spellbook page.
 1. **search_combos** – Find combos by any mix of cards, result, color identity and format
     - Needs at least one of `cards`, `result`, `color_identity` and `format`
     - Cards, result, prerequisites, mana needed and steps of each combo
-    - Color identity, number of EDHREC decks and Spellbook's own power tag
+    - Color identity, number of EDHREC decks and the lowest official bracket, which can depend on a judgement call
     - Optional `color_identity` filter (e.g. `UB`, or `C` for colorless)
     - Optional `result`: words the result must contain (e.g. `infinite`, `infinite mana`)
     - Optional `max_cards` (e.g. `2` for two-card combos)
@@ -246,17 +246,19 @@ The name of each combo links to its Commander Spellbook page.
     - Combos the deck already contains, and combos one card short with the missing card named
     - One-card-short combos within the commanders' color identity are listed apart from those needing more colors
     - Optional `limit` per group (default 10, max 50); the rest is counted
-    - Lists the names Commander Spellbook does not recognize. Double-faced cards may be given by one face;
+    - Lists the names Scryfall does not know. Double-faced cards may be given by one face;
       Scryfall supplies the full name
+    - A card so new that Commander Spellbook lacks it is not reported
 
 3. **estimate_bracket** – Estimate a deck's Commander bracket
     - Takes the same deck arguments as `find_deck_combos`, including `deck_url`
     - Lowest official bracket the deck fits, by the limits Wizards announced on December 14, 2026
-    - Reasons: Game Changers, mass land denial, extra turns, banned cards and two-card combos
+    - Reasons: Game Changers, mass land denial, extra turns, banned cards and combos, such as two-card combos and locks
+    - Lists what the official rules leave to a judgement call, and the lowest bracket without any
     - Permanent fast mana among the Game Changers, by the cards the announcement lists:
       none in brackets 1-3, at most three in bracket 4
-    - Also shows Commander Spellbook's own tag (e.g. `Ruthless`), an older scale that is not an official bracket
-    - Optional `limit` for the combos shown (default 10, max 50); the rest is counted
+    - Optional `limit` for the combos and for the judgement calls shown (default 10, max 50); the rest is counted
+    - A card so new that Commander Spellbook lacks it is not rated
     - An automatic estimate from cards and combos, not an official rating
 
 ### Card tags (2 tools)
@@ -323,6 +325,7 @@ Volunteers maintain the tags, so they may be incomplete; the output says so.
     - Commander:
         - Optional `bracket` (1–5) to aim at; by default the lowest bracket the deck fits now,
           as `estimate_bracket` finds it
+        - Names the judgement calls of the lowest and of the target bracket
         - Stats: mana curve and average mana value, land count, lands that enter tapped,
           lands making each color against the colored pips, opening hand odds and the price
         - The chance to cast each commander on curve for the first time, without commander tax.

@@ -11,17 +11,24 @@ import (
 
 	"github.com/mark3labs/mcp-go/server"
 
+	"github.com/nathanmartins/mtg-mcp/v4/brackets"
 	"github.com/nathanmartins/mtg-mcp/v4/spellbook"
 )
 
-const testOracle = "Thassa's Oracle"
+// Card, paths and response field of the Commander Spellbook fixtures.
+const (
+	testOracle       = "Thassa's Oracle"
+	pathFindMyCombos = "/find-my-combos"
+	pathVariants     = "/variants/"
+	identityField    = "identity"
+)
 
 func TestHandleSearchCombos(t *testing.T) {
 	t.Parallel()
-	page := map[string]any{"count": 7, "results": []spellbook.Variant{{
-		ID:         "742-1295",
-		Uses:       []spellbook.CardUse{{Card: spellbook.NamedRef{Name: testOracle}, Quantity: 1}},
-		BracketTag: spellbook.TagRuthless,
+	page := map[string]any{countField: 7, resultsField: []spellbook.Variant{{
+		ID:      "742-1295",
+		Uses:    []spellbook.CardUse{{Card: spellbook.NamedRef{Name: testOracle}, Quantity: 1}},
+		Bracket: 4,
 	}}}
 	s := &Server{spellbook: &spellbook.Client{BaseURL: jsonServer(t, http.StatusOK, page)}}
 
@@ -32,7 +39,9 @@ func TestHandleSearchCombos(t *testing.T) {
 		t.Fatalf("unexpected failure: %v %s", err, resultText(t, res))
 	}
 	text := resultText(t, res)
-	for _, want := range []string{"# Combos with Thassa's Oracle\n", "Showing 1 of 7", "identity:** BU"} {
+	for _, want := range []string{
+		"# Combos with Thassa's Oracle\n", "Showing 1 of 7", "identity:** BU", "Lowest bracket: 4 (High-Power)",
+	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("output missing %q:\n%s", want, text)
 		}
@@ -157,33 +166,61 @@ func TestHandleSearchCombosRejectsBadArguments(t *testing.T) {
 	}
 }
 
-// spellbookServer emulates the deck endpoints: it recognizes only the given names, as the real
-// API does, and answers /find-my-combos with one combo included in the deck.
-func spellbookServer(t *testing.T, recognized ...string) *spellbook.Client {
+// estimateJSON answers like /estimate-bracket: the verdicts follow from the reasons.
+func estimateJSON(reasons ...spellbook.BracketReason) spellbook.Estimate {
+	estimate := spellbook.Estimate{Reasons: reasons}
+	for bracket := brackets.Min; bracket <= brackets.Max; bracket++ {
+		verdict := spellbook.VerdictAllowed
+		for _, reason := range reasons {
+			if slices.Contains(reason.NotAllowed, bracket) {
+				verdict = spellbook.VerdictNotAllowed
+				break
+			}
+			if slices.Contains(reason.JudgementCall, bracket) {
+				verdict = spellbook.VerdictJudgementCall
+			}
+		}
+		estimate.Verdicts = append(estimate.Verdicts, spellbook.BracketVerdict{Bracket: bracket, Verdict: verdict})
+	}
+	return estimate
+}
+
+// judgedCombo is a reason that leaves the combo of spellbookServer to a judgement call in brackets 1 to 3.
+func judgedCombo() spellbook.BracketReason {
+	return spellbook.BracketReason{
+		Rule: "contextual_two_card_combo", JudgementCall: []int{1, 2, 3}, Variants: []string{"1-2"},
+	}
+}
+
+// spellbookServer emulates the API for decks with one combo. The real API silently drops names it does
+// not know, so a request with any name but the known ones fails the test.
+func spellbookServer(t *testing.T, known []string, reasons ...spellbook.BracketReason) *spellbook.Client {
 	t.Helper()
+	combo := spellbook.Variant{
+		ID: "1-2", Identity: "U",
+		Uses: []spellbook.CardUse{{Card: spellbook.NamedRef{Name: testOracle}, Quantity: 1}},
+	}
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var deck spellbook.Deck
-		if err := json.UnmarshalRead(r.Body, &deck); err != nil {
-			t.Errorf("bad request body: %v", err)
+		if r.Method == http.MethodPost {
+			var deck spellbook.Deck
+			if err := json.UnmarshalRead(r.Body, &deck); err != nil {
+				t.Errorf("bad request body: %v", err)
+			}
+			for _, card := range slices.Concat(deck.Commanders, deck.Main) {
+				if !slices.Contains(known, card.Card) {
+					t.Errorf("%s was sent the unknown name %q", r.URL.Path, card.Card)
+				}
+			}
 		}
 		switch r.URL.Path {
 		case "/estimate-bracket":
-			cards := []map[string]any{}
-			for _, card := range slices.Concat(deck.Commanders, deck.Main) {
-				if slices.Contains(recognized, card.Card) {
-					cards = append(cards, map[string]any{
-						"card": map[string]string{"name": card.Card}, "quantity": card.Quantity,
-					})
-				}
-			}
-			encodeJSON(t, w, map[string]any{"bracketTag": "P", "cards": cards, "combos": []any{}})
-		case "/find-my-combos":
-			encodeJSON(t, w, map[string]any{"count": 1, "results": map[string]any{
-				"identity": "WUBG",
-				"included": []spellbook.Variant{{
-					ID: "1-2", Identity: "U", BracketTag: spellbook.TagPowerful,
-					Uses: []spellbook.CardUse{{Card: spellbook.NamedRef{Name: testOracle}, Quantity: 1}},
-				}},
+			encodeJSON(t, w, estimateJSON(reasons...))
+		case pathVariants:
+			encodeJSON(t, w, map[string]any{countField: 1, resultsField: []spellbook.Variant{combo}})
+		case pathFindMyCombos:
+			encodeJSON(t, w, map[string]any{countField: 1, resultsField: map[string]any{
+				identityField: "WUBG",
+				"included":    []spellbook.Variant{combo},
 			}})
 		default:
 			t.Errorf("unexpected request %s", r.URL.Path)
@@ -193,15 +230,33 @@ func spellbookServer(t *testing.T, recognized ...string) *spellbook.Client {
 	return &spellbook.Client{BaseURL: ts.URL}
 }
 
-// TestHandleFindDeckCombosResolvesDoubleFacedCards checks that a front-face name is retried
+// spellbookFixture knows Atraxa, Sol Ring and Thassa's Oracle, a Game Changer, on Scryfall.
+func spellbookFixture() *deckCheckFixture {
+	oracle := fixtureCard(testOracle, "Creature — Merfolk Wizard", "", []string{"U"}, testLegal)
+	oracle.GameChanger = true
+	return &deckCheckFixture{cards: map[string]*scryfallCardJSON{
+		strings.ToLower(testAtraxa): fixtureCard(
+			testAtraxa,
+			"Legendary Creature — Phyrexian Angel",
+			"",
+			nil,
+			testLegal,
+		),
+		strings.ToLower(testSolRing): fixtureCard(testSolRing, "Artifact", "", nil, testLegal),
+		strings.ToLower(testOracle):  oracle,
+	}}
+}
+
+// TestHandleFindDeckCombosResolvesDoubleFacedCards checks that a front-face name is sent
 // under the full name Scryfall supplies, and that a truly unknown name is reported.
 func TestHandleFindDeckCombosResolvesDoubleFacedCards(t *testing.T) {
 	t.Parallel()
 	delver := fixtureCard(testDelver+" // "+testInsectileAberration, "Creature", "", []string{"U"}, testLegal)
-	fixture := &deckCheckFixture{cards: map[string]*scryfallCardJSON{strings.ToLower(testDelver): delver}}
 	delver.CardFaces = []scryfallFaceJSON{{Name: testDelver}, {Name: testInsectileAberration}}
+	fixture := spellbookFixture()
+	fixture.cards[strings.ToLower(testDelver)] = delver
 	s := fixture.server(t)
-	s.spellbook = spellbookServer(t, testAtraxa, testOracle, delver.Name)
+	s.spellbook = spellbookServer(t, []string{testAtraxa, testOracle, delver.Name})
 
 	res, err := s.handleFindDeckCombos(t.Context(), toolRequest(map[string]any{
 		paramCommander: testAtraxa, argDecklist: "1 Thassa's Oracle\n1 Delver of Secrets\n1 " + testUnknownCard,
@@ -216,21 +271,42 @@ func TestHandleFindDeckCombosResolvesDoubleFacedCards(t *testing.T) {
 	}
 }
 
-// TestHandleFindDeckCombosWithoutScryfall checks that a failed Scryfall lookup leaves the names
-// reported as unrecognized rather than failing the call.
+// TestHandleFindDeckCombosWithoutScryfall checks that a failed Scryfall lookup fails the call: without it,
+// a misspelled name would go unnoticed.
 func TestHandleFindDeckCombosWithoutScryfall(t *testing.T) {
 	t.Parallel()
-	fixture := &deckCheckFixture{collectionStatus: http.StatusInternalServerError}
-	s := fixture.server(t)
-	s.spellbook = spellbookServer(t, testAtraxa, testOracle)
+	s := (&deckCheckFixture{collectionStatus: http.StatusInternalServerError}).server(t)
+	s.spellbook = spellbookServer(t, nil)
 	res, err := s.handleFindDeckCombos(t.Context(), toolRequest(map[string]any{
-		paramCommander: testAtraxa, argDecklist: "1 Thassa's Oracle\n1 Delver of Secrets",
+		paramCommander: testAtraxa, argDecklist: testDecklistSolRing,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := resultText(t, res); !res.IsError || !strings.Contains(text, "check the card names") {
+		t.Errorf("result = %q (error %v), want an error about the card names", text, res.IsError)
+	}
+}
+
+// TestHandleFindDeckCombosRequests checks that finding combos does not depend on the bracket estimate.
+func TestHandleFindDeckCombosRequests(t *testing.T) {
+	t.Parallel()
+	var paths []string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		encodeJSON(t, w, map[string]any{countField: 0, resultsField: map[string]any{identityField: "WUBG"}})
+	}))
+	t.Cleanup(ts.Close)
+	s := spellbookFixture().server(t)
+	s.spellbook = &spellbook.Client{BaseURL: ts.URL}
+	res, err := s.handleFindDeckCombos(t.Context(), toolRequest(map[string]any{
+		paramCommander: testAtraxa, argDecklist: testDecklistSolRing,
 	}))
 	if err != nil || res.IsError {
 		t.Fatalf("unexpected failure: %v %s", err, resultText(t, res))
 	}
-	if text := resultText(t, res); !strings.Contains(text, "- "+testDelver+"\n") {
-		t.Errorf("output does not report the unresolved name:\n%s", text)
+	if want := []string{pathFindMyCombos, pathFindMyCombos}; !slices.Equal(paths, want) {
+		t.Errorf("requests = %q, want %q", paths, want)
 	}
 }
 
@@ -243,7 +319,7 @@ func TestHandleFindDeckCombosRejectsBadArguments(t *testing.T) {
 	}
 	fixture := &deckCheckFixture{}
 	s := fixture.server(t)
-	s.spellbook = spellbookServer(t, testSolRing)
+	s.spellbook = spellbookServer(t, nil)
 	for name, tt := range map[string]struct {
 		args map[string]any
 		want string
@@ -254,7 +330,7 @@ func TestHandleFindDeckCombosRejectsBadArguments(t *testing.T) {
 		"empty decklist":    {deck(map[string]any{argDecklist: "\n"}), "no card names"},
 		"wrong partner":     {deck(map[string]any{paramPartner: 1.0}), paramPartner},
 		"zero limit":        {deck(map[string]any{argLimit: 0.0}), argLimit},
-		"unknown commander": {deck(nil), "commander not recognized by Commander Spellbook"},
+		"unknown commander": {deck(nil), "commander not found on Scryfall"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -271,20 +347,18 @@ func TestHandleFindDeckCombosRejectsBadArguments(t *testing.T) {
 
 func TestHandleEstimateBracket(t *testing.T) {
 	t.Parallel()
-	s := (&deckCheckFixture{}).server(t)
-	s.spellbook = spellbookServer(t, testAtraxa, testSolRing)
+	s := spellbookFixture().server(t)
+	s.spellbook = spellbookServer(t, []string{testAtraxa, testSolRing, testOracle}, judgedCombo())
 	res, err := s.handleEstimateBracket(t.Context(), toolRequest(map[string]any{
-		paramCommander: testAtraxa, argDecklist: "1 Sol Ring\n1 " + testUnknownCard,
+		paramCommander: testAtraxa, argDecklist: "1 Sol Ring\n1 Thassa's Oracle\n1 " + testUnknownCard,
 	}))
 	if err != nil || res.IsError {
 		t.Fatalf("unexpected failure: %v %s", err, resultText(t, res))
 	}
-	text := resultText(t, res)
-	for _, want := range []string{"checked here:** 1 (Exhibition)", "own tag:** Powerful", "**Cards rated:** 2", "- " + testUnknownCard} {
-		if !strings.Contains(text, want) {
-			t.Errorf("output missing %q:\n%s", want, text)
-		}
-	}
+	assertContainsAll(t, resultText(t, res),
+		"bracket:** 1 (Exhibition), if your table agrees on 1 judgement call\n",
+		"**Without judgement calls:** 4 (High-Power)", "**Cards sent:** 3", "- "+testUnknownCard,
+		"- contextual two-card combo: [Thassa's Oracle](", "**Game Changers (1):** Thassa's Oracle")
 
 	for name, args := range map[string]map[string]any{
 		"bad limit":         {paramCommander: testAtraxa, argDecklist: testDecklistSolRing, argLimit: -1.0},
@@ -293,6 +367,82 @@ func TestHandleEstimateBracket(t *testing.T) {
 		if res, err = s.handleEstimateBracket(t.Context(), toolRequest(args)); err != nil || !res.IsError {
 			t.Errorf("%s: want an error result, got %v", name, err)
 		}
+	}
+}
+
+// TestHandleEstimateBracketNamesShownCombos checks that the names of exactly the combos within limit are
+// looked up, by their IDs.
+func TestHandleEstimateBracketNamesShownCombos(t *testing.T) {
+	t.Parallel()
+	for limit, want := range map[float64]string{1: "sid:1-1", 2: "sid:1-1 or sid:2-2"} {
+		var queries []string
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == pathVariants {
+				queries = append(queries, r.URL.Query().Get("q"))
+				encodeJSON(t, w, map[string]any{countField: 0, resultsField: []spellbook.Variant{}})
+				return
+			}
+			encodeJSON(t, w, estimateJSON(spellbook.BracketReason{
+				Rule: "two_card_combo", NotAllowed: []int{1, 2, 3}, Variants: []string{"1-1", "2-2", "3-3"},
+			}))
+		}))
+		t.Cleanup(ts.Close)
+		s := spellbookFixture().server(t)
+		s.spellbook = &spellbook.Client{BaseURL: ts.URL}
+		res, err := s.handleEstimateBracket(t.Context(), toolRequest(map[string]any{
+			paramCommander: testAtraxa, argDecklist: testDecklistSolRing, argLimit: limit,
+		}))
+		if err != nil || res.IsError {
+			t.Fatalf("unexpected failure: %v %s", err, resultText(t, res))
+		}
+		if !slices.Equal(queries, []string{want}) {
+			t.Errorf("limit %v: queries = %q, want only %q", limit, queries, want)
+		}
+	}
+}
+
+// TestHandleEstimateBracketWithoutComboNames checks that the estimate survives a failed lookup of the
+// combos, which are then linked by their IDs.
+func TestHandleEstimateBracketWithoutComboNames(t *testing.T) {
+	t.Parallel()
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == pathVariants {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		encodeJSON(t, w, estimateJSON(judgedCombo()))
+	}))
+	t.Cleanup(ts.Close)
+	s := spellbookFixture().server(t)
+	s.spellbook = &spellbook.Client{BaseURL: ts.URL}
+	res, err := s.handleEstimateBracket(t.Context(), toolRequest(map[string]any{
+		paramCommander: testAtraxa, argDecklist: testDecklistSolRing,
+	}))
+	if err != nil || res.IsError {
+		t.Fatalf("unexpected failure: %v %s", err, resultText(t, res))
+	}
+	assertContainsAll(
+		t,
+		resultText(t, res),
+		"1 (Exhibition), if",
+		"[combo 1-2](https://commanderspellbook.com/combo/1-2/)",
+	)
+}
+
+// TestHandleEstimateBracketUnexpectedFormat checks that a response in another format is an error and not
+// a deck of bracket 1.
+func TestHandleEstimateBracketUnexpectedFormat(t *testing.T) {
+	t.Parallel()
+	s := spellbookFixture().server(t)
+	s.spellbook = &spellbook.Client{BaseURL: jsonServer(t, http.StatusOK, map[string]any{"bracketTag": "R"})}
+	res, err := s.handleEstimateBracket(t.Context(), toolRequest(map[string]any{
+		paramCommander: testAtraxa, argDecklist: testDecklistSolRing,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := resultText(t, res); !res.IsError || !strings.Contains(text, "unexpected response format") {
+		t.Errorf("result = %q (error %v), want an error about the format", text, res.IsError)
 	}
 }
 

@@ -3,6 +3,7 @@ package spellbook
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -10,237 +11,268 @@ import (
 	"github.com/nathanmartins/mtg-mcp/v4/httpx"
 )
 
-// Estimate is the API's classification of a deck. Cards lists every card of the deck the API
-// recognized, commanders included.
-type Estimate struct {
-	BracketTag BracketTag        `json:"bracketTag"`
-	Cards      []ClassifiedCard  `json:"cards"`
-	Combos     []ClassifiedCombo `json:"combos"`
-}
+// ErrUnexpectedFormat reports a response that lacks the documented fields. Without this check, a changed
+// API would look like a deck with nothing against it.
+var ErrUnexpectedFormat = errors.New("unexpected response format from the Commander Spellbook API")
 
-// ClassifiedCard is a deck card the API recognized, under its full name.
-type ClassifiedCard struct {
-	Card           NamedRef `json:"card"`
-	Quantity       int      `json:"quantity"`
-	Banned         bool     `json:"banned"`
-	GameChanger    bool     `json:"gameChanger"`
-	MassLandDenial bool     `json:"massLandDenial"`
-	ExtraTurn      bool     `json:"extraTurn"`
-}
+// Verdict is what the official rules say about a deck in one bracket.
+type Verdict string
 
-// ClassifiedCombo is a combo the deck contains, with the traits the estimate is based on.
-type ClassifiedCombo struct {
-	Combo Variant `json:"combo"`
-	// Relevant means the combo ends the game; BorderlineRelevant also covers strong results
-	// that do not end it by themselves.
-	Relevant           bool `json:"relevant"`
-	BorderlineRelevant bool `json:"borderlineRelevant"`
-	// DefinitelyTwoCard and ArguablyTwoCard count cards besides the commanders.
-	DefinitelyTwoCard bool `json:"definitelyTwoCard"`
-	ArguablyTwoCard   bool `json:"arguablyTwoCard"`
-	// Speed grows as the mana needed shrinks: 4 and up is at most four mana.
-	Speed                int  `json:"speed"`
-	MassLandDenial       bool `json:"massLandDenial"`
-	ExtraTurn            bool `json:"extraTurn"`
-	Lock                 bool `json:"lock"`
-	SkipTurns            bool `json:"skipTurns"`
-	ControlAllOpponents  bool `json:"controlAllOpponents"`
-	ControlSomeOpponents bool `json:"controlSomeOpponents"`
-}
-
-// The Speed values that Commander Spellbook's rules distinguish.
+// The verdicts, from best to worst.
 const (
-	speedFast   = 4
-	speedMedium = 3
-	speedSlow   = 2
+	VerdictAllowed       Verdict = "allowed"
+	VerdictJudgementCall Verdict = "judgement_call"
+	VerdictNotAllowed    Verdict = "not_allowed"
 )
 
-// pushesTo returns the tag this combo alone gives the deck. The API sends only the traits and
-// the overall tag, so this repeats the combo rules of estimate_bracket in
-// backend/spellbook/models/variant.py of github.com/SpaceCowMedia/commander-spellbook-backend.
-// It explains the estimate; the estimate itself always comes from the API.
-func (c *ClassifiedCombo) pushesTo() BracketTag {
-	endsGameWithTwo := c.Relevant && c.DefinitelyTwoCard
-	switch {
-	case c.ExtraTurn, c.MassLandDenial, c.ControlAllOpponents, c.Speed >= speedFast && endsGameWithTwo:
-		return TagRuthless
-	case c.Lock, c.SkipTurns, c.ControlSomeOpponents,
-		c.Speed >= speedFast && (c.Relevant && c.ArguablyTwoCard || c.BorderlineRelevant && c.DefinitelyTwoCard):
-		return TagSpicy
-	case c.Speed >= speedMedium && endsGameWithTwo:
-		return TagPowerful
-	case c.Speed >= speedMedium && c.BorderlineRelevant && c.ArguablyTwoCard:
-		return TagOddball
-	case c.Speed >= speedSlow && endsGameWithTwo:
-		return TagCore
-	default:
-		return TagExhibition
-	}
+// The rules that need more than a label. The API has others, and new ones may come.
+const (
+	ruleBannedCards         = "banned_cards"
+	ruleGameChangers        = "game_changers"
+	ruleManyGameChangers    = "many_game_changers"
+	ruleTooManyGameChangers = "too_many_game_changers"
+	ruleFastMana            = "fast_mana_game_changers"
+	ruleTooMuchFastMana     = "too_many_fast_mana_game_changers"
+	ruleExtraTurnCards      = "extra_turn_cards"
+
+	labelGameChangers = "Game Changers"
+)
+
+// Estimate is the API's verdict on a deck in each bracket, with the reasons.
+type Estimate struct {
+	// Bracket is the lowest bracket that is allowed or a judgement call, banned cards included, or 0.
+	Bracket  int              `json:"bracket"`
+	Verdicts []BracketVerdict `json:"verdicts"`
+	Reasons  []BracketReason  `json:"reasons"`
 }
 
-// traits describes in words what the combo was classified by.
-func (c *ClassifiedCombo) traits() string {
-	var traits []string
-	add := func(applies bool, trait string) {
-		if applies {
-			traits = append(traits, trait)
-		}
-	}
-	add(c.Speed >= speedFast, "fast")
-	add(c.Speed == speedMedium, "medium speed")
-	add(c.Speed < speedMedium, "slow")
-	add(c.DefinitelyTwoCard, "two cards besides any commander")
-	add(c.ArguablyTwoCard && !c.DefinitelyTwoCard, "arguably two cards besides any commander")
-	add(c.Relevant, "ends the game")
-	add(c.BorderlineRelevant && !c.Relevant, "strong result")
-	add(c.ExtraTurn, "extra turns")
-	add(c.MassLandDenial, "mass land denial")
-	add(c.Lock, "locks opponents out")
-	add(c.SkipTurns, "skips turns")
-	add(c.ControlAllOpponents, "controls all opponents")
-	add(c.ControlSomeOpponents && !c.ControlAllOpponents, "controls some opponents")
-	return strings.Join(traits, ", ")
+// BracketVerdict is the verdict on one bracket.
+type BracketVerdict struct {
+	Bracket int     `json:"bracket"`
+	Verdict Verdict `json:"verdict"`
 }
 
-// EstimateBracket classifies a deck. The API silently drops names it does not know, so check
-// Unrecognized before relying on the result.
+// BracketReason is a rule that a deck triggers, with the brackets it rules out and those it leaves to a
+// judgement call. It names cards, combos by their IDs, or both; a rule might be about neither.
+type BracketReason struct {
+	Rule          string   `json:"rule"`
+	NotAllowed    []int    `json:"notAllowed"`
+	JudgementCall []int    `json:"judgementCall"`
+	Cards         []string `json:"cards"`
+	Variants      []string `json:"variants"`
+}
+
+// DeckDetails is what the reasons leave out: the combos behind the IDs, and all Game Changers of the deck.
+// With fast mana among up to three Game Changers, the API names only the fast mana.
+type DeckDetails struct {
+	Combos       []Variant
+	GameChangers []string
+}
+
+// EstimateBracket asks for the verdict on a deck. The API silently drops names it does not know, so check
+// them first, and name double-faced cards in full.
 func (c *Client) EstimateBracket(ctx context.Context, deck Deck) (*Estimate, error) {
 	var estimate Estimate
 	err := httpx.PostJSON(ctx, httpx.APIClient(), c.BaseURL+"/estimate-bracket", sourceName, deck, &estimate)
 	if err != nil {
 		return nil, err
 	}
+	if err = estimate.check(); err != nil {
+		return nil, err
+	}
 	return &estimate, nil
 }
 
-// Unrecognized returns the names in deck that the API dropped from the estimate.
-func (e *Estimate) Unrecognized(deck Deck) []string {
-	known := make(map[string]bool, len(e.Cards))
-	for _, card := range e.Cards {
-		known[foldName(card.Card.Name)] = true
+// check makes sure that there is one verdict per bracket and that the reasons explain it.
+func (e *Estimate) check() error {
+	if len(e.Verdicts) != bracketUnlimited {
+		return fmt.Errorf("%w: %d bracket verdicts instead of %d",
+			ErrUnexpectedFormat, len(e.Verdicts), bracketUnlimited)
 	}
-	var unknown []string
-	for _, card := range slices.Concat(deck.Commanders, deck.Main) {
-		if !known[foldName(card.Card)] {
-			unknown = append(unknown, card.Card)
+	for bracket := bracketExhibition; bracket <= bracketUnlimited; bracket++ {
+		index := slices.IndexFunc(e.Verdicts, func(v BracketVerdict) bool { return v.Bracket == bracket })
+		if index < 0 {
+			return fmt.Errorf("%w: no verdict on bracket %d", ErrUnexpectedFormat, bracket)
+		}
+		if given, want := e.Verdicts[index].Verdict, e.verdict(bracket, everyReason); given != want {
+			return fmt.Errorf("%w: verdict %q on bracket %d, but its reasons mean %q",
+				ErrUnexpectedFormat, given, bracket, want)
 		}
 	}
-	return unknown
+	return nil
 }
 
-// FormatEstimate renders a deck's bracket estimate as Markdown: the lowest official bracket whose
-// limits the deck meets, the cards and combos behind it, and Commander Spellbook's own tag. It
-// shows up to limit combos. unknown lists the decklist names the API did not recognize.
-func FormatEstimate(estimate *Estimate, deck Deck, unknown []string, limit int) string {
-	gameChangers := estimate.count(isGameChanger)
-	gameChangersAllow := gameChangerBracket(gameChangers)
-	extraTurnsAllow := extraTurnBracket(estimate.count(isExtraTurn))
-	lowest := estimate.LowestBracket()
+func everyReason(*BracketReason) bool { return true }
 
-	var out strings.Builder
-	_, _ = fmt.Fprintf(&out, "# Bracket estimate for the %s deck\n\n", deck.commanderNames())
-	if estimate.count(isBanned) > 0 {
-		out.WriteString("**Official brackets:** none, the deck has cards that are not legal in Commander\n")
-	} else {
-		_, _ = fmt.Fprintf(&out, "**Lowest official bracket by the limits checked here:** %s\n",
-			officialBracketName(lowest))
-	}
-	_, _ = fmt.Fprintf(&out, "**Commander Spellbook's own tag:** %s (an older scale, not an official bracket)\n",
-		estimate.BracketTag.Label())
-	_, _ = fmt.Fprintf(&out, "**Cards rated:** %d, commanders included\n",
-		estimate.count(func(ClassifiedCard) bool { return true }))
-	writeUnrecognized(&out, unknown)
+func exceptBanned(reason *BracketReason) bool { return reason.Rule != ruleBannedCards }
 
-	_, _ = fmt.Fprintf(&out, "\n## Cards measured against the official limits of %s\n\n", officialRulesDate)
-	if !slices.ContainsFunc(estimate.Cards, func(card ClassifiedCard) bool {
-		return card.Banned || card.GameChanger || card.MassLandDenial || card.ExtraTurn
-	}) {
-		out.WriteString("None of the cards count towards a limit.\n")
-	}
-	estimate.writeCards(&out, "Banned or not legal in Commander", "no bracket allows them", isBanned)
-	estimate.writeCards(&out, "Game Changers", fmt.Sprintf(
-		"lowest bracket %d; none in 1-2, up to 3 in bracket 3, up to 6 in bracket 4", gameChangersAllow), isGameChanger)
-	estimate.writeCards(&out, "Permanent fast mana among the Game Changers", fmt.Sprintf(
-		"lowest bracket %d; none in 1-3, up to 3 in bracket 4", fastManaBracket(estimate.count(isFastMana))),
-		isFastMana)
-	estimate.writeCards(&out, "Mass land denial", "only bracket 5 allows it", isLandDenial)
-	estimate.writeCards(&out, "Extra turns", fmt.Sprintf(
-		"lowest bracket %d; brackets 1-3 expect no plan to take more than one, as a rule of thumb one card",
-		extraTurnsAllow), isExtraTurn)
-
-	estimate.writeCombos(&out, limit)
-
-	_, _ = fmt.Fprintf(&out, "\n*This is an estimate, not an official rating. It compares cards and combos known to "+
-		"Commander Spellbook with the limits Wizards of the Coast announced on %s. Brackets describe the "+
-		"game a deck is built for, so its speed and intent can put it elsewhere. Official brackets: "+
-		"1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, 5 Unlimited.*\n", officialRulesDate)
-	return out.String()
-}
-
-// count adds up the copies of the cards with a trait.
-func (e *Estimate) count(has func(ClassifiedCard) bool) int {
-	total := 0
-	for _, card := range e.Cards {
-		if has(card) {
-			total += card.Quantity
+// verdict is the worst verdict on a bracket among the reasons that count.
+func (e *Estimate) verdict(bracket int, counts func(*BracketReason) bool) Verdict {
+	worst := VerdictAllowed
+	for i := range e.Reasons {
+		reason := &e.Reasons[i]
+		switch {
+		case !counts(reason):
+		case slices.Contains(reason.NotAllowed, bracket):
+			return VerdictNotAllowed
+		case slices.Contains(reason.JudgementCall, bracket):
+			worst = VerdictJudgementCall
 		}
 	}
-	return total
+	return worst
 }
 
-// writeCards lists the cards with a trait, if there are any.
-func (e *Estimate) writeCards(out *strings.Builder, trait, rule string, has func(ClassifiedCard) bool) {
-	var names []string
-	for _, card := range e.Cards {
-		if has(card) {
-			names = append(names, withQuantity(card.Card.Name, card.Quantity))
+// lowest returns the lowest bracket with one of the given verdicts, banned cards aside, or 0.
+func (e *Estimate) lowest(accepted ...Verdict) int {
+	for bracket := bracketExhibition; bracket <= bracketUnlimited; bracket++ {
+		if slices.Contains(accepted, e.verdict(bracket, exceptBanned)) {
+			return bracket
 		}
 	}
-	if len(names) == 0 {
-		return
-	}
-	slices.Sort(names)
-	_, _ = fmt.Fprintf(out, "- **%s (%d):** %s\n  - %s\n", trait, e.count(has), strings.Join(names, "; "), rule)
+	return 0
 }
 
-// writeCombos lists the combos that an official limit or Commander Spellbook's tag depends on,
-// those that demand the highest official bracket first.
-func (e *Estimate) writeCombos(out *strings.Builder, limit int) {
-	var relevant []ClassifiedCombo
-	for i := range e.Combos {
-		if bracket, _ := e.Combos[i].officialBracket(); bracket > bracketExhibition ||
-			e.Combos[i].pushesTo() != TagExhibition {
-			relevant = append(relevant, e.Combos[i])
+// LowestBracket returns the lowest official bracket that allows the deck or leaves it to a judgement call
+// (see JudgementCalls), or 0 if every bracket rules the deck out. Banned cards are left out; see Excess.
+func (e *Estimate) LowestBracket() int {
+	return e.lowest(VerdictAllowed, VerdictJudgementCall)
+}
+
+// JudgementCalls describes what the official rules leave to the players in a bracket.
+func (e *Estimate) JudgementCalls(bracket int, details DeckDetails) []string {
+	var calls []string
+	for i := range e.Reasons {
+		reason := &e.Reasons[i]
+		if !reason.judges(bracket) || reason.onlyCombos() {
+			continue
+		}
+		call := ruleLabel(reason.Rule)
+		if len(reason.Cards) > 0 {
+			call += ": " + strings.Join(reason.Cards, ", ")
+		}
+		calls = append(calls, call)
+	}
+	for _, finding := range e.judgedCombos(bracket) {
+		calls = append(calls, finding.labels()+": "+details.link(finding.id))
+	}
+	return calls
+}
+
+func (r *BracketReason) judges(bracket int) bool { return slices.Contains(r.JudgementCall, bracket) }
+
+func (r *BracketReason) rulesOut(bracket int) bool { return slices.Contains(r.NotAllowed, bracket) }
+
+// onlyCombos reports whether listing the combos of the reason says it all.
+func (r *BracketReason) onlyCombos() bool { return len(r.Cards) == 0 && len(r.Variants) > 0 }
+
+// ruleLabel names a rule in words. A rule that is new in the API shows under its own name.
+func ruleLabel(rule string) string {
+	labels := map[string]string{
+		ruleBannedCards:                      "not legal in Commander",
+		ruleGameChangers:                     labelGameChangers,
+		ruleManyGameChangers:                 labelGameChangers,
+		ruleTooManyGameChangers:              labelGameChangers,
+		ruleFastMana:                         "permanent fast mana Game Changers",
+		ruleTooMuchFastMana:                  "permanent fast mana Game Changers",
+		ruleExtraTurnCards:                   "extra-turn cards",
+		"contextual_two_card_combo":          "contextual two-card combo",
+		"three_card_combo_with_commander":    "three-card combo with the commander",
+		"three_card_combo_with_library_card": "three-card combo with a card in the library",
+		"two_card_combo":                     "two-card combo",
+	}
+	if label, ok := labels[rule]; ok {
+		return label
+	}
+	return strings.ReplaceAll(rule, "_", " ")
+}
+
+// comboFinding is a combo with the reasons that name it.
+type comboFinding struct {
+	id      string
+	reasons []*BracketReason
+}
+
+func (f *comboFinding) labels() string {
+	labels := make([]string, len(f.reasons))
+	for i, reason := range f.reasons {
+		labels[i] = ruleLabel(reason.Rule)
+	}
+	return strings.Join(labels, ", ")
+}
+
+// highestRuledOut returns the highest bracket the combo rules out, or 0.
+func (f *comboFinding) highestRuledOut() int {
+	highest := 0
+	for _, reason := range f.reasons {
+		for _, bracket := range reason.NotAllowed {
+			highest = max(highest, bracket)
 		}
 	}
-	strongestFirst := []BracketTag{TagRuthless, TagSpicy, TagPowerful, TagOddball, TagCore, TagExhibition}
-	slices.SortStableFunc(relevant, func(a, b ClassifiedCombo) int {
-		bracketA, _ := a.officialBracket()
-		bracketB, _ := b.officialBracket()
-		return cmp.Or(
-			cmp.Compare(bracketB, bracketA),
-			cmp.Compare(slices.Index(strongestFirst, a.pushesTo()), slices.Index(strongestFirst, b.pushesTo())),
-			cmp.Compare(b.Combo.Popularity, a.Combo.Popularity),
-		)
+	return highest
+}
+
+// combosWith groups the reasons that apply by the combos they name, in the API's order.
+func (e *Estimate) combosWith(applies func(*BracketReason) bool) []comboFinding {
+	position := map[string]int{}
+	var findings []comboFinding
+	for i := range e.Reasons {
+		reason := &e.Reasons[i]
+		if !applies(reason) {
+			continue
+		}
+		for _, id := range reason.Variants {
+			index, seen := position[id]
+			if !seen {
+				index = len(findings)
+				position[id] = index
+				findings = append(findings, comboFinding{id: id})
+			}
+			findings[index].reasons = append(findings[index].reasons, reason)
+		}
+	}
+	return findings
+}
+
+func (e *Estimate) judgedCombos(bracket int) []comboFinding {
+	return e.combosWith(func(reason *BracketReason) bool { return reason.judges(bracket) })
+}
+
+// combos lists every combo the reasons name, those that rule out the highest brackets first.
+func (e *Estimate) combos() []comboFinding {
+	findings := e.combosWith(everyReason)
+	slices.SortStableFunc(findings, func(a, b comboFinding) int {
+		return cmp.Compare(b.highestRuledOut(), a.highestRuledOut())
 	})
+	return findings
+}
 
-	_, _ = fmt.Fprintf(out, "\n## Combos that matter (%d of %d in the deck)\n\n", len(relevant), len(e.Combos))
-	if len(relevant) == 0 {
-		out.WriteString("None.\n")
-		return
-	}
-	out.WriteString("Brackets 1-3 rule out intended two-card combos; brackets 4 and 5 allow them.\n\n")
-	for i := range relevant[:min(limit, len(relevant))] {
-		combo := &relevant[i]
-		official := "no limit checked here applies"
-		if bracket, reason := combo.officialBracket(); bracket > bracketExhibition {
-			official = fmt.Sprintf("lowest bracket %d, %s", bracket, reason)
+// ComboIDs returns the IDs of the combos that FormatEstimate shows with the same limit, which applies to
+// the judgement calls and to the list of combos separately.
+func (e *Estimate) ComboIDs(limit int) []string {
+	var ids []string
+	for _, findings := range [][]comboFinding{e.combos(), e.judgedCombos(e.LowestBracket())} {
+		for _, finding := range findings[:min(limit, len(findings))] {
+			if !slices.Contains(ids, finding.id) {
+				ids = append(ids, finding.id)
+			}
 		}
-		_, _ = fmt.Fprintf(out, "%d. **%s**\n   - Official: %s\n   - Spellbook: %s (%s)\n   - Result: %s\n",
-			i+1, combo.Combo.LinkedName(), official, combo.pushesTo().Label(), combo.traits(),
-			combo.Combo.Results())
 	}
-	if rest := len(relevant) - limit; rest > 0 {
-		_, _ = fmt.Fprintf(out, "\n%d more not shown (raise limit, max %d).\n", rest, MaxDeckLimit)
+	return ids
+}
+
+func (d *DeckDetails) combo(id string) *Variant {
+	for i := range d.Combos {
+		if d.Combos[i].ID == id {
+			return &d.Combos[i]
+		}
 	}
+	return nil
+}
+
+// link renders a combo as a link to its page, under its ID if the details lack it.
+func (d *DeckDetails) link(id string) string {
+	if combo := d.combo(id); combo != nil {
+		return combo.LinkedName()
+	}
+	return fmt.Sprintf("[combo %s](%s%s/)", id, comboPageURL, id)
 }

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/nathanmartins/mtg-mcp/v4/cardlookup"
 	"github.com/nathanmartins/mtg-mcp/v4/httpx"
 )
 
@@ -49,13 +50,13 @@ func NewDeck(commanders, main []string) (Deck, error) {
 	deck := Deck{Commanders: []DeckCard{}, Main: []DeckCard{}}
 	seen := make(map[string]int)
 	for _, name := range commanders {
-		if key := foldName(name); key != "" && seen[key] == 0 {
+		if key := cardlookup.Fold(name); key != "" && seen[key] == 0 {
 			seen[key] = -1
 			deck.Commanders = append(deck.Commanders, DeckCard{Card: strings.TrimSpace(name), Quantity: 1})
 		}
 	}
 	for _, name := range main {
-		key := foldName(name)
+		key := cardlookup.Fold(name)
 		switch position := seen[key]; {
 		case key == "" || position < 0:
 		case position > 0:
@@ -70,17 +71,6 @@ func NewDeck(commanders, main []string) (Deck, error) {
 			ErrDeckTooLarge, len(deck.Main), maxDeckCards)
 	}
 	return deck, nil
-}
-
-// foldName normalizes a card name the way the API matches it: ignoring case and accents, with
-// ligatures spelled out.
-func foldName(name string) string {
-	return strings.NewReplacer(
-		"à", "a", "á", "a", "â", "a", "ã", "a", "ä", "a", "å", "a", "æ", "ae",
-		"ç", "c", "è", "e", "é", "e", "ê", "e", "ë", "e", "ì", "i", "í", "i", "î", "i", "ï", "i",
-		"ñ", "n", "ò", "o", "ó", "o", "ô", "o", "õ", "o", "ö", "o", "ø", "o", "œ", "oe",
-		"ù", "u", "ú", "u", "û", "u", "ü", "u", "ý", "y", "ÿ", "y", "’", "'",
-	).Replace(strings.ToLower(strings.TrimSpace(name)))
 }
 
 // DeckCombo is a combo and, unless the deck contains it fully, what the deck lacks for it.
@@ -134,32 +124,27 @@ func (r *findResults) otherCommander() int {
 	return len(r.IncludedOther) + len(r.AlmostOther) + len(r.AlmostOffColorAndOther)
 }
 
-// FindDeckCombos finds the combos in deck and those one card short. owned is the deck as the
-// API recognized it (Estimate.Cards), from which the missing card is worked out.
+// FindDeckCombos finds the combos in deck and those one card short. deck must name double-faced cards
+// in full, as "Front // Back", or the API does not find them.
 //
 // The API groups by the colors of the whole decklist, so a single off-color card would make
 // off-color combos look playable. The groups are therefore rebuilt from the commanders' own
 // identity, which takes one extra request.
-func (c *Client) FindDeckCombos(ctx context.Context, deck Deck, owned []ClassifiedCard) (*DeckCombos, error) {
+func (c *Client) FindDeckCombos(ctx context.Context, deck Deck) (*DeckCombos, error) {
 	commandersOnly := Deck{Commanders: deck.Commanders, Main: []DeckCard{}}
 	first, err := c.findPage(ctx, commandersOnly, 0, 1)
 	if err != nil {
 		return nil, err
 	}
-	return c.FindDeckCombosWithin(ctx, deck, owned, first.Results.Identity)
+	return c.FindDeckCombosWithin(ctx, deck, first.Results.Identity)
 }
 
 // FindDeckCombosWithin is FindDeckCombos for a caller that knows the commanders' color identity, as
 // WUBRG letters or "C" for colorless. It saves the request that asks the API for it.
-func (c *Client) FindDeckCombosWithin(
-	ctx context.Context,
-	deck Deck,
-	owned []ClassifiedCard,
-	identity string,
-) (*DeckCombos, error) {
-	have := make(map[string]int, len(owned))
-	for _, card := range owned {
-		have[card.Card.Name] += card.Quantity
+func (c *Client) FindDeckCombosWithin(ctx context.Context, deck Deck, identity string) (*DeckCombos, error) {
+	have := make(map[string]int, len(deck.Commanders)+len(deck.Main))
+	for _, card := range slices.Concat(deck.Commanders, deck.Main) {
+		have[cardlookup.Fold(card.Card)] += card.Quantity
 	}
 
 	combos := &DeckCombos{Identity: identity}
@@ -214,13 +199,14 @@ func (d *DeckCombos) add(results *findResults, have map[string]int) {
 	d.OtherCommander += results.otherCommander()
 }
 
-// missingFrom names the one thing a deck lacks for the combo. When it has every named card,
+// missingFrom names the one thing a deck lacks for the combo. have counts the deck's cards by their
+// folded names. When it has every named card,
 // what is missing is a card of one of the required kinds; with several kinds the API does not
 // say which one.
 func (v *Variant) missingFrom(have map[string]int) string {
 	for i := range v.Uses {
 		use := &v.Uses[i]
-		if owned := have[use.Card.Name]; owned < use.Quantity {
+		if owned := have[cardlookup.Fold(use.Card.Name)]; owned < use.Quantity {
 			return withQuantity(use.Card.Name, use.Quantity-owned)
 		}
 	}
