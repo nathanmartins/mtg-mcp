@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/nathanmartins/mtg-mcp/v4/cardlookup"
 )
 
 func mustDeck(t *testing.T, commanders, main []string) Deck {
@@ -130,12 +132,10 @@ func TestFindDeckCombosGroupsAcrossPages(t *testing.T) {
 		},
 	}
 	client := findServer(t, 7, func(offset int) findResults { return pages[offset] })
-	deck := mustDeck(t, []string{testCommander}, []string{testOracle, testConsultation})
-	owned := []ClassifiedCard{
-		{Card: NamedRef{Name: testOracle}, Quantity: 1}, {Card: NamedRef{Name: testConsultation}, Quantity: 1},
-	}
+	// Typed differently, the card must still count as owned.
+	deck := mustDeck(t, []string{testCommander}, []string{"thassa’s oracle", testConsultation})
 
-	combos, err := client.FindDeckCombos(t.Context(), deck, owned)
+	combos, err := client.FindDeckCombos(t.Context(), deck)
 	if err != nil {
 		t.Fatalf("FindDeckCombos() error = %v", err)
 	}
@@ -181,7 +181,7 @@ func TestFindDeckCombosDisclosesTheRequestCap(t *testing.T) {
 		return findResults{AlmostIncluded: []Variant{deckCombo("x", "U", 1, testOracle)}}
 	})
 	deck := mustDeck(t, []string{testCommander}, []string{testIsland})
-	combos, err := client.FindDeckCombos(t.Context(), deck, nil)
+	combos, err := client.FindDeckCombos(t.Context(), deck)
 	if err != nil {
 		t.Fatalf("FindDeckCombos() error = %v", err)
 	}
@@ -196,7 +196,7 @@ func TestFindDeckCombosDisclosesTheRequestCap(t *testing.T) {
 func TestFindDeckCombosReportsUpstreamFailure(t *testing.T) {
 	t.Parallel()
 	client := &Client{BaseURL: "http://127.0.0.1:1"}
-	if _, err := client.FindDeckCombos(t.Context(), Deck{}, nil); err == nil {
+	if _, err := client.FindDeckCombos(t.Context(), Deck{}); err == nil {
 		t.Error("FindDeckCombos() should fail when the API is unreachable")
 	}
 	if _, err := client.EstimateBracket(t.Context(), Deck{}); err == nil {
@@ -208,10 +208,10 @@ func TestMissingFrom(t *testing.T) {
 	t.Parallel()
 	combo := deckCombo("x", "U", 1, testOracle)
 	combo.Uses[0].Quantity = 3
-	if got := combo.missingFrom(map[string]int{testOracle: 1}); got != "2x "+testOracle {
+	if got := combo.missingFrom(map[string]int{cardlookup.Fold(testOracle): 1}); got != "2x "+testOracle {
 		t.Errorf("missing copies = %q", got)
 	}
-	have := map[string]int{testOracle: 3}
+	have := map[string]int{cardlookup.Fold(testOracle): 3}
 	if got := combo.missingFrom(have); got != "unknown" {
 		t.Errorf("nothing missing = %q", got)
 	}
@@ -241,7 +241,7 @@ func TestFindDeckCombosWithinSkipsTheIdentityRequest(t *testing.T) {
 		return findResults{AlmostIncluded: []Variant{deckCombo("black", "UB", 1, testOracle, "Tainted Pact")}}
 	})
 	deck := mustDeck(t, []string{testCommander}, []string{testOracle})
-	combos, err := client.FindDeckCombosWithin(t.Context(), deck, nil, "UB")
+	combos, err := client.FindDeckCombosWithin(t.Context(), deck, "UB")
 	if err != nil {
 		t.Fatalf("FindDeckCombosWithin() error = %v", err)
 	}

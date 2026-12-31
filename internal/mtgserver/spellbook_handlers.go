@@ -258,7 +258,7 @@ func (s *Server) handleFindDeckCombos(
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 
-	combos, err := s.spellbook.FindDeckCombos(ctx, resolved.deck, resolved.estimate.Cards)
+	combos, err := s.spellbook.FindDeckCombos(ctx, resolved.deck)
 	if err != nil {
 		logging.Get().Error().Err(err).Str("tool", "find_deck_combos").Msg("Finding deck combos failed")
 		return mcp.NewToolResultError(fmt.Sprintf("Failed to find deck combos: %v", err)), nil

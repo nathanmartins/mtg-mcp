@@ -96,7 +96,7 @@ func TestSpellbookDeckCombosE2E(t *testing.T) {
 		t.Errorf("Unrecognized() = %q, want only the invented card", unknown)
 	}
 
-	combos, err := client.FindDeckCombos(ctx, deck, estimate.Cards)
+	combos, err := client.FindDeckCombos(ctx, deck)
 	if err != nil {
 		t.Fatalf("FindDeckCombos() failed: %v", err)
 	}

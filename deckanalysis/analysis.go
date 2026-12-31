@@ -313,7 +313,7 @@ func (az *Analyzer) loadCombos(ctx context.Context, a *Analysis) {
 	if len(a.identity) > 0 {
 		identity = formatColorLetters(a.identity)
 	}
-	if a.combos, err = az.Spellbook.FindDeckCombosWithin(ctx, deck, a.estimate.Cards, identity); err != nil {
+	if a.combos, err = az.Spellbook.FindDeckCombosWithin(ctx, deck, identity); err != nil {
 		a.notef("No combos one card away: Commander Spellbook did not answer (%v).", err)
 		return
 	}
