@@ -295,6 +295,7 @@ func (s *Server) registerTools(mcpServer *server.MCPServer) {
 	s.registerArchidektTools(mcpServer)
 	s.registerRulesTools(mcpServer)
 	s.registerEDHRECTools(mcpServer)
+	s.registerEDHRECRankingTools(mcpServer)
 	s.registerSpellbookTools(mcpServer)
 	s.registerCardTagTools(mcpServer)
 	s.registerDeckAnalysisTool(mcpServer)

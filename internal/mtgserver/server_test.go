@@ -79,6 +79,8 @@ func TestRegisterToolsAndResources(t *testing.T) {
 		"get_edhrec_combos",
 		"get_edhrec_recommendations",
 		"get_edhrec_set_cards",
+		"get_edhrec_top_cards",
+		"get_edhrec_top_commanders",
 		"get_game_changers",
 		"get_glossary_term",
 		"get_moxfield_deck",
