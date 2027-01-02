@@ -225,10 +225,12 @@ Known formats: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `
     - Saltiest cards, Game Changers, most played cards of the past week/month/two years
     - Top cards by card type (creatures, equipment, utility lands, …)
     - Top cards of exactly one colour identity (letters such as `wu`, names such as `azorius`, or `multicolor`)
+    - Covers EDHREC's first page, at most 100 cards per list; the output says when EDHREC links further ones
 
 5. **get_edhrec_top_commanders** – Most played commanders on EDHREC
     - Over the past week, month or two years
     - Among the commanders of one colour identity (letters such as `wu`, or names such as `azorius`)
+    - Covers EDHREC's first page, at most 100 commanders; the output says when EDHREC links further ones
 
 ### Commander Spellbook Combos (3 tools)
 

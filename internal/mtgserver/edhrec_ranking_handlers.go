@@ -80,7 +80,7 @@ func (s *Server) handleRankingTool(
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 
-	// 0 means no limit for the EDHREC tools.
+	// 0 shows everything on the page.
 	limit, err := cappedIntArg(request.GetArguments(), "limit", edhrec.DefaultLimit, 0, math.MaxInt32)
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
@@ -153,7 +153,7 @@ func (s *Server) registerEDHRECRankingTools(mcpServer *server.MCPServer) {
 			),
 		),
 		mcp.WithNumber("limit",
-			mcp.Description("Maximum cards to show per list (default: 10, 0 for no limit)"),
+			mcp.Description("Maximum cards to show per list (default: 10, 0 for all on EDHREC's first page)"),
 		),
 	)
 	mcpServer.AddTool(topCardsTool, s.handleGetEDHRECTopCards)
@@ -175,7 +175,7 @@ func (s *Server) registerEDHRECRankingTools(mcpServer *server.MCPServer) {
 			),
 		),
 		mcp.WithNumber("limit",
-			mcp.Description("Maximum commanders to show (default: 10, 0 for all 100)"),
+			mcp.Description("Maximum commanders to show (default: 10, 0 for all on EDHREC's first page)"),
 		),
 	)
 	mcpServer.AddTool(topCommandersTool, s.handleGetEDHRECTopCommanders)

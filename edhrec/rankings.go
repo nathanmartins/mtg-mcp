@@ -83,8 +83,9 @@ func FormatTopCommanders(page *Response, slug string, limit int) string {
 
 // formatRankingPage renders a ranking page. slug is echoed so the caller sees which page was
 // resolved; fallbackTitle replaces a missing header; noun names the entries in counts; limit caps
-// each cardlist (limit <= 0 shows everything). A cardlist with an empty header gets no heading.
-// Each entry's deck share is measured against its own potential_decks.
+// each cardlist (limit <= 0 shows all entries of the page). A cardlist with an empty header gets no
+// heading. Each entry's deck share is measured against its own potential_decks. Counts are worded as
+// what the page lists, not as totals: EDHREC also cuts off some lists without linking a next page.
 func formatRankingPage(page *Response, slug string, limit int, fallbackTitle, noun string) string {
 	var output strings.Builder
 
@@ -95,15 +96,16 @@ func formatRankingPage(page *Response, slug string, limit int, fallbackTitle, no
 	_, _ = fmt.Fprintf(&output, "# EDHREC %s (%s)\n\n", title, slug)
 
 	for _, cardList := range page.Container.JSONDict.CardLists {
-		if len(cardList.CardViews) == 0 {
+		listed := len(cardList.CardViews)
+		if listed == 0 {
 			continue
 		}
 
 		if cardList.Header != "" {
-			_, _ = fmt.Fprintf(&output, "## %s (%d %s)\n\n", cardList.Header, len(cardList.CardViews), noun)
+			_, _ = fmt.Fprintf(&output, "## %s (%d %s on this page)\n\n", cardList.Header, listed, noun)
 		}
 
-		count := len(cardList.CardViews)
+		count := listed
 		if limit > 0 && count > limit {
 			count = limit
 		}
@@ -113,8 +115,13 @@ func formatRankingPage(page *Response, slug string, limit int, fallbackTitle, no
 			writeRecommendationCard(&output, i, card, card.PotentialDecks)
 		}
 
-		if len(cardList.CardViews) > count {
-			_, _ = fmt.Fprintf(&output, "*...and %d more %s*\n\n", len(cardList.CardViews)-count, noun)
+		if listed > count {
+			_, _ = fmt.Fprintf(&output, "*...and %d more %s on this page*\n\n", listed-count, noun)
+		}
+
+		if cardList.More != "" {
+			_, _ = fmt.Fprintf(&output, "*This ranking is incomplete: EDHREC ranks further %s after these %d.*\n\n",
+				noun, listed)
 		}
 	}
 

@@ -82,6 +82,42 @@ func TestGetRankingPageError(t *testing.T) {
 	}
 }
 
+func TestRankingPagesSayWhenEDHRECRanksMore(t *testing.T) {
+	t.Parallel()
+	const note = "*This ranking is incomplete: EDHREC ranks further cards after these 2.*"
+	for name, tt := range map[string]struct {
+		more  string
+		limit int
+		want  bool
+	}{
+		"next page":            {more: `"top/equipment-topequipment-1.json"`, limit: 0, want: true},
+		"next page, cut short": {more: `"top/equipment-topequipment-1.json"`, limit: 1, want: true},
+		"null":                 {more: `null`, limit: 1, want: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			// Raw JSON as EDHREC sends it, so that the field name is tested too.
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(`{"container":{"json_dict":{"cardlists":[{"header":"Top Equipment",` +
+					`"cardviews":[{"name":"A"},{"name":"B"}],"more":` + tt.more + `}]}}}`))
+			}))
+			defer server.Close()
+
+			page, err := (&Client{BaseURL: server.URL}).GetRankingPage(t.Context(), RankingSectionTop, "equipment")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := FormatTopCards(page, "equipment", tt.limit)
+			if !strings.Contains(got, "## Top Equipment (2 cards on this page)") {
+				t.Errorf("heading should not present the page as the whole ranking, got:\n%s", got)
+			}
+			if strings.Contains(got, note) != tt.want {
+				t.Errorf("note about further cards shown = %v, want %v, got:\n%s", !tt.want, tt.want, got)
+			}
+		})
+	}
+}
+
 func TestFormatRankingPages(t *testing.T) {
 	t.Parallel()
 	page := &Response{
@@ -102,7 +138,7 @@ func TestFormatRankingPages(t *testing.T) {
 		"Decks: 300 of 1200 (25.0%)",
 		"Salt Score: 3.10/4.0",
 		"Decks: 900\n",
-		"*...and 1 more cards*",
+		"*...and 1 more cards on this page*",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("FormatTopCards() missing %q, got:\n%s", want, got)

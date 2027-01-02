@@ -81,6 +81,8 @@ type CardList struct {
 	Header    string     `json:"header"`
 	Tag       string     `json:"tag"`
 	CardViews []CardView `json:"cardviews"`
+	// More is the path of the list's next page, empty if EDHREC links none.
+	More string `json:"more"`
 }
 
 // CardView represents a card with statistics.
